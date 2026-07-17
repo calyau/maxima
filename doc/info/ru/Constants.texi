@@ -233,12 +233,11 @@
 @end defvr
 
 @c -----------------------------------------------------------------------------
-@c Not yet translated into Russian; English original included as-is.
 @anchor{%gamma}
-@vrindex Euler-Mascheroni constant
-@defvr {Constant} %gamma
+@vrindex Постоянная Эйлера-Маскерони
+@defvr {Константа} %gamma
 
-The Euler-Mascheroni constant, 0.5772156649015329.... It is defined by (@urlaands{eqn 6.1.3, 255} and @urldlmf{5.2.ii})
+Постоянная Эйлера — Маскерони, 0.5772156649015329.... Она определяется выражениями (@urlaands{eqn 6.1.3, 255} и @urldlmf{5.2.ii})
 @html
 @displaymath
 \gamma = \lim_{n \rightarrow \infty} \left(\sum_{k=1}^n {1\over k} - \log n\right)
@@ -262,9 +261,8 @@ $$\gamma = \lim_{n \rightarrow \infty} \left(\sum_{k=1}^n {1\over k} - \log n\ri
 @end tex
 
 
-@c DOUBTLESS THERE IS MORE TO SAY HERE.
-
-@opencatbox{Categories:}
-@category{Constants}
+@opencatbox{Категории:}
+@category{Константы}
 @closecatbox
 @end defvr
+

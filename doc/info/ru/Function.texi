@@ -2296,53 +2296,53 @@ tr_function_call_default, tr_array_as_ref,tr_numer]
 @end deffn
 
 
-@c Not yet translated into Russian; English original included as-is.
 @anchor{memoizing function}
 @anchor{memoizing functions}
 @anchor{Memoizing function}
 @anchor{Memoizing functions}
 @c -----------------------------------------------------------------------------
-@subsection Memoizing Functions
+@subsection Мемоизирующие функции
 @c -----------------------------------------------------------------------------
 
-A @i{memoizing function} caches the result the first time it is called with a
-given argument, and returns the stored value, without recomputing it, when that
-same argument is given.  Memoizing functions are often called
-@i{array function} and are in fact handled like arrays in many ways:
+@i{Мемоизирующая функция} кэширует результат при первом вызове с заданным
+аргументом и возвращает сохраненное значение без повторного вычисления при
+последующих вызовах с тем же аргументом. Мемоизирующие функции часто называют
+@i{функциями массивов} (array function), и во многих отношениях они действительно
+обрабатываются аналогично массивам:
 
-The names of memoizing functions are appended to the global list @code{arrays}
-(not the global list @code{functions}).  @code{arrayinfo} returns the list of
-arguments for which there are stored values, and @code{listarray} returns the
-stored values.  @code{dispfun} and @code{fundef} return the array function
-definition.
+Имена мемоизирующих функций добавляются в глобальный список @code{arrays}
+(а не в глобальный список @code{functions}). Функция @code{arrayinfo} возвращает
+список аргументов, для которых существуют сохраненные значения, а @code{listarray}
+возвращает сами сохраненные значения. Функции @code{dispfun} и @code{fundef}
+возвращают определение функции массива.
 
-@code{arraymake} constructs an array function call,
-analogous to @code{funmake} for ordinary functions.
-@code{arrayapply} applies an array function to its arguments,
-analogous to @code{apply} for ordinary functions.
-There is nothing exactly analogous to @code{map} for array functions,
-although @code{map(lambda([@var{x}], @var{a}[@var{x}]), @var{L})} or
-@code{makelist(@var{a}[@var{x}], @var{x}, @var{L})}, where @var{L} is a list,
-are not too far off the mark.
+Функция @code{arraymake} конструирует вызов функции массива,
+аналогично @code{funmake} для обычных функций.
+Функция @code{arrayapply} применяет функцию массива к ее аргументам,
+аналогично @code{apply} для обычных функций.
+Для функций массивов нет точного аналога функции @code{map},
+хотя конструкции @code{map(lambda([@var{x}], @var{a}[@var{x}]), @var{L})} или
+@code{makelist(@var{a}[@var{x}], @var{x}, @var{L})}, где @var{L} — список,
+достаточно близки к этой задаче.
 
-@code{remarray} removes an array function definition (including any stored
-function values), analogous to @code{remfunction} for ordinary functions.
+Функция @code{remarray} удаляет определение функции массива (включая все
+сохраненные значения функции), аналогично @code{remfunction} для обычных функций.
 
-@code{kill(@var{a}[@var{x}])} removes the value of the array function @var{a}
-stored for the argument @var{x};
-the next time @var{a} is called with argument @var{x},
-the function value is recomputed.
-However, there is no way to remove all of the stored values at once,
-except for @code{kill(@var{a})} or @code{remarray(@var{a})},
-which also remove the function definition.
+Вызов @code{kill(@var{a}[@var{x}])} удаляет значение функции массива @var{a},
+сохраненное для аргумента @var{x};
+при следующем вызове @var{a} с аргументом @var{x} значение функции будет
+вычислено заново.
+Однако не существует способа удалить все сохраненные значения одновременно,
+за исключением @code{kill(@var{a})} или @code{remarray(@var{a})},
+которые также удаляют и само определение функции.
 
 
-Examples
+Примеры
 
-If evaluating the function needs much time and only a limited number of points
-is ever evaluated (which means not much time is spent looking up results in a
-long list of cached results) Memoizing functions can speed up calculations
-considerably.
+Если вычисление функции занимает много времени, а вычисления производятся лишь
+в ограниченном количестве точек (что означает, что на поиск результатов в
+длинном списке кэша уходит мало времени), мемоизирующие функции могут значительно
+ускорить расчеты.
 @c ===beg===
 @c showtime:true$
 @c a[x]:=float(sum(sin(x*t),t,1,10000));
@@ -2372,9 +2372,9 @@ Evaluation took 0.0000 seconds (0.0000 elapsed) using 24 bytes.
 @end group
 @end example
 
-As the memoizing function is only evaluated once for each input value
-changes in variables the memoizing function uses are not considered
-for values that are already cached:
+Поскольку мемоизирующая функция вычисляется только один раз для каждого входного
+значения, изменения переменных, используемых внутри функции, не учитываются
+для тех значений, которые уже находятся в кэше:
 @c ===beg===
 @c a[x]:=b*x;
 @c b:1;
@@ -2411,4 +2411,3 @@ for values that are already cached:
 @end group
 @end example
 
-@c -----------------------------------------------------------------------------

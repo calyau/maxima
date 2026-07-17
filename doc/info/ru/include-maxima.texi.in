@@ -197,8 +197,10 @@ DOE Macsyma.  Копия DOE Macsyma поддерживалась професс
 * Package stats::                     Statistical inference package.
 * Пакет stirling::                Формула Стирлинга.
 * Package stringproc::                String processing.
-* Package unit::                      Units and dimensions package.
-* Package zeilberger::                Functions for hypergeometric summation.
+* Package unit::                      Пакет единиц измерения и размерностей.
+* Package zeilberger::                Функции для гипергеометрического суммирования.
+* Package pslq::                      Алгоритм целочисленных соотношений (PSLQ).
+* Package rk_adaptive::               Метод Рунге — Кутты с адаптивным шагом.
 
 
 Индекс
@@ -875,7 +877,7 @@ zeilberger
 @include solve_rec.texi
 
 @node Package stats, Пакет stirling, Package solve_rec, Top
-@chapter stats
+@chapter Пакет stats
 @include stats.texi
 
 @node Пакет stirling, Package stringproc, Package stats, Top
@@ -883,21 +885,34 @@ zeilberger
 @include stirling.texi
 
 @node Package stringproc, Package unit, Пакет stirling, Top
-@chapter stringproc
+@chapter Пакет stringproc
 @include stringproc.texi
 
 @node Package unit, Package zeilberger, Package stringproc, Top
-@chapter unit
+@chapter Пакет unit
 @include unit.texi
 
-@node Package zeilberger, Указатель функций и переменных, Package unit, Top
-@chapter zeilberger
+@node Package zeilberger, Package pslq, Package unit, Top
+@chapter Пакет zeilberger
 @include zeilberger.texi
 
-@node Указатель функций и переменных,  , Package zeilberger, Top
+@node Package pslq, Package rk_adaptive, Package zeilberger, Top
+@chapter Пакет pslq
+@include pslq.texi
+
+@node Package rk_adaptive, Untranslated Entries, Package pslq, Top
+@chapter Пакет rk_adaptive
+@include rk_adaptive.texi
+
+@node Untranslated Entries, Указатель функций и переменных, Package rk_adaptive, Top
+@chapter Untranslated Entries
+@include untranslated-entries.texi
+
+@node Указатель функций и переменных,  , Untranslated Entries, Top
 @chapter Указатель функций и переменных
 @include Indices.texi
 
 @c end includes
 
 @bye
+

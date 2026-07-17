@@ -683,21 +683,20 @@ Maxima не работает с операциями над цепными др�
 @closecatbox
 @end defvr
 
-@c Not yet translated into Russian; English original included as-is.
 @c -----------------------------------------------------------------------------
 @anchor{igcdex}
-@deffn {Function} igcdex (@var{n}, @var{k})
+@deffn {Функция} igcdex (@var{n}, @var{k})
 
-Returns a list @code{[@var{a}, @var{b}, @var{u}]} where @var{u} is the greatest
-common divisor of @var{n} and @var{k}, and @var{u} is equal to
-@code{@var{a} @var{n} + @var{b} @var{k}}.  The arguments @var{n} and @var{k}
-must be integers.
+Возвращает список @code{[@var{a}, @var{b}, @var{u}]}, где @var{u} — наибольший
+общий делитель чисел @var{n} и @var{k}, при этом @var{u} равен
+@code{@var{a} @var{n} + @var{b} @var{k}} (соотношение Безу). Аргументы @var{n} 
+и @var{k} должны быть целыми числами.
 
-@code{igcdex} implements the Euclidean algorithm.  See also @mrefdot{gcdex}
+Функция @code{igcdex} реализует расширенный алгоритм Евклида. См. также @mrefdot{gcdex}
 
-The command @code{load("gcdex")} loads the function.
+Команда @code{load("gcdex")} загружает эту функцию.
 
-Examples:
+Примеры:
 
 @c ===beg===
 @c load("gcdex")$
@@ -721,7 +720,8 @@ Examples:
 @end group
 @end example
 
-@opencatbox{Categories:}
-@category{Number theory}
+@opencatbox{Категории:}
+@category{Теория чисел}
 @closecatbox
 @end deffn
+
