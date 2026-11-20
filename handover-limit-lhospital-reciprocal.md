@@ -46,17 +46,21 @@ Evaluation took 100.2230 seconds (101.0200 elapsed) using 84079.250 MB.
 (%i1) display2d:false$
 (%i2) showtime:true$
 (%i3) limit((cosh(sin(x))-(1+sin(x)^2/2))/x^3,x,0);
-Evaluation took 0.0221 seconds (0.0240 elapsed) using 8.466 MB.
+Evaluation took 0.0174 seconds (0.0160 elapsed) using 8.466 MB.
 (%o3) 0
 (%i4) limit(x^4/(cosh(sinh(x))-(1+sinh(x)^2/2)),x,0);
-Evaluation took 0.0309 seconds (0.0320 elapsed) using 13.305 MB.
+Evaluation took 0.0238 seconds (0.0240 elapsed) using 13.305 MB.
 (%o4) 24
 (%i5) limit(1/(1+(cos(x)^(1/x^2)*((exp(x)-1-x)/x^2))^2),x,0);
-Evaluation took 0.9842 seconds (0.9960 elapsed) using 337.741 MB.
+Evaluation took 0.9156 seconds (0.9360 elapsed) using 337.715 MB.
 (%o5) (4*%e)/(4*%e+1)
 (%i6) limit((cosh(sinh(x))-(1+sinh(x)^2/2))/x^3+(sinh(sin(2*x))-sin(2*x))/x^3,x,0);
-Evaluation took 0.0763 seconds (0.0760 elapsed) using 42.913 MB.
+Evaluation took 0.0644 seconds (0.0640 elapsed) using 42.882 MB.
 (%o6) 4/3
+(%i7) exptdispflag:false$
+(%i8) limit((cosh(sin(x))-(1+sin(x)^2/2))/x^3,x,0);
+Evaluation took 0.0133 seconds (0.0160 elapsed) using 8.498 MB.
+(%o8) 0
 ```
 
 ### Root cause (found by tracing `LHOSPITAL`, `LHOP-NUMDEN`, `REMOVE-SINGULARITIES` and `LIMIT-NUMDEN`)
@@ -77,6 +81,8 @@ Skipping pairs with `%e` in the denominator is not the problem. Such a pair limi
 The fix: after differentiating, `LHOSPITAL` tests whether a reciprocal was only squared (`LHOSPITAL-SQUARED-P`). The derivative of 1/U is -U'/U^2. When U' cancels part of U^2, as for an exponential, the step can be progress. When U^2 is still there, the numerator (or denominator) of the new quotient contains the square of the old one. The new quotient is then the old problem squared, times a factor, and no easier. In that case `LHOSPITAL` sets `LHP?` to `T`, and `LIMIT1` then gives up (throws to `'LHOSPITAL`) instead of going on to `LIMIT2` with the new quotient, the same way it already gives up when the quotient comes back unchanged. A limit that `LIMIT1` finds by substitution is still accepted. Details that matter:
 
 - The test has no sizes or thresholds. It looks for explicit factors only: `$XTHRU` puts the quotient over a common denominator without expanding anything, and dividing by the square with the simplifier shows whether the square is there. There is no `SRATSIMP` and no gcd in it.
+- `$NUM` and `$DENOM` follow the display flags `exptdispflag`, `pfeformat` and `%edispflag`. The test therefore runs inside `WITH-DEFAULT-QUOTIENT-DISPFLAGS` and splits with `NUM-DENOM-SPLIT`, as eee6ee4 (bug #5261) does elsewhere in the core. Without that, `exptdispflag:false` hides every denominator from the test and the limits hang again, where 5.49.0 answers at once. The third new test checks this.
+- `$XTHRU` follows `RSN*`, which makes it call `$RATSIMP` on a numerator. Only `defint.lisp` binds it, around its own call of `$XTHRU`. In the whole test suite the new test never ran with it set (0 of 5,959 calls), so it is not bound here.
 - It is a sufficient condition. A step that squares only part of a reciprocal is not caught, and neither is anything in the ordinary rule (see the nine limits below).
 - It has to be made before `LIMIT-NUMDEN` expands the quotient. Afterwards the square is no longer a factor.
 - The verdict is left for `LIMIT1` rather than thrown at once, because `LHOSPITAL` is also called for quotients whose quotient of derivatives is found by substitution. Throwing at once breaks `rtest_limit` 424 and 425 and `rtest_limit_extra` 281 and 387.
@@ -100,10 +106,10 @@ Generated limits at x = 0: differences like `(cosh(sin(2*x))-(1+sin(2*x)^2/2))/x
 | no answer within 60 s | 21 | 33 | 9 |
 | "Heap exhausted, game over" | 1 | 2 | 0 |
 | noun form | 1 | 1 | 1 |
-| time for all 321 | 1663 s | 2344 s | 818 s |
+| time for all 321 | 1663 s | 2344 s | 801 s |
 
 - All 285 limits that master answers get the same answer, character for character. All 296 that 5.49.0 gets right are right.
-- Of the 35 limits that master does not finish, 25 are answered correctly now. The 285 that master answers take 206 s instead of 301 s.
+- Of the 35 limits that master does not finish, 25 are answered correctly now. The 285 that master answers take 192 s instead of 301 s.
 - **One limit goes from no answer (5.49.0 and master) to a wrong answer**: `limit(((sinh(sin(2*x))-sin(2*x))/x^3)/((cosh(sinh(x))-(1+sinh(x)^2/2+sinh(x)^4/24))/x^6),x,0)` is 960 and now returns 0 after 0.1 s. L'Hospital's rule gives up, as it should, and `GRUNTZ1` returns 0. That is a separate, older bug in `taylor()`, see below.
 - The 9 limits that remain unfinished are unfinished in 5.49.0 too, and they are a different problem. All have `(1+x)^(1/x)`, `(1+sin(x))^(1/x)` or `cos(sin(x))^(1/x^2)` as a factor and fail in the ordinary rule, without reciprocals. The quotient is c*x^k/D, the derivative of D has a power of x in its denominator, and so the next quotient is c'*x^(k+1)/D' with D' about five times larger (for one of them 346, 2,186, 12,446 and 51,090 conses under x^8, x^9, x^10 and x^11, and 154,823 at the fifth step). After 50 s, seven of the nine are in `LHOP-NUMDEN`, whose test for logarithms differentiates the denominator and its reciprocal and simplifies both, only to count their logarithms. They are slow rather than endless: `limit(1/(1+((1+x)^(1/x)*((cosh(sin(2*x))-1)/x^2))^2),x,0)` returns `1/(4*%e^2+1)` after 186 s (5.49.0 does not within 15 minutes). For the limit from the right L'Hospital's rule gives up after 38 s, the Gruntz code fails, and the taylor fallback has the answer 0.01 s later. Then the same happens for the limit from the left. I found no exact test for this case. Requiring that the power of x in the numerator does not grow breaks `limit(x^2/(erf(1/x)-1),x,0,plus)` and `limit(t*(erf(t)-1),t,inf)`, where the rule gets there in spite of it.
 - The 2 wrong answers of 5.49.0 (`und` for limits that exist) are right in master and patched.
@@ -182,11 +188,11 @@ With the patch a few more limits reach that code quickly, as they did in 5.49.0.
 
 ### Test suite and timing
 
-- `run_testsuite(share_tests=true)`: 22,382 tests, 1 failure, `rtestprintf` problem 38. Unmodified master has the same single failure here (22,380 tests). `tests/depcheck.sh` passes.
-- The four limit test files (`rtest_limit`, `rtest_limit_extra`, `rtest_limit_gruntz`, `rtest_limit_wester`) without the new tests, master and patched alternating, first run of each discarded, 8 runs each: master 13.63 s (sd 0.54) and 6.219 GB consed, patched 13.28 s (sd 0.96) and 6.075 GB. The time is the same within the noise, and 2.3 % less is consed.
-- 16 everyday limits that use L'Hospital's rule, among them 0*inf forms, where the new test does its work, 200 times each: master conses 813.2 MB and patched 825.5 MB, which is 1.4 kB for each of the 8,729 calls of the new test, or 1.5 %. The time is the same within the noise (medians of 11 alternating runs each: 2.03 s and 2.06 s).
-- The new tests add 1.1 s to `rtest_limit`. Nearly all of it is the limit with `cos(x)^(1/x^2)`, 1.0 s here and 1.3 s in 5.49.0.
-- On a second Lisp, CLISP 2.49.93, the patched `rtest_limit` passes (470/470) and takes 68 s. The two new tests take 3.0 s and 14.8 s of that, which is the usual factor between CLISP and SBCL. Ubuntu's GCL 2.6.14 could not be used: it does not compile master's `src/trigi.lisp` (gcc rejects the C that GCL generates), which has nothing to do with this patch.
+- `run_testsuite(share_tests=true)`: 22,383 tests, 1 failure, `rtestprintf` problem 38. Unmodified master has the same single failure here (22,380 tests). `tests/depcheck.sh` passes.
+- The four limit test files (`rtest_limit`, `rtest_limit_extra`, `rtest_limit_gruntz`, `rtest_limit_wester`) without the new tests, master and patched alternating, first run of each discarded, 8 runs each: master 12.27 s (sd 0.50) and 6.220 GB consed, patched 11.79 s (sd 0.33) and 6.076 GB. So it is not slower, and 2.3 % less is consed.
+- 16 everyday limits that use L'Hospital's rule, among them 0*inf forms, where the new test does its work, 200 times each: master conses 813.2 MB and patched 825.6 MB, which is 1.4 kB for each of the 8,729 calls of the new test, or 1.5 %. The time it costs is below the noise of this machine, which is about 5 %: with 600 times each, means of 5 alternating runs are 5.50 s for master, 5.57 s for patched and 5.24 s for patched with the new test replaced by a no-op.
+- The new tests add 1.1 s to `rtest_limit`. Nearly all of it is the limit with `cos(x)^(1/x^2)`, 0.9 s here and 1.3 s in 5.49.0.
+- On a second Lisp, CLISP 2.49.93, the patched `rtest_limit` passes (471/471) and takes 66 s. The three new tests take 2.9 s, 12.8 s and 0.3 s of that, which is the usual factor between CLISP and SBCL. Ubuntu's GCL 2.6.14 could not be used: it does not compile master's `src/trigi.lisp` (gcc rejects the C that GCL generates), which has nothing to do with this patch.
 
 ## 3. Bug report
 
@@ -289,15 +295,18 @@ with
 ;; explicit factors count: $XTHRU puts N/D over a common denominator without
 ;; expanding anything.
 (defun lhospital-squared-p (n d n0 d0)
-  (flet ((squaredp (u v e)
-           ;; E has the factors of U^2*V^2.
-           (and (not (zerop1 u))
-                (not (zerop1 v))
-                (freeof var ($denom (m// e (m* (m^ u 2) (m^ v 2))))))))
-    (or (and (among var ($denom d0))
-             (squaredp ($num n0) ($denom d0) ($num ($xthru (m// n d)))))
-        (and (among var ($denom n0))
-             (squaredp ($denom n0) ($num d0) ($denom ($xthru (m// n d))))))))
+  (with-default-quotient-dispflags
+    (multiple-value-bind (n0-num n0-den) (num-denom-split n0)
+      (multiple-value-bind (d0-num d0-den) (num-denom-split d0)
+        (flet ((squaredp (u v e)
+                 ;; E has the factors of U^2*V^2.
+                 (and (not (zerop1 u))
+                      (not (zerop1 v))
+                      (freeof var ($denom (m// e (m* (m^ u 2) (m^ v 2))))))))
+          (or (and (among var d0-den)
+                   (squaredp n0-num d0-den ($num ($xthru (m// n d)))))
+              (and (among var n0-den)
+                   (squaredp n0-den d0-num ($denom ($xthru (m// n d)))))))))))
 ```
 
 **before** this block
@@ -334,12 +343,18 @@ and before the three-line banner with `/* Leave this at the end of the file! */`
 
 limit(1/(1 + (cos(x)^(1/x^2)*((exp(x) - 1 - x)/x^2))^2), x, 0);
 4*%e/(4*%e + 1)$
+
+/* What limit() takes for a denominator must not follow the display flags. */
+
+limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0), exptdispflag : false;
+0$
 ```
 
-- Run: they are in the working tree's `tests/rtest_limit.mac`, and `run_testsuite(tests=["rtest_limit"])` gives 470/470 passed (not counting 2 expected errors).
-- The expected values do not come from the code: the series give 0, 1/720, 0 + 4/3 and 24, and e^(-1/2)/2 for the product in the last test. All five agree with 300-digit bigfloat values at x = -1e-10, -1e-8, 1e-8 and 1e-10 (0.9157761916 for the last one).
+- Run: they are in the working tree's `tests/rtest_limit.mac`, and `run_testsuite(tests=["rtest_limit"])` gives 471/471 passed (not counting 2 expected errors).
+- The expected values do not come from the code: the series give 0, 1/720, 0 + 4/3 and 24, and e^(-1/2)/2 for the product in the second test. All five limits agree with 300-digit bigfloat values at x = -1e-10, -1e-8, 1e-8 and 1e-10 (0.9157761916 for the last one).
 - On unmodified master the limits of the first test take 70 s, 81 s, end with an exhausted heap after 18 s, and 40 s. 5.49.0 finds the first three in 0.4 s and needs 100 s for the fourth. For the second test see section 2.
-- With the patch the first test takes 0.16 s and the second one 1.0 s on SBCL, 3.0 s and 14.8 s on CLISP. The second test is the heavy one. It is the limit from the bug report that fails in the ordinary rule first and only then gets to the reciprocals.
+- With the patch the three tests take 0.16 s, 0.9 s and 0.01 s on SBCL, and 2.9 s, 12.8 s and 0.3 s on CLISP. The second test is the heavy one. It is the limit from the bug report that fails in the ordinary rule first and only then gets to the reciprocals.
+- The third test is the first limit again under `exptdispflag : false`. 5.49.0 answers it at once. Master, and the patch without `WITH-DEFAULT-QUOTIENT-DISPFLAGS`, take as long as master does without the flag.
 - No existing test changes.
 
 ## 6. Proposed Git commit message
