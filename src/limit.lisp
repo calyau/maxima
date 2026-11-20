@@ -1984,15 +1984,18 @@ ignoring dummy variables and array indices."
 ;; explicit factors count: $XTHRU puts N/D over a common denominator without
 ;; expanding anything.
 (defun lhospital-squared-p (n d n0 d0)
-  (flet ((squaredp (u v e)
-           ;; E has the factors of U^2*V^2.
-           (and (not (zerop1 u))
-                (not (zerop1 v))
-                (freeof var ($denom (m// e (m* (m^ u 2) (m^ v 2))))))))
-    (or (and (among var ($denom d0))
-             (squaredp ($num n0) ($denom d0) ($num ($xthru (m// n d)))))
-        (and (among var ($denom n0))
-             (squaredp ($denom n0) ($num d0) ($denom ($xthru (m// n d))))))))
+  (with-default-quotient-dispflags
+    (multiple-value-bind (n0-num n0-den) (num-denom-split n0)
+      (multiple-value-bind (d0-num d0-den) (num-denom-split d0)
+        (flet ((squaredp (u v e)
+                 ;; E has the factors of U^2*V^2.
+                 (and (not (zerop1 u))
+                      (not (zerop1 v))
+                      (freeof var ($denom (m// e (m* (m^ u 2) (m^ v 2))))))))
+          (or (and (among var d0-den)
+                   (squaredp n0-num d0-den ($num ($xthru (m// n d)))))
+              (and (among var n0-den)
+                   (squaredp n0-den d0-num ($denom ($xthru (m// n d)))))))))))
 
 ;; Try to compute the limit of a quotient NUM/DEN, trying to massage the input
 ;; into a convenient form for LIMIT on the way.

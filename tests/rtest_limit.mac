@@ -1907,6 +1907,11 @@ minf$
 limit(1/(1 + (cos(x)^(1/x^2)*((exp(x) - 1 - x)/x^2))^2), x, 0);
 4*%e/(4*%e + 1)$
 
+/* What limit() takes for a denominator must not follow the display flags. */
+
+limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0), exptdispflag : false;
+0$
+
 
 /**************************************/
 /* Leave this at the end of the file! */
