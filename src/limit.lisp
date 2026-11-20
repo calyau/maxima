@@ -978,8 +978,9 @@ ignoring dummy variables and array indices."
                ((not (among var n))
                 (return (simplimit (m* n (simplimexpt dn -1 (simplimit dn var val) -1)) var val)))
                ((and lhprogress?
-                   (/#alike n (car lhprogress?))
-                   (/#alike dn (cdr lhprogress?)))
+                     (or (eq lhprogress? t)
+                         (and (/#alike n (car lhprogress?))
+                              (/#alike dn (cdr lhprogress?)))))
                 (throw 'lhospital nil)))
          (return (limit2 n dn var val))))))
 
@@ -1937,8 +1938,10 @@ ignoring dummy variables and array indices."
     (setq d (m*l (mapcar #'(lambda (term) (lhsimp term var val)) (cdr d)))))
   (multiple-value-bind (n d)
       (lhop-numden n d)
-    (let (const nconst dconst)
-      (setq lhp? (and (null ind) (cons n d)))
+    ;; LHP? is for the progress check in LIMIT1: the numerator and denominator
+    ;; that the rule starts from, or T when it has made no progress.
+    (let ((lhp? (and (null ind) (cons n d)))
+          const nconst dconst)
       (multiple-value-setq (nconst n) (var-or-const n))
       (multiple-value-setq (dconst d) (var-or-const d))
 
@@ -1955,6 +1958,12 @@ ignoring dummy variables and array indices."
          (setq d (expand-trigs (tansc d) var)))
 
       (multiple-value-setq (const n d) (remove-singularities n d))
+      ;; When differentiating a reciprocal has only squared it, the rule has
+      ;; made no progress. This has to be found out here, before LIMIT-NUMDEN
+      ;; expands the square. LHP? then tells LIMIT1 to give up instead of
+      ;; going on to LIMIT2 with the new quotient.
+      (when (and lhp? (lhospital-squared-p n d (car lhp?) (cdr lhp?)))
+        (setq lhp? t))
       (setq const (m* const (m// nconst dconst)))
       (simpinf (let ((ans (if ind
                               (limit2 n d var val)
@@ -1964,6 +1973,26 @@ ignoring dummy variables and array indices."
                  ;; return something containing UND. We treat that as a failure too.
                  (when (and ans (freeof '$und ans))
                    (sratsimp (m* const ans))))))))
+
+;; LHOSPITAL has differentiated N0 and D0, and N/D is the quotient of the
+;; derivatives. The derivative of a reciprocal 1/U is -U'/U^2, which puts U^2
+;; into N/D unless U' cancels some of it, as the derivative of an exponential
+;; does. Return true when D0 is such a reciprocal and the numerator of N/D
+;; still has the square of the numerator of N0/D0 in it, or likewise for N0
+;; and the denominators. The rule has then squared one side of the quotient
+;; that it started from, and each further step would square it again. Only
+;; explicit factors count: $XTHRU puts N/D over a common denominator without
+;; expanding anything.
+(defun lhospital-squared-p (n d n0 d0)
+  (flet ((squaredp (u v e)
+           ;; E has the factors of U^2*V^2.
+           (and (not (zerop1 u))
+                (not (zerop1 v))
+                (freeof var ($denom (m// e (m* (m^ u 2) (m^ v 2))))))))
+    (or (and (among var ($denom d0))
+             (squaredp ($num n0) ($denom d0) ($num ($xthru (m// n d)))))
+        (and (among var ($denom n0))
+             (squaredp ($denom n0) ($num d0) ($denom ($xthru (m// n d))))))))
 
 ;; Try to compute the limit of a quotient NUM/DEN, trying to massage the input
 ;; into a convenient form for LIMIT on the way.

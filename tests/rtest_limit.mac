@@ -1892,6 +1892,22 @@ limit((1 - elliptic_e(x/2,2)*sqrt(cos(x)))/cos(x), x, %pi/2, plus);
 minf$
 
 
+/* Bug #NNNN: "limit() takes minutes or never returns for some 0/0 forms that 5.49.0 finds at once"
+
+   A regression from commit 33addba0f: L'Hospital's rule, applied to the
+   reciprocals of numerator and denominator, squared the quotient at each
+   step. The last limit in the list was slow in 5.49.0, too. */
+
+[limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0),
+ limit((cosh(sin(x)) - (1 + sin(x)^2/2 + sin(x)^4/24))/x^6, x, 0),
+ limit((cosh(sinh(x)) - (1 + sinh(x)^2/2))/x^3 + (sinh(sin(2*x)) - sin(2*x))/x^3, x, 0),
+ limit(x^4/(cosh(sinh(x)) - (1 + sinh(x)^2/2)), x, 0)];
+[0, 1/720, 4/3, 24]$
+
+limit(1/(1 + (cos(x)^(1/x^2)*((exp(x) - 1 - x)/x^2))^2), x, 0);
+4*%e/(4*%e + 1)$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/
