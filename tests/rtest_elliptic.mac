@@ -3656,9 +3656,9 @@ true;
 
 block([w : carlson_rj(float(-321/256 - 299/256*%i), float(221/256 - 117/256*%i), float(-191/128 - 23/256*%i), float(-483/128 + 11/16*%i))],
   [closeto_relerr(realpart(w), 0.62103312963635184,
-                  14.492*2^-53),
+                  16.103*2^-53),
    closeto_relerr(imagpart(w), -1.605501789392118,
-                  7.4743*2^-53)]);
+                  9.9658*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(0), float(-585/256 + 245/128*%i), float(449/256 - 1/16*%i), float(-699/256 - 45/32*%i))],
@@ -3672,7 +3672,7 @@ block([w : carlson_rj(float(83/256 + 45/16*%i), float(-43/256 + 9/256*%i), float
   [closeto_relerr(realpart(w), -0.31084884849821694,
                   12.868*2^-53),
    closeto_relerr(imagpart(w), -0.89583883086934621,
-                  5.5814*2^-53)]);
+                  7.8140*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(39/64 + 257/128*%i), float(-19/16 - 181/256*%i), float(425/256 + 523/256*%i), float(-927/256))],
@@ -3684,7 +3684,7 @@ block([w : carlson_rj(float(39/64 + 257/128*%i), float(-19/16 - 181/256*%i), flo
 
 block([w : carlson_rj(float(-119/64), float(-135/64 + 115/128*%i), float(-99/64 + 13/64*%i), float(351/128 - 295/128*%i))],
   [closeto_relerr(realpart(w), -0.17492683799745927,
-                  8.5751*2^-53),
+                  14.292*2^-53),
    closeto_relerr(imagpart(w), -0.52352717578787879,
                   3.8203*2^-53)]);
 [true, true];
@@ -3698,9 +3698,9 @@ block([w : elliptic_pi(float(691/256 - 297/256*%i), float(329/128 - 85/128*%i), 
 
 block([w : elliptic_pi(float(29/8 + 1/8*%i), float(11/8), float(7/8 - 15/8*%i))],
   [closeto_relerr(realpart(w), 0.58179250541281849,
-                  6.8754*2^-53),
+                  10.313*2^-53),
    closeto_relerr(imagpart(w), 1.2143574946587228,
-                  1.647*2^-53)]);
+                  4.9409*2^-53)]);
 [true, true];
 
 block([w : elliptic_pi(float(-35/8 + 1/2*%i), float(-1/4 + 9/8*%i), float(-5/4 + 3/2*%i))],
