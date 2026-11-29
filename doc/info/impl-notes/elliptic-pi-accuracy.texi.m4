@@ -839,7 +839,7 @@ Direct quadrature of the integral and mpmath's @code{elliprj} both give
 m4_mathdot(<<<-1.77509 - 1.42034\thinspace i>>>, <<<-1.77509 - 1.42034 i>>>)
 
 @code{elliptic_pi} with complex arguments reaches such values: in the
-samples of @ref{t4-11,,Table 4.11}, 1 to 8 percent of the results were
+samples of @ref{t4-12,,Table 4.12}, 1 to 8 percent of the results were
 wrong, depending on the region. In every wrong case examined, the error
 arose in the first step of the duplication, where the second argument of
 the
@@ -2279,7 +2279,8 @@ call for 150 random complex arguments with
 m4_math(<<<p>>>, <<<p>>>)
 in the left half-plane, with the two ways of choosing the direction of
 m4_mathcomma(<<<N>>>, <<<N>>>)
-with SBCL.
+with SBCL, before the splitting of @ref{s4-8-4,,Section 4.8.4} was
+added.
 
 @anchor{s4-8-3}
 @subsection Tanh-Sinh Quadrature
@@ -2316,12 +2317,117 @@ previous points. On each level the sum stops when three consecutive
 terms are negligible. The result is accepted when two successive levels
 agree to
 m4_math(<<<64\varepsilon>>>, <<<64ε>>>)
-relative to the result. The step is halved at most 13 times. On the
-samples of @ref{t4-11,,Table 4.11} the integral converged after 5 to 10
-halvings, and after at most 11 on the extreme arguments of
-@ref{t4-12,,Table 4.12}.
+relative to the result. The step is halved at most 13 times. With the
+path split as in @ref{s4-8-4,,Section 4.8.4}, each piece converged after
+4 to 6 halvings on the random arguments of @ref{t4-11,,Table 4.11}, and
+after at most 9 on its other sets.
 
 @anchor{s4-8-4}
+@subsection Splitting the Path
+
+The direction of
+m4_math(<<<N>>>, <<<N>>>)
+keeps the singular points out of the region of @ref{s4-8-2,,Section
+4.8.2}, but one of them can still be close to the path. Tanh-sinh copes
+with a singularity at or near an end of the segment, but one close to
+the path away from its ends needs a fine step. For example, with
+m4_mathcomma(<<<x \approx -1.0\times10^{-9} - 1.7\times10^{-11}\thinspace i>>>, <<<x ~ -1.0×10^-9 - 1.7×10^-11 i>>>)
+m4_mathcomma(<<<y \approx 2.38 + 2.15\thinspace i>>>, <<<y ~ 2.38 + 2.15 i>>>)
+m4_math(<<<z \approx 7.8\times10^{-8} - 2.0\times10^{-8}\thinspace i>>>, <<<z ~ 7.8×10^-8 - 2.0×10^-8 i>>>)
+and
+m4_mathcomma(<<<p \approx -30.1 + 0.55\thinspace i>>>, <<<p ~ -30.1 + 0.55 i>>>)
+the path from 0 to
+m4_math(<<<N = 32 - 0.020\thinspace i>>>, <<<N = 32 - 0.020 i>>>)
+passes
+m4_math(<<<1.7\times10^{-11}>>>, <<<1.7×10^-11>>>)
+below
+m4_mathcomma(<<<-x>>>, <<<-x>>>)
+at
+m4_mathcomma(<<<t \approx 10^{-9}>>>, <<<t ~ 10^-9>>>)
+and 0.55 above
+m4_mathcomma(<<<-p>>>, <<<-p>>>)
+at
+m4_mathdot(<<<t \approx 30>>>, <<<t ~ 30>>>)
+Integrated over the whole segment in bigfloat, the step was halved 13
+times without two levels agreeing, and the result was right to only 19
+of 32 digits. In double float, arguments like these gave errors of up to
+148 ulps.
+
+So @code{bf-rj-integrate} splits the segment at the point nearest to
+each singular point
+m4_mathcomma(<<<s>>>, <<<s>>>)
+which is
+m4_math(<<<\tau N>>>, <<<τ N>>>)
+with
+m4_mathcomma(<<<\tau = \mathrm{Re}(s/N)>>>, <<<τ = Re(s/N)>>>)
+when
+m4_mathcomma(<<<0 < \tau < 1>>>, <<<0 < τ < 1>>>)
+and adds the integrals over the pieces. A singular point near the path
+is then near an end of two pieces. The pieces make up the same segment,
+so the value of the integral is unchanged; only the convergence changes.
+All four points are used, however far they are from the path. Splitting
+only at points within 45 degrees of the path, seen from 0, saved a tenth
+of the evaluations on typical arguments, but needs a constant with no
+good justification. The singular points are known in advance, so
+splitting at them does what adaptive subdivision, such as mpmath's
+@code{quadsubdiv}, does by bisecting until it finds them.
+
+@anchor{t4-11}
+@need 3186
+@multitable @columnfractions 0.26 0.07 0.18 0.16 0.17 0.16
+@headitem Inputs @tab Points @tab Evaluations before @tab Evaluations after @tab Error before @tab Error after
+@item @math{R_J}, @math{p} in the left half-plane @tab 100 @tab 490 / 1223 @tab 538 / 1280 @tab 16.2 / 24.1 @tab 8.1 / 9.4
+@item @math{R_J}, @math{p} real and negative @tab 60 @tab 754 / 2050 @tab 623 / 1476 @tab 18.5 / 42.2 @tab 6.1 / 14.7
+@item @math{R_J} cases of Table 4.13 @tab 21 @tab 2215 / 5850 @tab 1008 / 2505 @tab 13.9 / 29.9 @tab 6.8 / 14.7
+@item @math{R_J}, two of @math{x, y, z} tiny @tab 40 @tab 6226 / 13089 @tab 1596 / 4060 @tab 148 / wrong @tab 10.9 / 20.5
+@item @math{R_J}, @math{x, y, z} all tiny @tab 40 @tab 4922 / 13590 @tab 1659 / 4125 @tab 68.7 / 81.5 @tab 10.3 / 17.6
+@end multitable
+
+@noindent
+@strong{Table 4.11.} Average number of integrand evaluations per call,
+and worst error in ulps of the modulus, double float / bigfloat, without
+and with the splitting, with SBCL. In the first two rows
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_math(<<<y>>>, <<<y>>>)
+and
+m4_math(<<<z>>>, <<<z>>>)
+are complex. In the last two rows the tiny arguments have moduli from
+m4_math(<<<10^{-12}>>>, <<<10^-12>>>)
+to
+m4_mathcomma(<<<10^{-3}>>>, <<<10^-3>>>)
+m4_math(<<<p>>>, <<<p>>>)
+has real part from
+m4_math(<<<-50>>>, <<<-50>>>)
+to
+m4_mathcomma(<<<-10>>>, <<<-10>>>)
+and the other argument is of order 1. ``Wrong'' is the example above.
+
+Two other remedies were tried on the same sets. One subtracted the terms
+that make the integrand large and integrated them in closed form:
+m4_mathcomma(<<<g(0)/(\sqrt{t+a}\thinspace \sqrt{t+b})>>>, <<<g(0)/(sqrt(t+a) sqrt(t+b))>>>)
+where
+m4_math(<<<a>>>, <<<a>>>)
+and
+m4_math(<<<b>>>, <<<b>>>)
+are the two small arguments and
+m4_math(<<<g(t)>>>, <<<g(t)>>>)
+is the rest of the integrand, and the pole term
+m4_mathcomma(<<<k(-p)/(t+p)>>>, <<<k(-p)/(t+p)>>>)
+where
+m4_math(<<<k(t) = (t+p)>>>, <<<k(t) = (t+p)>>>)
+times the integrand. The other substituted
+m4_mathcomma(<<<t = N d\thinspace (e^s - 1)>>>, <<<t = N d (e^s - 1)>>>)
+with
+m4_math(<<<d>>>, <<<d>>>)
+the smallest modulus of an argument divided by
+m4_mathcomma(<<<\lvert N\rvert>>>, <<<|N|>>>)
+which spaces the points evenly in
+m4_math(<<<\log t>>>, <<<log t>>>)
+near 0. Each helped some of the sets and made others worse, by up to 220
+ulps, and only both together fixed the example above. The splitting did
+better than either on every set.
+
+@anchor{s4-8-5}
 @subsection Which Value
 
 For real
@@ -2353,7 +2459,7 @@ m4_mathdot(<<<-0.996438069 + 0.424206096\thinspace i>>>, <<<-0.996438069 + 0.424
 The difference is one residue at the pole, and Wolfram's value is the
 integral along the path that goes up the imaginary axis and then across.
 
-@anchor{s4-8-5}
+@anchor{s4-8-6}
 @subsection Accuracy and Speed
 
 Worst errors, in ulps of the modulus of the result, double float /
@@ -2361,50 +2467,54 @@ bigfloat, against mpmath at 60 digits, or 100 where an argument is 0
 (@pxref{Tests}). ``Wrong'' counts the results that differ from the
 reference in the leading digits, in both precisions:
 
-@anchor{t4-11}
+@anchor{t4-12}
 @need 4215
 @multitable @columnfractions 0.35 0.11 0.1 0.22 0.22
 @headitem Inputs @tab Points @tab Wrong before @tab Error before @tab Error after
-@item @math{R_J}, complex @math{x, y, z}, @math{p} in the left half-plane @tab 400 @tab 12 @tab 29.1 / 42.0 @tab 33.4 / 61.2
-@item @math{R_J}, all four complex @tab 200 @tab 0 @tab 7.5 / 10.7 @tab 11.1 / 15.8
-@item @math{R_J}, @math{x = 0}, the others complex @tab 120 @tab 8 @tab 13.7 / 16.9 @tab 8.9 / 10.2
-@item @math{R_J}, @math{x} real and negative, the others complex @tab 120 @tab 2 @tab 14.5 / 15.0 @tab 63.3 / 41.9
-@item @math{R_J}, @math{p} real and negative, @math{x, y, z} complex @tab 120 @tab 10 @tab 24.5 / 15.8 @tab 75.4 / 91.9
-@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 199 @tab 5 @tab 20.8 / 21.9 @tab 12.5 / 16.5
-@item @math{\Pi}, complex @math{\lvert\mathrm{Re}\thinspace \phi\rvert < 1.5}, @math{n} and @math{m} @tab 300 @tab 4 @tab 22.0 / 48.0 @tab 21.9 / 34.6
-@item @math{\Pi}, complex @math{1.6 < \mathrm{Re}\thinspace \phi < 6}, @math{n} and @math{m} @tab 120 @tab 4 @tab 41.4 / 35.4 @tab 27.4 / 52.6
-@end multitable
-
-@noindent
-@strong{Table 4.11.} Worst errors in ulps of the modulus, double float /
-bigfloat, on random complex arguments, before and after the change, with
-SBCL. The errors before exclude the wrong results, and no result after
-the change is wrong.
-
-The errors are largest where a singular point is on the positive real
-axis, the last two
-m4_math(<<<R_J>>>, <<<R_J>>>)
-rows: the path then has less room. The error of each part separately can
-be much larger when that part is small, before as after the change
-(@pxref{Known Limitations}).
-
-Arguments that broke the closed-form corrections of @ref{Quadrature
-Outside Carlson's Conditions}, with references from mpmath at 50 digits:
-
-@anchor{t4-12}
-@need 3586
-@multitable @columnfractions 0.39 0.11 0.1 0.16 0.24
-@headitem Inputs @tab Points @tab Wrong before @tab Error after @tab Slowest call
-@item A counterexample to the winding count, on both sides @tab 4 @tab 4 @tab 3.7 / 5.1 @tab 4 ms / 88 ms
-@item Where two forms of the winding count disagreed @tab 5 @tab 0 @tab 5.6 / 13.7 @tab 8 ms / 560 ms
-@item A correction needed with @math{1 + e} near the positive axis @tab 12 @tab 12 @tab 13.9 / 29.9 @tab 16 ms / 1.2 s
-@item Complex @math{\phi} where Lawden's formula was off by a residue @tab 12 @tab 0 @tab 12.7 / 19.5 @tab 4 ms / 264 ms
-@item The example of Section 3.8 and four Wolfram inputs @tab 5 @tab 4 @tab 13.1 / 16.4 @tab 4 ms / 156 ms
-@item Random arguments where duplication is wrong @tab 12 @tab 12 @tab 9.3 / 24.7 @tab 4 ms / 272 ms
+@item @math{R_J}, complex @math{x, y, z}, @math{p} in the left half-plane @tab 400 @tab 12 @tab 29.1 / 42.0 @tab 8.4 / 14.5
+@item @math{R_J}, all four complex @tab 200 @tab 0 @tab 7.5 / 10.7 @tab 7.0 / 10.6
+@item @math{R_J}, @math{x = 0}, the others complex @tab 120 @tab 8 @tab 13.7 / 16.9 @tab 8.8 / 13.3
+@item @math{R_J}, @math{x} real and negative, the others complex @tab 120 @tab 2 @tab 14.5 / 15.0 @tab 10.6 / 14.8
+@item @math{R_J}, @math{p} real and negative, @math{x, y, z} complex @tab 120 @tab 10 @tab 24.5 / 15.8 @tab 8.4 / 17.9
+@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 199 @tab 5 @tab 20.8 / 21.9 @tab 19.2 / 15.7
+@item @math{\Pi}, complex @math{\lvert\mathrm{Re}\thinspace \phi\rvert < 1.5}, @math{n} and @math{m} @tab 300 @tab 4 @tab 22.0 / 48.0 @tab 21.9 / 20.1
+@item @math{\Pi}, complex @math{1.6 < \mathrm{Re}\thinspace \phi < 6}, @math{n} and @math{m} @tab 120 @tab 4 @tab 41.4 / 35.4 @tab 34.5 / 28.8
 @end multitable
 
 @noindent
 @strong{Table 4.12.} Worst errors in ulps of the modulus, double float /
+bigfloat, on random complex arguments, before and after the change, with
+SBCL. The errors before exclude the wrong results, and no result after
+the change is wrong.
+
+Without the splitting of @ref{s4-8-4,,Section 4.8.4}, the errors after
+the change were up to 75 / 92 ulps, largest where a singular point is on
+the positive real axis. With it, the errors of
+m4_math(<<<R_J>>>, <<<R_J>>>)
+in this table are at most 11 ulps in double float and 18 in bigfloat.
+The
+m4_math(<<<\Pi>>>, <<<Π>>>)
+rows have errors of about the same size before the change. The error of
+each part separately can be much larger when that part is small, before
+as after the change (@pxref{Known Limitations}).
+
+Arguments that broke the closed-form corrections of @ref{Quadrature
+Outside Carlson's Conditions}, with references from mpmath at 50 digits:
+
+@anchor{t4-13}
+@need 3586
+@multitable @columnfractions 0.39 0.11 0.1 0.16 0.24
+@headitem Inputs @tab Points @tab Wrong before @tab Error after @tab Slowest call
+@item A counterexample to the winding count, on both sides @tab 4 @tab 4 @tab 1.3 / 4.4 @tab 12 ms / 160 ms
+@item Where two forms of the winding count disagreed @tab 5 @tab 0 @tab 6.8 / 12.2 @tab 4 ms / 348 ms
+@item A correction needed with @math{1 + e} near the positive axis @tab 12 @tab 12 @tab 4.9 / 14.7 @tab 12 ms / 288 ms
+@item Complex @math{\phi} where Lawden's formula was off by a residue @tab 12 @tab 0 @tab 11.1 / 8.4 @tab 4 ms / 152 ms
+@item The example of Section 3.8 and four Wolfram inputs @tab 5 @tab 4 @tab 8.2 / 14.8 @tab 4 ms / 156 ms
+@item Random arguments where duplication is wrong @tab 12 @tab 12 @tab 2.1 / 5.1 @tab 4 ms / 212 ms
+@end multitable
+
+@noindent
+@strong{Table 4.13.} Worst errors in ulps of the modulus, double float /
 bigfloat, on arguments that are hard for the closed-form methods, with
 SBCL. Some have magnitudes from
 m4_math(<<<10^{-4}>>>, <<<10^-4>>>)
@@ -2415,26 +2525,27 @@ or arguments within a hundredth of a degree of the negative real axis.
 The time per call is what the integral costs, averaged over the calls
 that need it and those that don't:
 
-@anchor{t4-13}
+@anchor{t4-14}
 @need 2676
 @multitable @columnfractions 0.32 0.16 0.13 0.13 0.13 0.13
 @headitem Inputs @tab Integrated @tab Double before @tab Double after @tab Bigfloat before @tab Bigfloat after
-@item @math{R_J}, @math{p} in the left half-plane @tab 100% @tab 0.40 @tab 1.54 @tab 5.0 @tab 87
-@item @math{R_J}, all four complex @tab 92% @tab 0.76 @tab 0.98 @tab 5.1 @tab 51
-@item @math{R_J}, @math{p} real and negative @tab 100% @tab 0.37 @tab 2.93 @tab 4.4 @tab 218
-@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 26% @tab 0.42 @tab 0.56 @tab 5.1 @tab 18
-@item @math{\Pi}, complex @math{\phi}, @math{n} and @math{m} @tab 62% @tab 0.35 @tab 0.68 @tab 6.0 @tab 33
+@item @math{R_J}, @math{p} in the left half-plane @tab 100% @tab 0.61 @tab 2.10 @tab 6.2 @tab 106
+@item @math{R_J}, all four complex @tab 92% @tab 0.52 @tab 1.42 @tab 5.1 @tab 71
+@item @math{R_J}, @math{p} real and negative @tab 100% @tab 0.47 @tab 2.33 @tab 5.5 @tab 129
+@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 26% @tab 0.48 @tab 0.54 @tab 6.1 @tab 22
+@item @math{\Pi}, complex @math{\phi}, @math{n} and @math{m} @tab 62% @tab 0.40 @tab 0.84 @tab 5.8 @tab 45
 @end multitable
 
 @noindent
-@strong{Table 4.13.} Fraction of calls that integrate, and time per call
+@strong{Table 4.14.} Fraction of calls that integrate, and time per call
 in milliseconds before and after the change, for some of the sets of
-Table 4.11, with SBCL.
+Table 4.12, with SBCL. The times vary by about a quarter from one run to
+another, so only the comparison within a row is meaningful.
 
-On the hard arguments of Table 4.12, mpmath's @code{elliprj} and
+On the hard arguments of Table 4.13, mpmath's @code{elliprj} and
 @code{ellippi} took 20 to 1370 ms at 16 digits and 37 to 3010 ms at 32.
-Maxima took under 16 ms in double float, and from comparable times to
-about twice as long at @code{fpprec : 32}.
+Maxima took at most 12 ms in double float and at most 350 ms at
+@code{fpprec : 32}.
 
 @node Implementation
 @chapter Implementation
@@ -2483,7 +2594,9 @@ and replaces @code{round} in @code{bf-elliptic-f}, @code{bf-elliptic-e},
 @code{bf-rj-integrate} are new, and @code{bf-rj} calls
 @code{bf-rj-integrate} for complex arguments that fail the test of
 @code{bf-rj-duplication-valid-p} (@pxref{Quadrature Outside Carlson's
-Conditions}). @code{bf-rj1} is unchanged.
+Conditions}). @code{bf-rj-integrate} splits the path at the points
+nearest to the singular points (@pxref{s4-8-4,,Section 4.8.4}).
+@code{bf-rj1} is unchanged.
 @item
 @code{elliptic-pi-undefined} is new. It signals the error for
 m4_math(<<<m = 1>>>, <<<m = 1>>>)
@@ -2830,9 +2943,9 @@ of ulps (@pxref{t6-2,,Table 6.2}).
 @strong{Speed outside Carlson's conditions.} The test of
 @ref{s4-8-1,,Section 4.8.1} sends many arguments to the integral for
 which the duplication algorithm would have been right. For bigfloats
-each such call takes tens to hundreds of milliseconds, and up to about a
-second for extreme arguments. Narrowing the test would need a proof of a
-wider condition.
+each such call takes tens to hundreds of milliseconds, and a few hundred
+for extreme arguments. Narrowing the test would need a proof of a wider
+condition.
 @end itemize
 
 @node References
