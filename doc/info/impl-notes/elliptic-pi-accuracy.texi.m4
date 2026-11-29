@@ -44,8 +44,10 @@ problems in @code{elliptic_pi} and @code{carlson_rj} for arguments where
 an intermediate quantity cancels, and the changes to
 @code{src/ellipt.lisp} that fix them. It also covers bug
 @url{https://sourceforge.net/p/maxima/bugs/5908/, #5908}, which affects
-@code{elliptic_f} and @code{elliptic_e} as well. It explains what was
-wrong, the algorithms now used, and the measurements behind them.
+@code{elliptic_f} and @code{elliptic_e} as well, and the evaluation of
+@code{carlson_rj} for complex arguments where Carlson's duplication
+algorithm is not valid. It explains what was wrong, the algorithms now
+used, and the measurements behind them.
 
 The changes are in @code{src/ellipt.lisp} and
 @code{tests/rtest_elliptic.mac}. Measurements are from SBCL 2.2.9
@@ -156,6 +158,15 @@ m4_mathdot(<<<\pi/2>>>, <<<π/2>>>)
 @code{elliptic_f} and @code{elliptic_e} use it too
 (@pxref{s4-4-2,,Section 4.4.2}).
 @item
+For complex arguments outside the conditions under which Carlson proves
+the duplication algorithm valid, @code{bf-rj} integrates the definition
+of
+m4_math(<<<R_J>>>, <<<R_J>>>)
+part of the way numerically and uses the duplication algorithm for the
+rest (@pxref{Quadrature Outside Carlson's Conditions}). This fixes
+@code{carlson_rj}, and so @code{elliptic_pi}, for complex arguments
+where the duplication algorithm returned a wrong value.
+@item
 New regression tests (@pxref{Tests}).
 @end itemize
 
@@ -213,11 +224,12 @@ most a few ulps. For
 m4_math(<<<\lvert\phi\rvert < \pi/2>>>, <<<|φ| < π/2>>>)
 the time per call is 35 to 68 percent less than it was (@pxref{Speed}).
 
-@code{carlson_rj}, and so @code{elliptic_pi}, still returns wrong values
-for some complex arguments, because Carlson's algorithm for
-m4_math(<<<R_J>>>, <<<R_J>>>)
-is not valid for all of them (@pxref{Known Limitations}). The change
-also does not address the accuracy of each part for general complex
+For complex arguments outside Carlson's conditions, @code{carlson_rj}
+and @code{elliptic_pi} returned a wrong value, differing in every digit,
+for about 1 to 8 percent of random arguments, depending on the region.
+Those values are now correct (@pxref{Quadrature Outside Carlson's
+Conditions}), at the cost of more time where the integral is needed. The
+change does not address the accuracy of each part for general complex
 arguments (@pxref{Known Limitations}).
 
 @node The Formula
@@ -304,18 +316,21 @@ m4_mathdot(<<<y = 0>>>, <<<y = 0>>>)
 @node The Problems
 @chapter The Problems
 
-@code{elliptic_pi} had seven problems. In the first three, a quantity
-inside the formula is computed as a difference of nearly equal numbers.
-The fourth is the reduction of the angle, which lost accuracy and could
-use the wrong period count, the fifth is a failure for
+@code{elliptic_pi} and @code{carlson_rj} had eight problems. In the
+first three, a quantity inside the formula is computed as a difference
+of nearly equal numbers. The fourth is the reduction of the angle, which
+lost accuracy and could use the wrong period count, the fifth is a
+failure for
 m4_math(<<<m = 1>>>, <<<m = 1>>>)
 or
 m4_mathcomma(<<<n = 1>>>, <<<n = 1>>>)
-and in the last two the terms of the formula cancel each other, before
-and past the branch point of
-m4_mathdot(<<<m > 1>>>, <<<m > 1>>>)
-In each of them the inputs are accurate and the function is well
-conditioned, so the problem is avoidable.
+in the sixth and seventh the terms of the formula cancel each other,
+before and past the branch point of
+m4_mathcomma(<<<m > 1>>>, <<<m > 1>>>)
+and the eighth is a wrong value of
+m4_math(<<<R_J>>>, <<<R_J>>>)
+for some complex arguments. In each of them the inputs are accurate and
+the function is well conditioned, so the problem is avoidable.
 
 @menu
 * Cancellation in y and p::
@@ -325,6 +340,7 @@ conditioned, so the problem is avoidable.
 * The Complete Integral for m or n Equal to 1::
 * Cancellation Between the Terms of the Formula::
 * Cancellation Past the Branch Point for m > 1::
+* The Wrong Branch for Complex Arguments::
 * Examples::
 @end menu
 
@@ -798,6 +814,39 @@ m4_mathcomma(<<<100 < n < 10^{4}>>>, <<<100 < n < 10^4>>>)
 and thousands of ulps in the imaginary part for
 m4_mathdot(<<<n < -1>>>, <<<n < -1>>>)
 
+@node The Wrong Branch for Complex Arguments
+@section The Wrong Branch for Complex Arguments
+
+@code{bf-rj1} computes
+m4_math(<<<R_J>>>, <<<R_J>>>)
+by Carlson's duplication algorithm. Carlson proves it valid only under
+conditions on the arguments, listed in @ref{s4-8-1,,Section 4.8.1}.
+Outside them it can converge to a value that differs from
+m4_math(<<<R_J>>>, <<<R_J>>>)
+by an integer multiple of
+m4_mathcomma(<<<6\pi i/\sqrt{(x-p)(y-p)(z-p)}>>>, <<<6π i/sqrt((x-p)(y-p)(z-p))>>>)
+with no warning, and then every digit is wrong.
+
+For example, at
+m4_mathcomma(<<<x = 0.12578216482080001 - 0.1383689394093604\thinspace i>>>, <<<x = 0.12578216482080001 - 0.1383689394093604 i>>>)
+m4_mathcomma(<<<y = 0.049731107268686634 + 0.0065747493803571264\thinspace i>>>, <<<y = 0.049731107268686634 + 0.0065747493803571264 i>>>)
+m4_math(<<<z = 1>>>, <<<z = 1>>>)
+and
+m4_mathcomma(<<<p = -2.385580234604479 + 0.13175631851084038\thinspace i>>>, <<<p = -2.385580234604479 + 0.13175631851084038 i>>>)
+Maxima returned
+m4_mathdot(<<<-2.18169 + 2.68581\thinspace i>>>, <<<-2.18169 + 2.68581 i>>>)
+Direct quadrature of the integral and mpmath's @code{elliprj} both give
+m4_mathdot(<<<-1.77509 - 1.42034\thinspace i>>>, <<<-1.77509 - 1.42034 i>>>)
+
+@code{elliptic_pi} with complex arguments reaches such values: in the
+samples of @ref{t4-11,,Table 4.11}, 1 to 8 percent of the results were
+wrong, depending on the region. In every wrong case examined, the error
+arose in the first step of the duplication, where the second argument of
+the
+m4_math(<<<R_C>>>, <<<R_C>>>)
+term is on a different branch from the one the duplication theorem
+needs.
+
 @node Examples
 @section Examples
 
@@ -839,7 +888,7 @@ m4_mathdot(<<<23.582\ldots - 0.96951\ldots i>>>, <<<23.582... - 0.96951... i>>>)
 @node The Solutions
 @chapter The Solutions
 
-Each of the seven problems of @ref{The Problems} has its own remedy.
+Each of the eight problems of @ref{The Problems} has its own remedy.
 They are described here in the same order.
 
 @menu
@@ -850,6 +899,7 @@ They are described here in the same order.
 * Skipping the Complete Integral::
 * The Changes of Parameter::
 * Separate Real and Imaginary Parts for m > 1::
+* Quadrature Outside Carlson's Conditions::
 @end menu
 
 @node Computing y and p Accurately
@@ -2042,6 +2092,323 @@ Past the branch point the time per call of double-float
 @code{elliptic_pi} on SBCL went from about 250 microseconds to about
 115, since the complex Carlson functions are no longer evaluated.
 
+@node Quadrature Outside Carlson's Conditions
+@section Quadrature Outside Carlson's Conditions
+
+Where Carlson's conditions do not hold, @code{bf-rj} integrates the
+definition of
+m4_math(<<<R_J>>>, <<<R_J>>>)
+numerically from 0 to a point
+m4_math(<<<N>>>, <<<N>>>)
+chosen so that the rest of the integral satisfies the conditions, and
+uses the duplication algorithm for the rest. This is the method of
+mpmath's @code{elliprj}.
+
+Closed-form corrections of the branch were also tried, based on counting
+how often the
+m4_math(<<<R_C>>>, <<<R_C>>>)
+argument of a duplication step winds around its branch point, and on
+Lawden's formula for
+m4_math(<<<\Pi>>>, <<<Π>>>)
+in terms of theta functions. Both agreed with the integral on large
+samples, but each had arguments where it did not, and no rule was found
+that holds for all of them.
+
+@anchor{s4-8-1}
+@subsection When the Duplication Algorithm Is Used
+
+@code{bf-rj-duplication-valid-p} tests the conditions of Carlson's
+paper, section 2:
+
+@enumerate
+@item
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_math(<<<y>>>, <<<y>>>)
+and
+m4_math(<<<z>>>, <<<z>>>)
+have nonnegative real parts, and
+m4_mathpunc(<<<;>>>, <<<\mathrm{Re}\thinspace p > 0>>>, <<<Re p > 0>>>)
+@item
+m4_math(<<<p>>>, <<<p>>>)
+is not on the negative real axis, and either
+@end enumerate
+
+   -
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_math(<<<y>>>, <<<y>>>)
+and
+m4_math(<<<z>>>, <<<z>>>)
+are real and nonnegative, or
+
+- one of them is real and nonnegative and the other two are complex
+conjugates.
+
+It also accepts
+m4_math(<<<p>>>, <<<p>>>)
+equal to one of
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_mathcomma(<<<y>>>, <<<y>>>)
+m4_mathcomma(<<<z>>>, <<<z>>>)
+where
+m4_math(<<<R_J>>>, <<<R_J>>>)
+is
+m4_math(<<<R_D>>>, <<<R_D>>>)
+and the fourth variable moves with the one it equals. The conditions are
+sufficient but not necessary: the duplication algorithm is right for
+most other arguments too, but there is no simple test for which.
+mpmath's test omits the first case of condition 2. With it,
+@code{elliptic_pi} with real
+m4_math(<<<\phi>>>, <<<φ>>>)
+and real
+m4_math(<<<m>>>, <<<m>>>)
+never needs the integral, since then
+m4_mathcomma(<<<\cos^2\phi>>>, <<<cos^2 φ>>>)
+m4_math(<<<1 - m\sin^2\phi>>>, <<<1 - m sin^2 φ>>>)
+and 1 are real and nonnegative before the branch point.
+
+@code{bf-rj} keeps its existing code when all four arguments are real,
+including the principal value for real
+m4_math(<<<p < 0>>>, <<<p < 0>>>)
+(@url{https://dlmf.nist.gov/19.20.E14, DLMF 19.20.14}). Otherwise it
+calls @code{bf-rj1} if the test passes, and @code{bf-rj-integrate} if
+not.
+
+@anchor{s4-8-2}
+@subsection The Shifted Integral
+
+With principal square roots,
+
+m4_displaymath(
+<<<R_J(x, y, z, p) = \frac32\int_0^{\infty}\frac{dt}{(t+p)\sqrt{t+x}\thinspace \sqrt{t+y}\thinspace \sqrt{t+z}} .>>>,
+<<<R_J(x, y, z, p) = 3/2 integral_0^(∞)dt/((t+p)sqrt(t+x) sqrt(t+y) sqrt(t+z)) .>>>)
+
+The integrand is analytic except at the pole
+m4_math(<<<t = -p>>>, <<<t = -p>>>)
+and on the cuts that run to the left, parallel to the real axis, from
+the branch points
+m4_mathcomma(<<<-x>>>, <<<-x>>>)
+m4_math(<<<-y>>>, <<<-y>>>)
+and
+m4_mathdot(<<<-z>>>, <<<-z>>>)
+For a complex
+m4_math(<<<N>>>, <<<N>>>)
+with
+m4_mathcomma(<<<\mathrm{Re}\thinspace N > 0>>>, <<<Re N > 0>>>)
+
+m4_displaymath(
+<<<R_J(x, y, z, p) = \frac32\int_0^{N}\frac{dt}{(t+p)\sqrt{t+x}\thinspace \sqrt{t+y}\thinspace \sqrt{t+z}} + R_J(x+N, y+N, z+N, p+N) ,>>>,
+<<<R_J(x, y, z, p) = 3/2 integral_0^Ndt/((t+p)sqrt(t+x) sqrt(t+y) sqrt(t+z)) + R_J(x+N, y+N, z+N, p+N) ,>>>)
+
+where the first integral is along the straight segment. This follows
+from Cauchy's theorem applied to the region between the positive real
+axis, the segment from 0 to
+m4_mathcomma(<<<N>>>, <<<N>>>)
+and the horizontal line from
+m4_math(<<<N>>>, <<<N>>>)
+to infinity, provided that region contains neither the pole nor a branch
+point. A cut can only enter the region through its branch point, so
+excluding the four points is enough. Substituting
+m4_math(<<<t = N + s>>>, <<<t = N + s>>>)
+in the integral from
+m4_math(<<<N>>>, <<<N>>>)
+to infinity gives the second term.
+
+@code{bf-rj-integrate} takes the real part of
+m4_math(<<<N>>>, <<<N>>>)
+to be
+m4_math(<<<1 - \min(\mathrm{Re}\thinspace x, \mathrm{Re}\thinspace y, \mathrm{Re}\thinspace z, \mathrm{Re}\thinspace p)>>>, <<<1 - min(Re x, Re y, Re z, Re p)>>>)
+rounded up, so all four shifted arguments have real part at least 1 and
+satisfy condition 1. The direction of
+m4_math(<<<N>>>, <<<N>>>)
+is the middle of the gap, around the positive real axis, between the
+directions of those of
+m4_mathcomma(<<<-x>>>, <<<-x>>>)
+m4_mathcomma(<<<-y>>>, <<<-y>>>)
+m4_mathcomma(<<<-z>>>, <<<-z>>>)
+m4_math(<<<-p>>>, <<<-p>>>)
+that are in the right half-plane, limited to
+m4_math(<<<45°>>>, <<<45°>>>)
+either side of the axis. A point on the positive real axis, which is on
+the path of the definition, is taken to be below the gap, so the path
+passes above it. That gives the limit from one side, as in mpmath.
+
+mpmath uses the same identity, but takes the imaginary part of
+m4_math(<<<N>>>, <<<N>>>)
+to be half that of the nearest obstacle in one quadrant. That often puts
+the path close to a singular point, where the quadrature converges
+slowly. Since both paths have the same singular points on the same side,
+they give the same value:
+
+@anchor{t4-10}
+@need 1648
+@multitable @columnfractions 0.4 0.2 0.2 0.2
+@headitem Direction of @math{N} @tab Worst error (ulps) @tab Double float @tab Bigfloat
+@item mpmath's @tab 64.5 / 120.8 @tab 3.6 ms @tab 203 ms
+@item The middle of the gap @tab 16.2 / 24.1 @tab 1.6 ms @tab 88 ms
+@end multitable
+
+@noindent
+@strong{Table 4.10.} Worst error, double float / bigfloat, and time per
+call for 150 random complex arguments with
+m4_math(<<<p>>>, <<<p>>>)
+in the left half-plane, with the two ways of choosing the direction of
+m4_mathcomma(<<<N>>>, <<<N>>>)
+with SBCL.
+
+@anchor{s4-8-3}
+@subsection Tanh-Sinh Quadrature
+
+@code{bf-tanh-sinh} integrates along the segment from
+m4_math(<<<a>>>, <<<a>>>)
+to
+m4_math(<<<b>>>, <<<b>>>)
+by the tanh-sinh substitution of Takahasi and Mori. With
+m4_mathcomma(<<<c = (b - a)/2>>>, <<<c = (b - a)/2>>>)
+
+m4_displaymath(
+<<<t = \frac{a+b}{2} + c\tanh\!\left(\frac{\pi}{2}\sinh u\right), \qquad \int_a^b f(t)\thinspace dt = c\int_{-\infty}^{\infty} f(t(u))\thinspace \frac{\frac{\pi}{2}\cosh u}{\cosh^2\!\left(\frac{\pi}{2}\sinh u\right)}\thinspace du .>>>,
+<<<t = (a+b)/2 + ctanh(π/2 sinh u), integral_a^b f(t) dt = cintegral_(-∞)^(∞) f(t(u)) (π/2 cosh u)/(cosh^2(π/2 sinh u)) du .>>>)
+
+The new integrand decays doubly exponentially in
+m4_mathcomma(<<<\lvert u\rvert>>>, <<<|u|>>>)
+so the trapezoidal rule converges very fast for an analytic
+m4_mathpunc(<<<:>>>, <<<f>>>, <<<f>>>)
+halving the step roughly doubles the number of correct digits. That
+still holds with an integrable singularity at an end of the segment,
+such as the
+m4_math(<<<t^{-1/2}>>>, <<<t^(-1/2)>>>)
+of
+m4_mathcomma(<<<R_J(0, y, z, p)>>>, <<<R_J(0, y, z, p)>>>)
+because the ends are never evaluated and the weights vanish there. The
+points are computed from
+m4_math(<<<1 - \tanh>>>, <<<1 - tanh>>>)
+directly, so their distance from the ends stays accurate.
+
+The sum starts with step 1, and each halving of the step reuses the
+previous points. On each level the sum stops when three consecutive
+terms are negligible. The result is accepted when two successive levels
+agree to
+m4_math(<<<64\varepsilon>>>, <<<64ε>>>)
+relative to the result. The step is halved at most 13 times. On the
+samples of @ref{t4-11,,Table 4.11} the integral converged after 5 to 10
+halvings, and after at most 11 on the extreme arguments of
+@ref{t4-12,,Table 4.12}.
+
+@anchor{s4-8-4}
+@subsection Which Value
+
+For real
+m4_math(<<<\phi>>>, <<<φ>>>)
+the integral defining
+m4_math(<<<\Pi>>>, <<<Π>>>)
+is over a real interval, and for complex
+m4_math(<<<\phi>>>, <<<φ>>>)
+the DLMF (@url{https://dlmf.nist.gov/19.2.ii, §19.2(ii)}) defines it
+along the line segment from 0 to
+m4_mathcomma(<<<\phi>>>, <<<φ>>>)
+or equivalently from 0 to
+m4_math(<<<\sin\phi>>>, <<<sin φ>>>)
+in
+m4_mathdot(<<<t = \sin\theta>>>, <<<t = sin θ>>>)
+This is what the formula of @ref{The Formula} computes with the true
+m4_mathcomma(<<<R_J>>>, <<<R_J>>>)
+and what mpmath's @code{ellippi} returns.
+
+Other conventions are possible for complex
+m4_mathcomma(<<<\phi>>>, <<<φ>>>)
+since the integral depends on which side of the pole the path passes.
+Wolfram's @code{EllipticPi} agreed with this value on three of four
+complex test inputs. On the fourth, @code{EllipticPi[-4.375 + 0.5 I,
+-0.25 + 1.125 I, -1.25 + 1.5 I]}, it gave
+m4_mathcomma(<<<0.54863 + 0.166344\thinspace i>>>, <<<0.54863 + 0.166344 i>>>)
+where the value along the segment is
+m4_mathdot(<<<-0.996438069 + 0.424206096\thinspace i>>>, <<<-0.996438069 + 0.424206096 i>>>)
+The difference is one residue at the pole, and Wolfram's value is the
+integral along the path that goes up the imaginary axis and then across.
+
+@anchor{s4-8-5}
+@subsection Accuracy and Speed
+
+Worst errors, in ulps of the modulus of the result, double float /
+bigfloat, against mpmath at 60 digits, or 100 where an argument is 0
+(@pxref{Tests}). ``Wrong'' counts the results that differ from the
+reference in the leading digits, in both precisions:
+
+@anchor{t4-11}
+@need 4215
+@multitable @columnfractions 0.35 0.11 0.1 0.22 0.22
+@headitem Inputs @tab Points @tab Wrong before @tab Error before @tab Error after
+@item @math{R_J}, complex @math{x, y, z}, @math{p} in the left half-plane @tab 400 @tab 12 @tab 29.1 / 42.0 @tab 33.4 / 61.2
+@item @math{R_J}, all four complex @tab 200 @tab 0 @tab 7.5 / 10.7 @tab 11.1 / 15.8
+@item @math{R_J}, @math{x = 0}, the others complex @tab 120 @tab 8 @tab 13.7 / 16.9 @tab 8.9 / 10.2
+@item @math{R_J}, @math{x} real and negative, the others complex @tab 120 @tab 2 @tab 14.5 / 15.0 @tab 63.3 / 41.9
+@item @math{R_J}, @math{p} real and negative, @math{x, y, z} complex @tab 120 @tab 10 @tab 24.5 / 15.8 @tab 75.4 / 91.9
+@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 199 @tab 5 @tab 20.8 / 21.9 @tab 12.5 / 16.5
+@item @math{\Pi}, complex @math{\lvert\mathrm{Re}\thinspace \phi\rvert < 1.5}, @math{n} and @math{m} @tab 300 @tab 4 @tab 22.0 / 48.0 @tab 21.9 / 34.6
+@item @math{\Pi}, complex @math{1.6 < \mathrm{Re}\thinspace \phi < 6}, @math{n} and @math{m} @tab 120 @tab 4 @tab 41.4 / 35.4 @tab 27.4 / 52.6
+@end multitable
+
+@noindent
+@strong{Table 4.11.} Worst errors in ulps of the modulus, double float /
+bigfloat, on random complex arguments, before and after the change, with
+SBCL. The errors before exclude the wrong results, and no result after
+the change is wrong.
+
+The errors are largest where a singular point is on the positive real
+axis, the last two
+m4_math(<<<R_J>>>, <<<R_J>>>)
+rows: the path then has less room. The error of each part separately can
+be much larger when that part is small, before as after the change
+(@pxref{Known Limitations}).
+
+Arguments that broke the closed-form corrections of @ref{Quadrature
+Outside Carlson's Conditions}, with references from mpmath at 50 digits:
+
+@anchor{t4-12}
+@need 3586
+@multitable @columnfractions 0.39 0.11 0.1 0.16 0.24
+@headitem Inputs @tab Points @tab Wrong before @tab Error after @tab Slowest call
+@item A counterexample to the winding count, on both sides @tab 4 @tab 4 @tab 3.7 / 5.1 @tab 4 ms / 88 ms
+@item Where two forms of the winding count disagreed @tab 5 @tab 0 @tab 5.6 / 13.7 @tab 8 ms / 560 ms
+@item A correction needed with @math{1 + e} near the positive axis @tab 12 @tab 12 @tab 13.9 / 29.9 @tab 16 ms / 1.2 s
+@item Complex @math{\phi} where Lawden's formula was off by a residue @tab 12 @tab 0 @tab 12.7 / 19.5 @tab 4 ms / 264 ms
+@item The example of Section 3.8 and four Wolfram inputs @tab 5 @tab 4 @tab 13.1 / 16.4 @tab 4 ms / 156 ms
+@item Random arguments where duplication is wrong @tab 12 @tab 12 @tab 9.3 / 24.7 @tab 4 ms / 272 ms
+@end multitable
+
+@noindent
+@strong{Table 4.12.} Worst errors in ulps of the modulus, double float /
+bigfloat, on arguments that are hard for the closed-form methods, with
+SBCL. Some have magnitudes from
+m4_math(<<<10^{-4}>>>, <<<10^-4>>>)
+to
+m4_mathcomma(<<<10^{4}>>>, <<<10^4>>>)
+or arguments within a hundredth of a degree of the negative real axis.
+
+The time per call is what the integral costs, averaged over the calls
+that need it and those that don't:
+
+@anchor{t4-13}
+@need 2676
+@multitable @columnfractions 0.32 0.16 0.13 0.13 0.13 0.13
+@headitem Inputs @tab Integrated @tab Double before @tab Double after @tab Bigfloat before @tab Bigfloat after
+@item @math{R_J}, @math{p} in the left half-plane @tab 100% @tab 0.40 @tab 1.54 @tab 5.0 @tab 87
+@item @math{R_J}, all four complex @tab 92% @tab 0.76 @tab 0.98 @tab 5.1 @tab 51
+@item @math{R_J}, @math{p} real and negative @tab 100% @tab 0.37 @tab 2.93 @tab 4.4 @tab 218
+@item @math{\Pi}, real @math{\phi}, complex @math{n} and @math{m} @tab 26% @tab 0.42 @tab 0.56 @tab 5.1 @tab 18
+@item @math{\Pi}, complex @math{\phi}, @math{n} and @math{m} @tab 62% @tab 0.35 @tab 0.68 @tab 6.0 @tab 33
+@end multitable
+
+@noindent
+@strong{Table 4.13.} Fraction of calls that integrate, and time per call
+in milliseconds before and after the change, for some of the sets of
+Table 4.11, with SBCL.
+
+On the hard arguments of Table 4.12, mpmath's @code{elliprj} and
+@code{ellippi} took 20 to 1370 ms at 16 digits and 37 to 3010 ms at 32.
+Maxima took under 16 ms in double float, and from comparable times to
+about twice as long at @code{fpprec : 32}.
+
 @node Implementation
 @chapter Implementation
 
@@ -2084,6 +2451,12 @@ and replaces @code{round} in @code{bf-elliptic-f}, @code{bf-elliptic-e},
 @code{bf-elliptic-e-terms}, @code{bf-elliptic-e-m>1},
 @code{bf-elliptic-pi} and @code{bf-elliptic-pi-residue}
 (@pxref{s4-4-2,,Section 4.4.2}).
+@item
+@code{bf-rj-duplication-valid-p}, @code{bf-tanh-sinh} and
+@code{bf-rj-integrate} are new, and @code{bf-rj} calls
+@code{bf-rj-integrate} for complex arguments that fail the test of
+@code{bf-rj-duplication-valid-p} (@pxref{Quadrature Outside Carlson's
+Conditions}). @code{bf-rj1} is unchanged.
 @item
 @code{elliptic-pi-undefined} is new. It signals the error for
 m4_math(<<<m = 1>>>, <<<m = 1>>>)
@@ -2308,11 +2681,12 @@ double float and in bigfloat at @code{fpprec : 32}. They cover the
 problems of @ref{The Problems}, including the floating-point numbers
 next to the pole, @code{carlson_rj} with small
 m4_math(<<<p>>>, <<<p>>>)
-and with widely separated arguments, and the values and the errors for
+and with widely separated arguments, the values and the errors for
 m4_math(<<<m = 1>>>, <<<m = 1>>>)
 and
-m4_mathdot(<<<n = 1>>>, <<<n = 1>>>)
-Each group fails without the corresponding change.
+m4_mathcomma(<<<n = 1>>>, <<<n = 1>>>)
+and complex arguments where the duplication algorithm was wrong. Each
+group fails without the corresponding change.
 
 The inputs are dyadic rationals, or @code{float} or @code{bfloat} of
 exact expressions plus a dyadic rational, so the references, from mpmath
@@ -2325,6 +2699,17 @@ added past the pole. It agrees with mpmath's @code{ellippi} at
 m4_math(<<<n - i\thinspace 2^{-700}>>>, <<<n - i 2^-700>>>)
 where both were computed. The real and imaginary parts are checked
 separately, by relative error.
+
+For complex arguments with a component equal to 0, mpmath's
+@code{elliprj} can lose many digits when it integrates: for
+m4_math(<<<R_J(0, y, z, p)>>>, <<<R_J(0, y, z, p)>>>)
+at one test point it was right to 27 of 40 digits. The references for
+those tests are therefore from 100 digits.
+
+The double-float results of the quadrature differ between Lisps by a few
+ulps, since they are sums of several hundred terms with the Lisp's
+@code{exp}, @code{sinh} and complex @code{sqrt}. Their tolerances are
+the largest error on any of the Lisps tested.
 
 With all the changes, the tests in @code{rtest_elliptic.mac} pass on
 SBCL, CMUCL, CCL and ECL, and on GCL 2.6.14.
@@ -2415,45 +2800,12 @@ terms cancel to a fiftieth of their size, by 40 ulps in double float and
 325 in bigfloat. On random arguments the worst errors of a part are tens
 of ulps (@pxref{t6-2,,Table 6.2}).
 @item
-@strong{@code{carlson_rj} is wrong for some complex arguments.}
-Carlson's duplication algorithm for
-m4_math(<<<R_J>>>, <<<R_J>>>)
-is proved only under conditions on the arguments, such as
-m4_mathcomma(<<<x>>>, <<<x>>>)
-m4_mathcomma(<<<y>>>, <<<y>>>)
-m4_math(<<<z>>>, <<<z>>>)
-with nonnegative real part and
-m4_mathdot(<<<\mathrm{Re}\thinspace p > 0>>>, <<<Re p > 0>>>)
-Outside them it can converge to a different branch, and @code{bf-rj1}
-then returns a value that differs from the integral in every digit, with
-no warning. For example, at
-m4_mathcomma(<<<x = 0.12578216482080001 - 0.1383689394093604\thinspace i>>>, <<<x = 0.12578216482080001 - 0.1383689394093604 i>>>)
-m4_mathcomma(<<<y = 0.049731107268686634 + 0.0065747493803571264\thinspace i>>>, <<<y = 0.049731107268686634 + 0.0065747493803571264 i>>>)
-m4_math(<<<z = 1>>>, <<<z = 1>>>)
-and
-m4_mathcomma(<<<p = -2.385580234604479 + 0.13175631851084038\thinspace i>>>, <<<p = -2.385580234604479 + 0.13175631851084038 i>>>)
-Maxima returns
-m4_mathcomma(<<<-2.18169 + 2.68581\thinspace i>>>, <<<-2.18169 + 2.68581 i>>>)
-and direct quadrature of the integral and mpmath's @code{elliprj} both
-give
-m4_mathdot(<<<-1.77509 - 1.42034\thinspace i>>>, <<<-1.77509 - 1.42034 i>>>)
-@code{elliptic_pi} with complex arguments can reach such values of
-m4_mathpunc(<<<:>>>, <<<p>>>, <<<p>>>)
-on 1500 random complex
-m4_mathcomma(<<<n>>>, <<<n>>>)
-m4_math(<<<\phi>>>, <<<φ>>>)
-and
-m4_mathcomma(<<<m>>>, <<<m>>>)
-20 results were wrong. None was wrong when the condition above held, but
-it held for only about half of the points, and most results outside it
-are correct, including those for real
-m4_math(<<<m > 1>>>, <<<m > 1>>>)
-past the branch point. In every wrong case examined, the fourth variable
-crossed the negative real axis between two duplication steps. mpmath and
-Arb avoid the problem by integrating numerically until the arguments
-satisfy the condition. Nothing is done about it here, so complex results
-of @code{carlson_rj} and @code{elliptic_pi} should be checked
-independently.
+@strong{Speed outside Carlson's conditions.} The test of
+@ref{s4-8-1,,Section 4.8.1} sends many arguments to the integral for
+which the duplication algorithm would have been right. For bigfloats
+each such call takes tens to hundreds of milliseconds, and up to about a
+second for extreme arguments. Narrowing the test would need a proof of a
+wider condition.
 @end itemize
 
 @node References
@@ -2498,7 +2850,19 @@ term.
 @item
 F. Johansson et al., @url{https://mpmath.org/, mpmath}, a Python library
 for arbitrary-precision arithmetic. Its @code{ellippi}, @code{ellipf},
-@code{elliprf} and @code{elliprj} were used for the reference values.
+@code{elliprf} and @code{elliprj} were used for the reference values,
+and its @code{elliprj} for the method of @ref{Quadrature Outside
+Carlson's Conditions}.
+@item
+H. Takahasi and M. Mori, ``Double exponential formulas for numerical
+integration,'' @emph{Publications of the Research Institute for
+Mathematical Sciences} 9 (1974), 721--741,
+@url{https://doi.org/10.2977/prims/1195192451,
+doi:10.2977/prims/1195192451}. The tanh-sinh substitution.
+@item
+NIST Digital Library of Mathematical Functions,
+@url{https://dlmf.nist.gov/19.2.ii, §19.2(ii)}, for the paths of
+integration of Legendre's integrals.
 @end enumerate
 
 @bye
