@@ -2130,18 +2130,20 @@ have nonnegative real parts, and
 m4_mathpunc(<<<;>>>, <<<\mathrm{Re}\thinspace p > 0>>>, <<<Re p > 0>>>)
 @item
 m4_math(<<<p>>>, <<<p>>>)
-is not on the negative real axis, and either
-@end enumerate
-
-   -
+is not on the negative real axis, and
 m4_mathcomma(<<<x>>>, <<<x>>>)
 m4_math(<<<y>>>, <<<y>>>)
 and
 m4_math(<<<z>>>, <<<z>>>)
-are real and nonnegative, or
-
-- one of them is real and nonnegative and the other two are complex
-conjugates.
+are real and nonnegative;
+@item
+m4_math(<<<p>>>, <<<p>>>)
+is not on the negative real axis, one of
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_mathcomma(<<<y>>>, <<<y>>>)
+m4_math(<<<z>>>, <<<z>>>)
+is real and nonnegative, and the other two are complex conjugates.
+@end enumerate
 
 It also accepts
 m4_math(<<<p>>>, <<<p>>>)
@@ -2156,8 +2158,7 @@ m4_math(<<<R_D>>>, <<<R_D>>>)
 and the fourth variable moves with the one it equals. The conditions are
 sufficient but not necessary: the duplication algorithm is right for
 most other arguments too, but there is no simple test for which.
-mpmath's test omits the first case of condition 2. With it,
-@code{elliptic_pi} with real
+mpmath's test omits condition 2. With it, @code{elliptic_pi} with real
 m4_math(<<<\phi>>>, <<<φ>>>)
 and real
 m4_math(<<<m>>>, <<<m>>>)
@@ -2166,12 +2167,25 @@ m4_mathcomma(<<<\cos^2\phi>>>, <<<cos^2 φ>>>)
 m4_math(<<<1 - m\sin^2\phi>>>, <<<1 - m sin^2 φ>>>)
 and 1 are real and nonnegative before the branch point.
 
-@code{bf-rj} keeps its existing code when all four arguments are real,
-including the principal value for real
+@code{bf-rj-duplication-valid-p} also returns true when all four
+arguments are real. When
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_math(<<<y>>>, <<<y>>>)
+or
+m4_math(<<<z>>>, <<<z>>>)
+is negative, that satisfies none of the conditions, but @code{bf-rj1}
+has always been used there, and @code{elliptic_pi} relies on its value
+for real
+m4_math(<<<m > 1>>>, <<<m > 1>>>)
+past the branch point. Before the test, @code{bf-rj} still handles real
 m4_math(<<<p < 0>>>, <<<p < 0>>>)
-(@url{https://dlmf.nist.gov/19.20.E14, DLMF 19.20.14}). Otherwise it
-calls @code{bf-rj1} if the test passes, and @code{bf-rj-integrate} if
-not.
+with real nonnegative
+m4_mathcomma(<<<x>>>, <<<x>>>)
+m4_mathcomma(<<<y>>>, <<<y>>>)
+m4_math(<<<z>>>, <<<z>>>)
+by the principal value (@url{https://dlmf.nist.gov/19.20.E14, DLMF
+19.20.14}). Otherwise it calls @code{bf-rj1} if the test passes, and
+@code{bf-rj-integrate} if not.
 
 @anchor{s4-8-2}
 @subsection The Shifted Integral
@@ -2226,11 +2240,10 @@ m4_mathcomma(<<<-x>>>, <<<-x>>>)
 m4_mathcomma(<<<-y>>>, <<<-y>>>)
 m4_mathcomma(<<<-z>>>, <<<-z>>>)
 m4_math(<<<-p>>>, <<<-p>>>)
-that are in the right half-plane, limited to
-m4_math(<<<45°>>>, <<<45°>>>)
-either side of the axis. A point on the positive real axis, which is on
-the path of the definition, is taken to be below the gap, so the path
-passes above it. That gives the limit from one side, as in mpmath.
+that are in the right half-plane, limited to 45 degrees either side of
+the axis. A point on the positive real axis, which is on the path of the
+definition, is taken to be below the gap, so the path passes above it.
+That gives the limit from one side, as in mpmath.
 
 mpmath uses the same identity, but takes the imaginary part of
 m4_math(<<<N>>>, <<<N>>>)
