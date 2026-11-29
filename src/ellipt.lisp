@@ -1027,9 +1027,13 @@
 ;; except for 2a.
 ;;
 ;; Real arguments with x, y or z negative satisfy none of the
-;; conditions.  BF-RJ1 is still used for them, as it always has been:
-;; elliptic_pi relies on its value there for real m > 1 past the
-;; branch point.
+;; conditions.  There a branch point is on the path of the integral, so
+;; Rj is defined only as a limit.  BF-RJ1 is still used for them, as it
+;; always has been.  It returns the limit with all the arguments
+;; approached from above, which is also what BF-RJ-INTEGRATE returns,
+;; since its path passes above such a point.  That BF-RJ1 does so was
+;; checked numerically, not proved.  elliptic_pi reaches this case only
+;; for real n = m > 1 past the branch point.
 (defun bf-rj-duplication-valid-p (x y z p)
   (flet ((real-nonneg-p (v)
 	   (and (zerop (imagpart v))
