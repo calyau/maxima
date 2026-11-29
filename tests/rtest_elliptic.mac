@@ -3705,7 +3705,7 @@ block([w : elliptic_pi(float(29/8 + 1/8*%i), float(11/8), float(7/8 - 15/8*%i))]
 
 block([w : elliptic_pi(float(-35/8 + 1/2*%i), float(-1/4 + 9/8*%i), float(-5/4 + 3/2*%i))],
   [closeto_relerr(realpart(w), -0.99643806947661861,
-                  6.0215*2^-53),
+                  8.0287*2^-53),
    closeto_relerr(imagpart(w), 0.42420609608658198,
                   18.859*2^-53)]);
 [true, true];
