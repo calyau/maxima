@@ -2238,18 +2238,25 @@ m4_math(<<<N>>>, <<<N>>>)
 to be
 m4_math(<<<1 - \min(\mathrm{Re}\thinspace x, \mathrm{Re}\thinspace y, \mathrm{Re}\thinspace z, \mathrm{Re}\thinspace p)>>>, <<<1 - min(Re x, Re y, Re z, Re p)>>>)
 rounded up, so all four shifted arguments have real part at least 1 and
-satisfy condition 1. The direction of
-m4_math(<<<N>>>, <<<N>>>)
-is the middle of the gap, around the positive real axis, between the
-directions of those of
+satisfy condition 1. Every point of the region has positive real part
+and a slope, imaginary part over real part, between 0 and the slope of
+m4_mathdot(<<<N>>>, <<<N>>>)
+So the identity holds if none of
 m4_mathcomma(<<<-x>>>, <<<-x>>>)
 m4_mathcomma(<<<-y>>>, <<<-y>>>)
 m4_mathcomma(<<<-z>>>, <<<-z>>>)
 m4_math(<<<-p>>>, <<<-p>>>)
-that are in the right half-plane, limited to 45 degrees either side of
-the axis. A point on the positive real axis, which is on the path of the
-definition, is taken to be below the gap, so the path passes above it.
-That gives the limit from one side, as in mpmath.
+in the right half-plane has a slope in that range; those in the left
+half-plane cannot be in the region. The slopes of the singular points in
+the right half-plane leave a gap around 0, between the smallest slope
+above the real axis and the largest slope on or below it, limited to 45
+degrees either side.
+m4_math(<<<N>>>, <<<N>>>)
+is given the slope in the middle of that gap, which keeps the path as
+far from the singular points as the gap allows. A point on the positive
+real axis, which is on the path of the definition, has slope 0 and so is
+below the gap, and the path passes above it. That gives the limit from
+one side, as in mpmath.
 
 mpmath uses the same identity, but takes the imaginary part of
 m4_math(<<<N>>>, <<<N>>>)
