@@ -1196,12 +1196,30 @@
 	  (if (plusp im)
 	      (setf up (min up (/ im re)))
 	      (setf down (max down (/ im re)))))))
-    (let ((n (* one (complex re-n (* re-n (/ (+ up down) 2))))))
-      (+ (* 3/2
-	    (bf-tanh-sinh #'(lambda (v)
-			      (/ (* (sqrt (+ v x)) (sqrt (+ v y)) (sqrt (+ v z))
-				    (+ v p))))
-			  0 n one))
+    ;; A singular point can still lie close to the path, for example
+    ;; when x is tiny and -x is just above it.  Tanh-sinh handles a
+    ;; singularity at or near an end of the interval well, but one near
+    ;; the middle needs many halvings of the step, and the 13 allowed
+    ;; may not be enough.  So split the path at the point nearest to
+    ;; each singular point s, which is N*tau with tau = Re(s/N), when
+    ;; 0 < tau < 1.  Every singular point near the path is then near an
+    ;; end of a piece.  The pieces make up the same path, so the value
+    ;; is unchanged.
+    (let* ((n (* one (complex re-n (* re-n (/ (+ up down) 2)))))
+	   (cuts (sort (loop for v in args
+			     for tau = (realpart (/ (- v) n))
+			     when (< 0 tau 1)
+			       collect tau)
+		       #'<))
+	   (integrand #'(lambda (v)
+			  (/ (* (sqrt (+ v x)) (sqrt (+ v y)) (sqrt (+ v z))
+				(+ v p)))))
+	   (sum 0)
+	   (lo 0))
+      (dolist (tau (append cuts (list 1)))
+	(incf sum (bf-tanh-sinh integrand (* lo n) (* tau n) one))
+	(setf lo tau))
+      (+ (* 3/2 sum)
 	 (bf-rj1 (+ x n) (+ y n) (+ z n) (+ p n))))))
 
 (defun bf-rj (x y z p)
