@@ -1171,12 +1171,21 @@
 	 (re-n (+ 1 (ceiling (- (reduce #'min (mapcar #'realpart args))))))
 	 (up 1)
 	 (down -1))
-    ;; For each of -x, -y, -z, -p in the right half-plane, its slope is
-    ;; im/re.  UP becomes the smallest slope of those above the real
-    ;; axis, and DOWN the largest of those on or below it, so no
-    ;; singular point lies strictly between the two directions.  Points
-    ;; in the left half-plane cannot be in the region of the identity,
-    ;; so they are skipped.
+    ;; The singular points of the integrand are -x, -y, -z and -p.  The
+    ;; identity needs the region between the positive real axis, the
+    ;; segment from 0 to N and the horizontal line from N to contain
+    ;; none of them.  Every point s of that region has Re(s) > 0 and a
+    ;; slope Im(s)/Re(s) between 0 and the slope of N.  So it is enough
+    ;; that no singular point with Re(s) > 0 has a slope in that range,
+    ;; and points with Re(s) <= 0 are skipped.
+    ;;
+    ;; So look for the gap in slopes around 0 that contains no singular
+    ;; point.  UP is the smallest slope of the points above the real
+    ;; axis, and DOWN the largest slope of those on or below it, both
+    ;; limited to 45 degrees.  N gets the slope (UP+DOWN)/2, in the
+    ;; middle of the gap, which keeps the path as far from the singular
+    ;; points as the gap allows.  A point on the positive real axis has
+    ;; slope 0, so DOWN is 0 and the path passes above it.
     (dolist (v args)
       (let ((re (- (realpart v)))
 	    (im (- (imagpart v))))
