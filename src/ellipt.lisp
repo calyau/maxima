@@ -1004,7 +1004,8 @@
 ;; arguments.  For some of them it converges to a value that differs
 ;; from Rj by a multiple of 6*%pi*%i/sqrt((x-p)*(y-p)*(z-p)).
 ;;
-;; Return true if the arguments satisfy one of the conditions under
+;; Return true if BF-RJ1 can be used.  That is the case when all four
+;; arguments are real, or when they satisfy one of the conditions under
 ;; which Carlson proves that the algorithm is valid (B. C. Carlson,
 ;; "Numerical computation of real or complex elliptic integrals",
 ;; Numerical Algorithms 10 (1995), section 2):
@@ -1024,6 +1025,11 @@
 ;; is correct for most other arguments too, but there is no simple
 ;; test that says which.  mpmath's elliprj uses the same conditions,
 ;; except for 2a.
+;;
+;; Real arguments with x, y or z negative satisfy none of the
+;; conditions.  BF-RJ1 is still used for them, as it always has been:
+;; elliptic_pi relies on its value there for real m > 1 past the
+;; branch point.
 (defun bf-rj-duplication-valid-p (x y z p)
   (flet ((real-nonneg-p (v)
 	   (and (zerop (imagpart v))
@@ -1031,7 +1037,10 @@
     (flet ((conjugate-pair-p (r u v)
 	     (and (real-nonneg-p r)
 		  (zerop (- (conjugate u) v)))))
-      (or (and (>= (realpart x) 0)
+      (or (every #'(lambda (v)
+		     (zerop (imagpart v)))
+		 (list x y z p))
+	  (and (>= (realpart x) 0)
 	       (>= (realpart y) 0)
 	       (>= (realpart z) 0)
 	       (> (realpart p) 0))
@@ -1077,11 +1086,26 @@
 ;;
 ;; The sum starts with step 1 and halves the step up to 13 times.
 ;; Halving the step reuses all the previous points, so each level adds
-;; only the points u = j*h for odd j.  On each level the sum over j
-;; stops when three consecutive terms are negligible, or when delta is
-;; below eps^3.  The result is accepted when two successive levels
-;; agree to a relative tolerance of 64*eps.  If that never happens,
-;; the last level is returned.
+;; only the points u = j*h for odd j.
+;;
+;; On each level the sum over j runs outward from u = 0 and stops once
+;; the remaining terms cannot matter.  SMALL counts the consecutive
+;; terms that are below eps times the sum so far.  The weights decrease
+;; doubly exponentially in u, so after such terms the rest are smaller
+;; still.  One small term is not enough, since a term can be small by
+;; accident: f can be near a zero there, or f(a+c*delta) and
+;; f(b-c*delta) can nearly cancel.  So the sum stops after three
+;; consecutive small terms.  The number three is a safety margin, not
+;; derived.
+;;
+;; The sum also stops when delta is below eps^3.  That ends the loop
+;; even if the terms never become small relative to the sum.  For f
+;; growing like 1/sqrt(t-a) at an end, the terms there are then of
+;; order eps^(3/2).
+;;
+;; The result is accepted when two successive levels agree to a
+;; relative tolerance of 64*eps.  If that never happens, the last level
+;; is returned.
 (defun bf-tanh-sinh (f a b one)
   (let* ((eps (epsilon one))
 	 (tol (* 64 eps))
@@ -1143,6 +1167,12 @@
 	 (re-n (+ 1 (ceiling (- (reduce #'min (mapcar #'realpart args))))))
 	 (up 1)
 	 (down -1))
+    ;; For each of -x, -y, -z, -p in the right half-plane, its slope is
+    ;; im/re.  UP becomes the smallest slope of those above the real
+    ;; axis, and DOWN the largest of those on or below it, so no
+    ;; singular point lies strictly between the two directions.  Points
+    ;; in the left half-plane cannot be in the region of the identity,
+    ;; so they are skipped.
     (dolist (v args)
       (let ((re (- (realpart v)))
 	    (im (- (imagpart v))))
@@ -1179,10 +1209,7 @@
 					  (+ (* xn zn) (* pn qn))))
 			       (bf-rc (+ (* xn zn) (* pn qn)) (* pn qn)))))
 	       (/ s (+ yn qn)))))
-	  ((or (every #'(lambda (v)
-			  (zerop (imagpart v)))
-		      (list x y z p))
-	       (bf-rj-duplication-valid-p x y z p))
+	  ((bf-rj-duplication-valid-p x y z p)
 	   (bf-rj1 x y z p))
 	  (t
 	   (bf-rj-integrate x y z p)))))
