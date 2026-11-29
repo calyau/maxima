@@ -2117,8 +2117,9 @@ that holds for all of them.
 @anchor{s4-8-1}
 @subsection When the Duplication Algorithm Is Used
 
-@code{bf-rj-duplication-valid-p} tests the conditions of Carlson's
-paper, section 2:
+@code{bf-rj-duplication-valid-p} returns true if any one of the
+following conditions holds. They are the conditions of Carlson's paper,
+section 2:
 
 @enumerate
 @item
@@ -2128,6 +2129,7 @@ and
 m4_math(<<<z>>>, <<<z>>>)
 have nonnegative real parts, and
 m4_mathpunc(<<<;>>>, <<<\mathrm{Re}\thinspace p > 0>>>, <<<Re p > 0>>>)
+or
 @item
 m4_math(<<<p>>>, <<<p>>>)
 is not on the negative real axis, and
@@ -2135,7 +2137,7 @@ m4_mathcomma(<<<x>>>, <<<x>>>)
 m4_math(<<<y>>>, <<<y>>>)
 and
 m4_math(<<<z>>>, <<<z>>>)
-are real and nonnegative;
+are real and nonnegative; or
 @item
 m4_math(<<<p>>>, <<<p>>>)
 is not on the negative real axis, one of
@@ -2173,10 +2175,14 @@ m4_mathcomma(<<<x>>>, <<<x>>>)
 m4_math(<<<y>>>, <<<y>>>)
 or
 m4_math(<<<z>>>, <<<z>>>)
-is negative, that satisfies none of the conditions, but @code{bf-rj1}
-has always been used there, and @code{elliptic_pi} relies on its value
-for real
-m4_math(<<<m > 1>>>, <<<m > 1>>>)
+is negative, that satisfies none of the conditions, and
+m4_math(<<<R_J>>>, <<<R_J>>>)
+is defined only as a limit, since a branch point is on the path of the
+integral. @code{bf-rj1} has always been used there, and it returns the
+limit with all the arguments approached from above, which is also what
+@code{bf-rj-integrate} returns. That was checked numerically, not
+proved. @code{elliptic_pi} reaches this case only for real
+m4_math(<<<n = m > 1>>>, <<<n = m > 1>>>)
 past the branch point. Before the test, @code{bf-rj} still handles real
 m4_math(<<<p < 0>>>, <<<p < 0>>>)
 with real nonnegative
