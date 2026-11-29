@@ -2288,7 +2288,8 @@ with SBCL.
 m4_math(<<<a>>>, <<<a>>>)
 to
 m4_math(<<<b>>>, <<<b>>>)
-by the tanh-sinh substitution of Takahasi and Mori. With
+by the tanh-sinh substitution of
+@url{https://doi.org/10.2977/prims/1195192451, Takahasi and Mori}. With
 m4_mathcomma(<<<c = (b - a)/2>>>, <<<c = (b - a)/2>>>)
 
 m4_displaymath(

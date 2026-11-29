@@ -1059,8 +1059,11 @@
 		   (conjugate-pair-p z x y)))))))
 
 ;; Integral of F from A to B along the straight line between them, by
-;; tanh-sinh (double exponential) quadrature.  F is a function of one
-;; complex variable, and ONE is 1 as a float of the precision wanted.
+;; tanh-sinh (double exponential) quadrature (H. Takahasi and M. Mori,
+;; "Double exponential formulas for numerical integration", Publ. RIMS
+;; 9 (1974), 721-741, https://doi.org/10.2977/prims/1195192451).  F is
+;; a function of one complex variable, and ONE is 1 as a float of the
+;; precision wanted.
 ;;
 ;; With c = (b-a)/2, the substitution
 ;;
