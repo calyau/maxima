@@ -3717,6 +3717,10 @@ block([w : carlson_rj(float(1/8 - 1/8*%i), float(1/16 + 1/128*%i), float(1), flo
                   5.7785*2^-53)]);
 [true, true];
 
+/*
+ * The following tests use quadrature to compute Rj.  They can be
+ * slow, about 0.15 s on sbcl to 1.4 sec on clisp.
+ */
 block([w : carlson_rj(bfloat(-321/256 - 299/256*%i), bfloat(221/256 - 117/256*%i), bfloat(-191/128 - 23/256*%i), bfloat(-483/128 + 11/16*%i))],
   [closeto_relerr(realpart(w), 6.210331296363518374315476206659499b-1,
                   12.882*2^-109),
