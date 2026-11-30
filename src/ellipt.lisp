@@ -1244,12 +1244,12 @@
 			       (bf-rc (+ (* xn zn) (* pn qn)) (* pn qn)))))
 	       (/ s (+ yn qn)))))
 	  ((bf-rj-duplication-valid-p x y z p)
-           ;; Carlson's conditions are satisfied so we can use
-           ;; duplication.
+           ;; For these args, we can use Carlson's Rj duplication
+           ;; algorithm.
 	   (bf-rj1 x y z p))
 	  (t
-           ;; Carlson's conditions aren't satisfied.  Use quadrature
-           ;; and shifted parameters for Rj
+           ;; Otherwise, we need to use quadrature and shifted
+           ;; parameters for Rj.
 	   (bf-rj-integrate x y z p)))))
 
 (defun bf-rg (x y z)
