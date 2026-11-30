@@ -1000,6 +1000,228 @@
 	 (/ (* power4 s)
             (* an (sqrt an)))))))
 
+;; The duplication algorithm in BF-RJ1 is not valid for all complex
+;; arguments.  For some of them it converges to a value that differs
+;; from Rj by a multiple of 6*%pi*%i/sqrt((x-p)*(y-p)*(z-p)).
+;;
+;; Return true if BF-RJ1 can be used.  That is the case when all four
+;; arguments are real, or when they satisfy one of the conditions under
+;; which Carlson proves that the algorithm is valid (B. C. Carlson,
+;; "Numerical computation of real or complex elliptic integrals",
+;; Numerical Algorithms 10 (1995), section 2):
+;;
+;;  1. x, y, and z have nonnegative real parts and Re(p) > 0.
+;;
+;;  2. p is not on the negative real axis and either
+;;     a. x, y, and z are real and nonnegative, or
+;;     b. one of x, y, z is real and nonnegative and the other two
+;;        are complex conjugates.
+;;
+;; In addition, if p is equal to one of x, y, z, then Rj is Rd, and
+;; the fourth variable is carried along with that one and causes no
+;; problem.
+;;
+;; These conditions are sufficient but not necessary.  The algorithm
+;; is correct for most other arguments too, but there is no simple
+;; test that says which.  mpmath's elliprj uses the same conditions,
+;; except for 2a.
+;;
+;; Real arguments with x, y or z negative satisfy none of the
+;; conditions.  There a branch point is on the path of the integral, so
+;; Rj is defined only as a limit.  BF-RJ1 is still used for them, as it
+;; always has been.  It returns the limit with all the arguments
+;; approached from above, which is also what BF-RJ-INTEGRATE returns,
+;; since its path passes above such a point.  That BF-RJ1 does so was
+;; checked numerically, not proved.  elliptic_pi reaches this case only
+;; for real n = m > 1 past the branch point.
+(defun bf-rj-duplication-valid-p (x y z p)
+  (labels ((real-nonneg-p (v)
+	     (and (zerop (imagpart v))
+		  (>= (realpart v) 0)))
+           (conjugate-pair-p (r u v)
+	     (and (real-nonneg-p r)
+		  (zerop (- (conjugate u) v)))))
+    (or (every #'(lambda (v)
+		   (zerop (imagpart v)))
+	       (list x y z p))
+	(and (>= (realpart x) 0)
+	     (>= (realpart y) 0)
+	     (>= (realpart z) 0)
+	     (> (realpart p) 0))
+	(zerop (- x p))
+	(zerop (- y p))
+	(zerop (- z p))
+	(and (or (not (zerop (imagpart p)))
+		 (>= (realpart p) 0))
+	     (or (every #'real-nonneg-p (list x y z))
+		 (conjugate-pair-p x y z)
+		 (conjugate-pair-p y x z)
+		 (conjugate-pair-p z x y))))))
+
+;; Integral of F from A to B along the straight line between them, by
+;; tanh-sinh (double exponential) quadrature (H. Takahasi and M. Mori,
+;; "Double exponential formulas for numerical integration", Publ. RIMS
+;; 9 (1974), 721-741, https://doi.org/10.2977/prims/1195192451).  F is
+;; a function of one complex variable, and ONE is 1 as a float of the
+;; precision wanted.
+;;
+;; With c = (b-a)/2, the substitution
+;;
+;;   t = (a+b)/2 + c*tanh(%pi/2*sinh(u))
+;;
+;; maps -inf < u < inf to the line, and
+;;
+;;   integrate(f(t), t, a, b)
+;;     = c*integrate(f(t(u))*w(u), u, -inf, inf),
+;;
+;;   w(u) = %pi/2*cosh(u)/cosh(%pi/2*sinh(u))^2.
+;;
+;; The new integrand decays doubly exponentially as |u| increases, so
+;; the trapezoidal rule with step h converges very fast for an
+;; analytic f: the number of correct digits roughly doubles each time
+;; h is halved.  That also holds when f has an integrable singularity
+;; at a or b, such as 1/sqrt(t-a), because the endpoints are never
+;; used and the weights vanish there.
+;;
+;; The points are t = a + c*delta and t = b - c*delta, where
+;;
+;;   delta = 1 - tanh(v) = 2/(exp(2*v) + 1), v = %pi/2*sinh(u), u > 0.
+;;
+;; Computing them from delta, not from tanh(v), keeps the distance
+;; from the endpoint accurate, which matters when f is singular
+;; there.  In terms of delta, w(u) = %pi/2*cosh(u)*exp(2*v)*delta^2.
+;;
+;; The sum starts with step 1 and halves the step up to 13 times.
+;; Halving the step reuses all the previous points, so each level adds
+;; only the points u = j*h for odd j.
+;;
+;; On each level the sum over j runs outward from u = 0 and stops once
+;; the remaining terms cannot matter.  SMALL counts the consecutive
+;; terms that are below eps times the sum so far.  The weights decrease
+;; doubly exponentially in u, so after such terms the rest are smaller
+;; still.  One small term is not enough, since a term can be small by
+;; accident: f can be near a zero there, or f(a+c*delta) and
+;; f(b-c*delta) can nearly cancel.  So the sum stops after three
+;; consecutive small terms.  The number three is a safety margin, not
+;; derived.
+;;
+;; The sum also stops when delta is below eps^3.  That ends the loop
+;; even if the terms never become small relative to the sum.  For f
+;; growing like 1/sqrt(t-a) at an end, the terms there are then of
+;; order eps^(3/2).
+;;
+;; The result is accepted when two successive levels agree to a
+;; relative tolerance of 64*eps.  If that never happens, the last level
+;; is returned.
+(defun bf-tanh-sinh (f a b one)
+  (let* ((eps (epsilon one))
+	 (tol (* 64 eps))
+	 (pi/2 (/ (%pi one) 2))
+	 (c (/ (- b a) 2))
+	 (sum (* pi/2 (funcall f (/ (+ a b) 2))))
+	 (h one)
+	 (prev nil)
+	 (result nil))
+    (dotimes (level 14 result)
+      (let ((small 0))
+	(loop for j from 1 by (if (zerop level) 1 2)
+	      do (let* ((u (* j h))
+			(e2v (exp (* 2 pi/2 (sinh u))))
+			(delta (/ 2 (+ e2v 1)))
+			(wt (* pi/2 (cosh u) e2v delta delta))
+			(term (* wt (+ (funcall f (+ a (* c delta)))
+				       (funcall f (- b (* c delta)))))))
+		   (setf sum (+ sum term))
+		   (if (<= (abs term) (* eps (abs sum)))
+		       (incf small)
+		       (setf small 0))
+		   (when (or (>= small 3)
+			     (< delta (* eps eps eps)))
+		     (return)))))
+      (setf result (* c h sum))
+      (when (and prev
+		 (<= (abs (- result prev)) (* tol (abs result))))
+	(return result))
+      (setf prev result)
+      (setf h (/ h 2)))))
+
+;; Rj for arguments where the duplication algorithm is not known to be
+;; valid.  For a complex N,
+;;
+;;   Rj(x,y,z,p) = 3/2*integrate(1/((t+p)*sqrt((t+x)*(t+y)*(t+z))), t, 0, N)
+;;                  + Rj(x+N, y+N, z+N, p+N)
+;;
+;; with principal square roots of t+x, t+y and t+z.  This holds, by
+;; Cauchy's theorem, when the region between the positive real axis
+;; and the path from 0 to N and then horizontally to infinity contains
+;; neither the pole -p nor one of the branch points -x, -y, -z.  (The
+;; cuts run to the left from the branch points, so they do not enter
+;; the region if the branch points are outside it.)  mpmath's elliprj
+;; uses the same identity.
+;;
+;; Re(N) is chosen so that the shifted arguments all have a real part
+;; of at least 1, where the duplication algorithm is valid.  The
+;; direction of N is in the middle of the gap, around the positive
+;; real axis, between the directions of those of -x, -y, -z, -p that
+;; are in the right half-plane, and within 45 degrees of the axis.
+;; UP and DOWN below are the slopes at the edges of that gap.  A point
+;; on the positive real axis, which is on the path of the integral
+;; that defines Rj, is passed above.
+(defun bf-rj-integrate (x y z p)
+  (let* ((args (list x y z p))
+	 (r (reduce #'+ (mapcar #'realpart args)))
+	 (one (+ 1 (- r r)))
+	 (re-n (+ 1 (ceiling (- (reduce #'min (mapcar #'realpart args))))))
+	 (up 1)
+	 (down -1))
+    ;; The singular points of the integrand are -x, -y, -z and -p.  The
+    ;; identity needs the region between the positive real axis, the
+    ;; segment from 0 to N and the horizontal line from N to contain
+    ;; none of them.  Every point s of that region has Re(s) > 0 and a
+    ;; slope Im(s)/Re(s) between 0 and the slope of N.  So it is enough
+    ;; that no singular point with Re(s) > 0 has a slope in that range,
+    ;; and points with Re(s) <= 0 are skipped.
+    ;;
+    ;; So look for the gap in slopes around 0 that contains no singular
+    ;; point.  UP is the smallest slope of the points above the real
+    ;; axis, and DOWN the largest slope of those on or below it, both
+    ;; limited to 45 degrees.  N gets the slope (UP+DOWN)/2, in the
+    ;; middle of the gap, which keeps the path as far from the singular
+    ;; points as the gap allows.  A point on the positive real axis has
+    ;; slope 0, so DOWN is 0 and the path passes above it.
+    (dolist (v args)
+      (let ((re (- (realpart v)))
+	    (im (- (imagpart v))))
+	(when (plusp re)
+	  (if (plusp im)
+	      (setf up (min up (/ im re)))
+	      (setf down (max down (/ im re)))))))
+    ;; A singular point can still lie close to the path, for example
+    ;; when x is tiny and -x is just above it.  Tanh-sinh handles a
+    ;; singularity at or near an end of the interval well, but one near
+    ;; the middle needs many halvings of the step, and the 13 allowed
+    ;; may not be enough.  So split the path at the point nearest to
+    ;; each singular point s, which is N*tau with tau = Re(s/N), when
+    ;; 0 < tau < 1.  Every singular point near the path is then near an
+    ;; end of a piece.  The pieces make up the same path, so the value
+    ;; is unchanged.
+    (let* ((n (* one (complex re-n (* re-n (/ (+ up down) 2)))))
+	   (cuts (sort (loop for v in args
+			     for tau = (realpart (/ (- v) n))
+			     when (< 0 tau 1)
+			       collect tau)
+		       #'<))
+	   (integrand #'(lambda (v)
+			  (/ (* (sqrt (+ v x)) (sqrt (+ v y)) (sqrt (+ v z))
+				(+ v p)))))
+	   (sum 0)
+	   (lo 0))
+      (dolist (tau (append cuts (list 1)))
+	(incf sum (bf-tanh-sinh integrand (* lo n) (* tau n) one))
+	(setf lo tau))
+      (+ (* 3/2 sum)
+	 (bf-rj1 (+ x n) (+ y n) (+ z n) (+ p n))))))
+
 (defun bf-rj (x y z p)
   (let* ((xn x)
 	 (yn y)
@@ -1021,8 +1243,14 @@
 					  (+ (* xn zn) (* pn qn))))
 			       (bf-rc (+ (* xn zn) (* pn qn)) (* pn qn)))))
 	       (/ s (+ yn qn)))))
+	  ((bf-rj-duplication-valid-p x y z p)
+           ;; For these args, we can use Carlson's Rj duplication
+           ;; algorithm.
+	   (bf-rj1 x y z p))
 	  (t
-	   (bf-rj1 x y z p)))))
+           ;; Otherwise, we need to use quadrature and shifted
+           ;; parameters for Rj.
+	   (bf-rj-integrate x y z p)))))
 
 (defun bf-rg (x y z)
   (* 0.5
