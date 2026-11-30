@@ -1035,28 +1035,28 @@
 ;; checked numerically, not proved.  elliptic_pi reaches this case only
 ;; for real n = m > 1 past the branch point.
 (defun bf-rj-duplication-valid-p (x y z p)
-  (flet ((real-nonneg-p (v)
-	   (and (zerop (imagpart v))
-		(>= (realpart v) 0))))
-    (flet ((conjugate-pair-p (r u v)
+  (labels ((real-nonneg-p (v)
+	     (and (zerop (imagpart v))
+		  (>= (realpart v) 0)))
+           (conjugate-pair-p (r u v)
 	     (and (real-nonneg-p r)
 		  (zerop (- (conjugate u) v)))))
-      (or (every #'(lambda (v)
-		     (zerop (imagpart v)))
-		 (list x y z p))
-	  (and (>= (realpart x) 0)
-	       (>= (realpart y) 0)
-	       (>= (realpart z) 0)
-	       (> (realpart p) 0))
-	  (zerop (- x p))
-	  (zerop (- y p))
-	  (zerop (- z p))
-	  (and (or (not (zerop (imagpart p)))
-		   (>= (realpart p) 0))
-	       (or (every #'real-nonneg-p (list x y z))
-		   (conjugate-pair-p x y z)
-		   (conjugate-pair-p y x z)
-		   (conjugate-pair-p z x y)))))))
+    (or (every #'(lambda (v)
+		   (zerop (imagpart v)))
+	       (list x y z p))
+	(and (>= (realpart x) 0)
+	     (>= (realpart y) 0)
+	     (>= (realpart z) 0)
+	     (> (realpart p) 0))
+	(zerop (- x p))
+	(zerop (- y p))
+	(zerop (- z p))
+	(and (or (not (zerop (imagpart p)))
+		 (>= (realpart p) 0))
+	     (or (every #'real-nonneg-p (list x y z))
+		 (conjugate-pair-p x y z)
+		 (conjugate-pair-p y x z)
+		 (conjugate-pair-p z x y))))))
 
 ;; Integral of F from A to B along the straight line between them, by
 ;; tanh-sinh (double exponential) quadrature (H. Takahasi and M. Mori,
@@ -1244,8 +1244,12 @@
 			       (bf-rc (+ (* xn zn) (* pn qn)) (* pn qn)))))
 	       (/ s (+ yn qn)))))
 	  ((bf-rj-duplication-valid-p x y z p)
+           ;; Carlson's conditions are satisfied so we can use
+           ;; duplication.
 	   (bf-rj1 x y z p))
 	  (t
+           ;; Carlson's conditions aren't satisfied.  Use quadrature
+           ;; and shifted parameters for Rj
 	   (bf-rj-integrate x y z p)))))
 
 (defun bf-rg (x y z)
