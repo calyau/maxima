@@ -1,6 +1,36 @@
 (if not ?fboundp ('permp) then load ("combinatorics"), 0);
 0;
 
+(equivalent_perms (P, Q) :=
+     block ([n0: ?length (P), n1: length (Q)],
+            n0 = n1 and (1 + listarray (P)) = Q),
+ array_perm_from_list_perm (Q) :=
+     block ([P: make_array (fixnum, length (Q))],
+            fillarray (P, Q - 1)),
+ array_from (l) :=
+    (map (lambda ([x], if listp (x) then array_from (x) else x), l),
+     fillarray (make_array (any, length (l)), %%)),
+ verify_permute_array (L, Q) :=
+     block ([A: array_from (L), P: array_perm_from_list_perm (Q)],
+            if listarray (permute_array (P, A)) = permute (Q, L) then true
+                else FAILED ('listarray ('permute_array ('array_perm_from_list_perm (Q), 'array_from (L))) = 'permute (Q, L))),
+ verify_perm_inverse_array (Q) :=
+     block ([P1: perm_inverse_array (array_perm_from_list_perm (Q)), Q1: perm_inverse (Q)],
+            if equivalent_perms (P1, Q1) then true
+                else FAILED ('equivalent_perms ('perm_inverse_array ('array_perm_from_list_perm (Q)), 'perm_inverse (Q)))),
+ verify_permult_array ([QQ]) :=
+     block ([PP: map (array_perm_from_list_perm, QQ)],
+            if equivalent_perms (apply (permult_array, PP), apply (permult, QQ)) then true
+                else FAILED ('equivalent_perms ('apply (permult_array, 'map (array_perm_from_list_perm, QQ)), 'apply (permult, QQ)))),
+ verify_random_perm_array (S, n) :=
+     block ([P, Q],
+            P: (set_random_state (S), random_perm_array (n)),
+            Q: (set_random_state (S), random_perm (n)),
+            if equivalent_perms (P, Q) then true
+                else FAILED ('equivalent_perms ('random_perm_array (n), 'random_perm (n)))),
+ 0);
+0;
+
 cyclep ([], 0);
 true;
 
@@ -60,11 +90,54 @@ perm_undecomp ([[], []], 0);
 perm_undecomp ([[1], [1]], 1);
 [1];
 
+R: perm_undecomp (L: [[1, 2, 3, 5], [7, 11, 13, 17, 19], [4, 6, 8, 9], [10, 12, 14, 15], [16, 18, 20]], 20);
+[2, 3, 5, 6, 1, 8, 11, 9, 4, 12, 13, 14, 17, 15, 10, 18, 19, 20, 7, 16];
+
+/* perm_undecomp is invariant wrt permutations of its first argument when the constituent cycles are disjoint;
+ * also, invariant wrt to rotations of the constituent cycles (whether disjoint or not -- TRUE??).
+ */
+
+perm_undecomp (permute ([4, 2, 3, 5, 1], L), 20);
+''R;
+
+perm_undecomp (permute ([5, 2, 3, 4, 1], L), 20);
+''R;
+
+perm_undecomp (permute ([4, 3, 1, 5, 2], L), 20);
+''R;
+
 perm_cycles ([]);
 [];
 
 perm_cycles ([1]);
 [];
+
+/* inverse permutation is composed of cycles traversed in the opposite direction. */
+
+(L1: map (reverse, L),
+R_inverse: perm_undecomp (L1, 20));
+[5, 1, 2, 9, 3, 4, 19, 6, 8, 15, 7, 10, 11, 12, 14, 20, 13, 16, 17, 18];
+
+/* since the constituent cycles are disjoint, perm_cycles returns them;
+ * perm_cycles returns cycles canonicalized by rotating the cycle to put the smallest element first,
+ * then sorting the list of cycles by the first element.
+ */
+
+/* might consider making this function part of the combinatorics package ... */
+
+(canonicalize_cycle (l) :=
+     block ([min_element, i_min],
+            min_element: lmin (l),
+            i_min: first (sublist_indices (l, lambda ([x], x = min_element))),
+            append (lastn (l, length (l) - (i_min - 1)), firstn (l, i_min - 1))),
+ 0);
+0;
+
+perm_cycles (R);
+''(sort (map (canonicalize_cycle, L)));
+
+perm_cycles (R_inverse);
+''(sort (map (canonicalize_cycle, L1)));
 
 /* perm_lex_rank([]) returns 1, but maybe it should be an error;
  * I won't try to resolve it now.
@@ -234,12 +307,6 @@ perm_inverse (permult (Q, P2, Q));
 perm_inverse (permult (Q, P2, Q));
 ''(permult (perm_inverse (Q), perm_inverse (P2), perm_inverse (Q)));
 
-R: perm_undecomp ([[1, 2, 3, 5], [7, 11, 13, 17, 19], [4, 6, 8, 9], [10, 12, 14, 15], [16, 18, 20]], 20);
-[2, 3, 5, 6, 1, 8, 11, 9, 4, 12, 13, 14, 17, 15, 10, 18, 19, 20, 7, 16];
-
-R_inverse: perm_undecomp ([[1, 5, 3, 2], [7, 19, 17, 13, 11], [4, 9, 8, 6], [10, 15, 14, 12], [16, 20, 18]], 20);
-[5, 1, 2, 9, 3, 4, 19, 6, 8, 15, 7, 10, 11, 12, 14, 20, 13, 16, 17, 18];
-
 is (perm_inverse (R) = R_inverse);
 true;
 
@@ -261,42 +328,13 @@ permult (perm_inverse (R), R);
 permult (R, perm_inverse (R));
 ''(makelist (i, i, 1, 20));
 
-/* need tests for random_perm here */
-
 /* verify array versions of functions yield same results as list versions,
  * except that array permutations have elements 0 through n - 1 instead of 1 through n.
  *
  * equivalent_perms compares an array permutation P to a list permutation Q.
  */
 
-(equivalent_perms (P, Q) :=
-     block ([n0: ?length (P), n1: length (Q)],
-            n0 = n1 and (1 + listarray (P)) = Q),
- array_perm_from_list_perm (Q) :=
-     block ([P: make_array (fixnum, length (Q))],
-            fillarray (P, Q - 1)),
- array_from_list (L) :=
-     block ([A: make_array (fixnum, length (L))],
-            fillarray (A, L)),
- verify_permute_array (L, Q) :=
-     block ([A: array_from_list (L), P: array_perm_from_list_perm (Q)],
-            if listarray (permute_array (P, A)) = permute (Q, L) then true
-                else FAILED ('listarray ('permute_array ('array_perm_from_list_perm (Q), 'array_from_list (L))) = 'permute (Q, L))),
- verify_perm_inverse_array (Q) :=
-     block ([P1: perm_inverse_array (array_perm_from_list_perm (Q)), Q1: perm_inverse (Q)],
-            if equivalent_perms (P1, Q1) then true
-                else FAILED ('equivalent_perms ('perm_inverse_array ('array_perm_from_list_perm (Q)), 'perm_inverse (Q)))),
- verify_permult_array ([QQ]) :=
-     block ([PP: map (array_perm_from_list_perm, QQ)],
-            if equivalent_perms (apply (permult_array, PP), apply (permult, QQ)) then true
-                else FAILED ('equivalent_perms ('apply (permult_array, 'map (array_perm_from_list_perm, QQ)), 'apply (permult, QQ)))),
- verify_random_perm_array (S, n) :=
-     block ([P, Q],
-            P: (set_random_state (S), random_perm_array (n)),
-            Q: (set_random_state (S), random_perm (n)),
-            if equivalent_perms (P, Q) then true
-                else FAILED ('equivalent_perms ('random_perm_array (n), 'random_perm (n)))),
- L1: [ 100 ],
+(L1: [ 100 ],
  R1: [ 1 ],
  L10: makelist (100 + random (50), 10),
  R10a: random_perm (10),

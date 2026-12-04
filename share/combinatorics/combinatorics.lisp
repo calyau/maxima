@@ -82,6 +82,7 @@
 
 ;;; $cyclep returns true if its argument is a maxima list of length n or
 ;;; lower, whose elements are integers between 1 and n, without repetitions.
+
 (defmfun $cyclep (cm n)
   ;; a cycle must be a maxima list
   (or (and (integerp n) (>= n 0)) (return-from $cyclep nil))
@@ -93,21 +94,54 @@
     (or (< (count i (rest cm)) 2) (return-from $cyclep nil)))
     t)
 
+(defmfun $array_cyclep (cm n)
+  ;; an array cycle must be an array
+  (or (and (integerp n) (>= n 0)) (return-from $array_cyclep nil))
+  (or (arrayp cm) (return-from $array_cyclep nil))
+  (dotimes (i (length cm))
+    (let ((j (aref cm i)))
+      ;; cycle elements must be nonnegative integers, less than n
+      (or (and (integerp j) (not (minusp j)) (< j n)) (return-from $array_cyclep nil))))
+  ;; and cannot be repeated
+  (let ((cm-sorted (sort (copy-seq cm) '<)))
+    (dotimes (i (1- (length cm-sorted)))
+      (if (eql (aref cm-sorted (1+ i)) (aref cm-sorted i))
+        (return-from $array_cyclep nil))))
+  t)
+
 ;;; $permp returns true if its argument is a maxima list of length n,
 ;;; whose elements are the integers 1, 2, ...n, without repetitions.
+
 (defmfun $permp (pm)
   (or ($listp pm) (return-from $permp nil))
   (let ((n ($length pm)))
     ;; a permutation of degree n is also a valid cycle of degree n
     ($cyclep pm n)))
 
+;;; $array_permp returns true if its argument is a Lisp vector (1-d array) of length n,
+;;; whose elements are the integers 0, 1, 2, ..., n - 1, without repetitions.
+
+(defmfun $array_permp (pm)
+  (or (vectorp pm) (return-from $array_permp nil))
+  (let ((n (length pm)))
+    ;; a permutation of degree n is also a valid cycle of degree n
+    ($array_cyclep pm n)))
+
 (defun check-perm (pm caller)
   (let ((s "~M: argument should be a permutation; found: ~M"))
     (or ($permp pm) (merror (intl:gettext s) caller pm))))
 
+(defun check-perm-array (pm caller)
+  (let ((s "~M: argument should be a permutation; found: ~M"))
+    (or ($array_permp pm) (merror (intl:gettext s) caller pm))))
+
 (defun check-cycle (cm n caller)
   (let ((s "~M: argument should be a cycle of degree ~M; found: ~M"))
     (or ($cyclep cm n) (merror (intl:gettext s) caller n cm))))
+
+(defun check-cycle-array (cm n caller)
+  (let ((s "~M: argument should be an array cycle of degree ~M; found: ~M"))
+    (or ($array_cyclep cm n) (merror (intl:gettext s) caller n cm))))
 
 (defun check-list-or-set (lsm caller)
   (let ((s "~M: argument should be a list or set; found: ~M"))
@@ -116,6 +150,10 @@
 (defun check-list (lm caller)
   (let ((s "~M: argument should be a list; found: ~M"))
   (or ($listp lm) (merror (intl:gettext s) caller lm))))
+
+(defun check-array (lm caller)
+  (let ((s "~M: argument should be an array; found: ~M"))
+  (or (arrayp lm) (merror (intl:gettext s) caller lm))))
 
 (defun check-list-length (lm n caller)
   (let ((s "~M: argument should be a list of length ~M; found: ~M"))
@@ -246,7 +284,8 @@
 
 ;;; $apply_cycles permutes the elements of list (or set) lsm according to the
 ;;; list of cycles lmcm, applying the cycles on the end of the list first
-(defmfun $apply_cycles (lmcm lsm)
+
+(defmfun $apply_cycles_list (lmcm lsm)
   (check-list lmcm "apply_cycles")
   (check-list-or-set lsm "apply_cycles")
   (let ((n ($length lsm)) (r (copy-list lsm)) m tmp)
@@ -260,17 +299,74 @@
       (setf (nth (nth m cm) r) tmp))
     r))
 
+(defmfun $apply_cycles_array (lmcm lsm)
+  (check-array lmcm "apply_cycles")
+  (check-array lsm "apply_cycles")
+  (let ((n (length lsm)) (r (copy-seq lsm)) m tmp)
+    ;; iterate the cycles, the last in the list first
+    (dotimes (j (length lmcm))
+      (let ((cm (aref lmcm (- (1- (length lmcm)) j))))
+        (check-cycle-array cm n "apply_cycles")
+        #+nil (format t "HEY apply_cycles_array, j = ~d, CM = ~s, R = ~s~%" j cm r)
+        (setq m (length cm))
+        (setq tmp (aref r (aref cm 0)))
+        #+nil (format t "HEY apply_cycles_array, TMP = ~s~%" tmp)
+        (loop for i from 1 to (1- m) do
+              #+nil (format t "HEY apply_cycles_array, I = ~d, (AREF CM (1- I)) = ~s, (AREF CM I) = ~s~%" i (aref cm (1- i)) (aref cm i))
+              (setf (aref r (aref cm (1- i))) (aref r (aref cm i))))
+        (setf (aref r (aref cm (1- m))) tmp)))
+    r))
+
+(defmfun $apply_cycles_via_apply_cycles_array (lmcm lsm)
+  (let*
+    ((lmcm-list (rest lmcm))
+     (lmcm-array (make-array (length lmcm-list)))
+     (lsm-array (coerce (rest lsm) 'vector)))
+    (dotimes (i (length lmcm-array))
+      (setf (aref lmcm-array i) (coerce (mapcar '1- (rest (car lmcm-list))) 'vector))
+      (setq lmcm-list (rest lmcm-list)))
+    (let
+      ((result ($apply_cycles_array lmcm-array lsm-array)))
+      (cons '(mlist) (coerce result 'list)))))
+
+#+nil (defmfun $apply_cycles (lmcm lsm) ($apply_cycles_list lmcm lsm))
+
+#-nil (defmfun $apply_cycles (lmcm lsm) ($apply_cycles_via_apply_cycles_array lmcm lsm))
+
 ;;; $perm_undecomp converts a list of cycles into a permutation,
 ;;; equal to their product, by applying $apply_cycles to [1, 2,..., n]
-(defmfun $perm_undecomp (lmcm n)
+
+(defmfun $perm_undecomp_list (lmcm n)
   (check-list lmcm "perm_undecomp")
   (check-pos-integer n "perm_undecomp")
   ($apply_cycles
    lmcm `((mlist simp) ,@(loop for i from 1 to n collecting i))))
 
+(defmfun $perm_undecomp_array (lmcm n)
+  (check-array lmcm "perm_undecomp")
+  (check-pos-integer n "perm_undecomp")
+  (let ((perm-identity (make-array n)))
+    (dotimes (i n) (setf (aref perm-identity i) i))
+    ($apply_cycles_array lmcm perm-identity)))
+
+(defmfun $perm_undecomp_via_perm_undecomp_array (lmcm n)
+  (let*
+    ((lmcm-list (rest lmcm))
+     (lmcm-array (make-array (length lmcm-list))))
+    (dotimes (i (length lmcm-array))
+      (setf (aref lmcm-array i) (coerce (mapcar '1- (rest (car lmcm-list))) 'vector))
+      (setq lmcm-list (rest lmcm-list)))
+    (let
+      ((result ($perm_undecomp_array lmcm-array n)))
+      (cons '(mlist) (mapcar '1+ (coerce result 'list))))))
+
+#+nil (defmfun $perm_undecomp (lmcn n) ($perm_undecomp_list lmcm n))
+
+#-nil (defmfun $perm_undecomp (lmcm n) ($perm_undecomp_via_perm_undecomp_array lmcm n))
+
 ;;; $perm_cycles decomposes permutation p into a product of canonical
 ;;; cycles: with lower indices first.
-(defmfun $perm_cycles (pm)
+(defmfun $perm_cycles_list (pm)
   (check-perm pm "perm_cycles")
   (let* (i j k cm (n ($length pm)) (result '((mlist simp)))
          (v (make-array n :element-type 'bit :initial-element 1)))
@@ -288,6 +384,40 @@
       ;; a trivial cycle with just one index (length 2) will not be saved
       (and (> (length cm) 2) (setq result (append result (list cm)))))
     result))
+
+(defmfun $perm_cycles_array (pm)
+  (check-perm-array pm "perm_cycles")
+  (let* (i j k cm (n (length pm)) result
+         (v (make-array n :element-type 'bit :initial-element 1)))
+    ;; the i'th bit in bit array v equal to 1 means index i+1 has not been
+    ;; added to any cycles. The next cycle will then start where the first
+    ;; value of 1 is found in v
+    (while (position 1 v)
+      (setf i (position 1 v) (bit v i) 0)
+      ;; i= v index where a 1 was found. j=i+1 first index in the current
+      ;; cycle. k=next index in the current cycle
+      (setq j i k j cm (list j))
+      ;; if p[k] is different from k, there's a non-trivial cycle
+      (while (/= (aref pm k) j)
+        (setf k (aref pm k) cm (append cm (list k)) (bit v k) 0))
+      ;; a trivial cycle with just one index (length 2) will not be saved
+      (and (> (length cm) 1) (setq result (append result (list cm)))))
+    (let ((result-array (make-array (length result))))
+      (dotimes (i (length result))
+        (setf (aref result-array i) (coerce (car result) 'vector))
+        (setq result (rest result)))
+      result-array)))
+
+(defmfun $perm_cycles_via_perm_cycles_array (pm)
+  (let ((pm-array (coerce (rest pm) 'vector)))
+    (dotimes (i (length pm-array))
+      (setf (aref pm-array i) (1- (aref pm-array i))))
+    (let ((result ($perm_cycles_array pm-array)))
+      (cons '(mlist) (mapcar (lambda (l) (cons '(mlist) (mapcar '1+ (coerce l 'list)))) (coerce result 'list))))))
+
+#+nil (defmfun $perm_cycles (pm) ($perm_cycles_list pm))
+
+#-nil (defmfun $perm_cycles (pm) ($perm_cycles_via_perm_cycles_array pm))
 
 ;;; $perm_lex_rank finds the position of the given permutation in
 ;;; the lexicographic ordering of permutations (from 1 to n!).
