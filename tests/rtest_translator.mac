@@ -3496,6 +3496,33 @@ block([translate : false, base : tempfile("rtest_translator"), mac_file, lisp_fi
 [[[true, true], true, false, [[], [], false], [], [], false], [true, true, true, true, true], [false, false, false]]$
 
 
+/* Bug #5877: "translate_file gives a wrong value to a top-level chained assignment like x1 : x2 : 5" */
+
+if build_info()@lisp_name # "ECL" then
+block([maxima_filename : tempfile("rtest_translator-5877", "mac"), maxima_output, files,
+       x1, x2, y1, y2, y3, p1, p2, f1, w1, v1, u1, u2, fpprec : fpprec, r],
+  local(a1),
+  maxima_output : openw(maxima_filename),
+  printf(maxima_output,
+"x1 : x2 : 5$
+y1 : y2 : y3 : 7$
+p1 : fpprec : 20$
+fpprec : p2 : 25$
+f1 : lambda([], w1 : 3)$
+a1[1] : v1 : 9$
+define_variable(u1, u2 : 4, any)$"),
+  close(maxima_output),
+  /* translate_file returns the names of the .mac, .LISP and .UNLISP files */
+  files : translate_file(maxima_filename),
+  load(second(files)),
+  r : [[x1, x2], [y1, y2, y3], [p1, p2, fpprec], f1(), [a1[1], v1], [u1, u2]],
+  /* kill removes the mode property of define_variable, local does not */
+  kill(u1),
+  map(lambda([f], ?delete\-file(f)), files),
+  r);
+[[5, 5], [7, 7, 7], [20, 25, 25], 3, [9, 9], [4, 4]]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;

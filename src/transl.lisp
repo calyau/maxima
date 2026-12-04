@@ -1316,10 +1316,11 @@ APPLY means like APPLY.")
                      `(let nil (declare (special ,(teval var)))
                         (if (not (boundp ',(teval var)))
                             (add2lnc ',(teval var) $values))
-                        (,(if *macexpr-top-level-form-p*
-                              'defparameter
-                              'setq)
-                         ,(teval var) ,val)))))
+                        ;; DEFPARAMETER returns the name, not the value.
+                        ,(if *macexpr-top-level-form-p*
+                             `(progn (defparameter ,(teval var) ,val)
+                                     ,(teval var))
+                             `(setq ,(teval var) ,val))))))
 	  ((member 'array (car var) :test #'eq)
 	   (tr-arraysetq var val))
 	  (t
