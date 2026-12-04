@@ -388,6 +388,7 @@ Bug fixes for numbered bugs:
 * \#5857 limit(abs(x-10^9)/x, x, inf) returns -1
 * \#5858 taylor drops terms of a product when a factor has poles in log(x)
 * \#5860 A CRE or Taylor series written by save is corrupted when loaded
+* \#5873 Mode declared inside a translated function leaks into later translations
 * \#5876 translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables
 * \#5877 translate_file gives a wrong value to a top-level chained assignment like x1 : x2 : 5
 * \#5883 taylor() signals 'PSLOG: internal error' for log(x^2+x) at inf

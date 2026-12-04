@@ -3523,6 +3523,68 @@ define_variable(u1, u2 : 4, any)$"),
 [[5, 5], [7, 7, 7], [20, 25, 25], 3, [9, 9], [4, 4]]$
 
 
+/* Bug #5873: "Mode declared inside a translated function leaks into later translations" */
+
+block([translate : false, e1, e2],
+  local(f, g),
+  f(u) := block([nn], mode_declare(nn, fixnum), nn : u, nn + 1),
+  g(v) := block([nn], v + nn),
+  e1 : g(1),
+  translate_or_lose(f, g),
+  e2 : g(1),
+  [f(1), e1, e2, ?get('nn, '?mode)]);
+[2, nn + 1, nn + 1, false]$
+
+/* The same for nested blocks binding the same name: */
+block([translate : false],
+  local(f),
+  f(u) := block([kk], mode_declare(kk, fixnum), kk : u,
+    [block([kk], mode_declare(kk, float), kk : 2.5, kk), block([kk], kk), kk]),
+  translate_or_lose(f),
+  [f(1), ?get('kk, '?mode)]);
+[[2.5, kk, 1], false]$
+
+/* The same for function parameters: */
+block([translate : false],
+  local(f, g),
+  f(nn) := (mode_declare(nn, float), 2.0 * nn),
+  g(v) := block([nn], [v, nn]),
+  translate_or_lose(f, g),
+  [f(1.5), g(1), ?get('nn, '?mode)]);
+[3.0, [1, nn], false]$
+
+/* The same for loop variables: */
+block([translate : false],
+  local(f, g),
+  f(m) := block([s : 0], for ii thru m do s : s + ii, s),
+  g(v) := block([ii], [v, ii]),
+  translate_or_lose(f, g),
+  [f(4), g(1), ?get('ii, '?mode)]);
+[10, [1, ii], false]$
+
+/* The same for special variables: */
+block([translate : false, m : ?get('expop, '?mode)],
+  local(f),
+  f(u) := block([expop], mode_declare(expop, fixnum), expop : u, expop),
+  translate_or_lose(f),
+  [f(3), is(?get('expop, '?mode) = m)]);
+[3, true]$
+
+/* A global mode survives translations that bind the variable: */
+block([translate : false, r],
+  local(f, g, h),
+  define_variable(dv, 7, fixnum),
+  mode_declare(tlv, fixnum),
+  f() := block([dv], dv : 3, dv),
+  g(u) := block([dv], mode_declare(dv, fixnum), dv : u, dv),
+  h(u) := block([tlv], mode_declare(tlv, float), tlv : u, tlv),
+  translate_or_lose(f, g, h),
+  r : [f(), g(5), dv, h(1.5), ?get('dv, '?mode), ?get('tlv, '?mode)],
+  kill(dv, tlv),
+  r);
+[3, 5, 7, 1.5, fixnum, fixnum]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;

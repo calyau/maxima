@@ -1432,7 +1432,11 @@ APPLY means like APPLY.")
   val-modes
   ;; an alist telling second order info
   ;; about APPLY(VAR,[X]), ARRAYAPPLY(F,[X]) etc.
-  special)
+  special
+  ;; A copy of the slot as TBIND filled it in, which TUNBIND puts back
+  ;; on the property list. MODE, VAL-MODES and SPECIAL above belong to
+  ;; the binding, and declarations inside it change them.
+  saved)
 
 (defun tr-get-mode (a)
   (if (get a 'tbind)
@@ -1505,6 +1509,7 @@ APPLY means like APPLY.")
 				     :tbind (get var 'tbind)
 				     :val-modes (get var 'val-modes)
 				     :special (get var 'special)))
+	 (setf (tstack-slot-saved old) (copy-tstack-slot old))
 	 (push (cons var old) tstack)
 	 (cond ((not (specialp var))
 		;; It is the lisp convention in use to inherit
@@ -1532,7 +1537,7 @@ APPLY means like APPLY.")
 	(teval var)
       (cond (old
 	     (setq tstack (delete old tstack :test #'eq)) ; POP should be all we need.
-	     (setq old (cdr old))
+	     (setq old (tstack-slot-saved (cdr old)))
 	     (putprop1 var (tstack-slot-mode old) 'mode)
 	     (putprop1 var (tstack-slot-tbind old) 'tbind)
 	     (putprop1 var (tstack-slot-val-modes old) 'val-modes)
