@@ -2923,6 +2923,13 @@
     (setq negl (cdr expl) temp (ord-vector fixl))
     (mapcar #'(lambda (x) (and (e> (rczero) x) (setq negfl t))) temp)
     (tstimes-get-pw zerl temp)
+    ;; A factor of order 0 in its main variable can have a negative order
+    ;; in another one, as log(x+log(x)^2) has in 1/log(x). Add these orders
+    ;; to PW as well. Positive ones are left out: ORD-VECTOR overlooks the
+    ;; terms that are free of a variable, so it can give too high an order.
+    (dolist (x zerl)
+      (setq temp (mapcar #'(lambda (pwq ple) (e+ pwq (emin ple (rczero))))
+                         temp (cddr x))))
     (setq pw (tstimes-get-pw posl (tstimes-get-pw negl temp)))
     (if (or negl negfl)
 	(setq posl

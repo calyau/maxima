@@ -1063,6 +1063,19 @@ map(lambda([l], ratsimp(ratdisrep(l[1]) - l[2])),
 [log(atanh(2)), log(asin(3)^2+1)]$
 
 
+/* Bug #5858: "taylor drops terms of a product when a factor has poles in log(x)" */
+
+map('ratdisrep,
+    [taylor(x*log(x+log(x)^2), x, inf, 2), taylor(log(x^2*log(x)^2+x)/x, x, 0, 2),
+     taylor((x+log(x)^2)^(x+1)/(x^x*%e^(log(x)^2)), x, inf, 1)]);
+[x*log(x)+log(x)^2-log(x)^4/(2*x)+log(x)^6/(3*x^2), log(x)/x+log(x)^2-x*log(x)^4/2+x^2*log(x)^6/3,
+ x+log(x)^2-log(x)^4/2+(log(x)^8/8-log(x)^6/6)/x]$
+
+map('ratdisrep,
+    [taylor((x+1)*(1/y^2+x)*y^3*cos(y)/x, x, 0, 1, y, 0, 1), taylor((x+1)*y*log(y+x)/x, x, 0, 1, y, 0, 2)]);
+[y/x+y, y*log(y)/x+y*log(y)+1+x*(1-1/(2*y))]$
+
+
 /* clean up & checks */
 (remvalue(m, mi, ts, old, qq, foo),0);
 0$
