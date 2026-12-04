@@ -2401,6 +2401,35 @@
 (defun expand (arg func)
    (or (try-expansion arg func) (exp-pt-err)))
 
+(defvar *acosh-asin-arg* nil
+  "While ATRIG-TRANS expands acosh(u) as -%i*(%pi/2-asin(u)), the object u
+  it puts into that asin(u). ATRIG-LOG-FORM-P compares by identity (EQ), so
+  that only this asin(u) matches and not an asin nested inside u. It can be
+  any expression, since it reaches TRY-EXPANSION uncopied.")
+
+(defun ps-constant-term (ps)
+  "The constant term of the series PS as a general expression, or NIL if PS
+  has terms of negative order."
+  ;; With several variables, a coefficient can be a series in the next one.
+  (loop while (and (psp ps) (rczerop (ps-le ps)))
+        do (setq ps (ps-lc ps)))
+  (cond ((pscoefp ps) (rcdisrep ps))
+        ((e> (ps-le ps) (rczero)) 0)))
+
+(defun atrig-log-form-p (funame arg psarg)
+  "True if FUNAME(ARG) has to be expanded in logarithmic form (ATRIGH)
+  rather than by DIFF-EXPAND. PSARG is the series of ARG and C its constant
+  term. That is the case when C is a logarithmic singularity of atanh or
+  atan (C^2 = 1 or C^2 = -1), or when asin(ARG) stands for acosh(ARG) and
+  C > 1."
+  (let ((c (and (or (member funame '(%atanh %atan))
+                    (and (eq funame '%asin) (eq arg *acosh-asin-arg*)))
+                (ps-constant-term psarg))))
+    (cond ((null c) nil)
+          ((eq funame '%atanh) (eq ($csign (sub (power c 2) 1)) '$zero))
+          ((eq funame '%atan) (eq ($csign (add (power c 2) 1)) '$zero))
+          (t (eq ($csign (sub c 1)) '$pos)))))
+
 (defun try-expansion (arg func)
   (prog (funame funord fun-lc argord psarg arg-trunc temp exact-poly)
      ;; We bind exact-poly to () since we don't want psexpt retaining
@@ -2491,7 +2520,12 @@
 	   ;; which truncates to Y+... of order 1.
 	   argord (ps-le* psarg))
      (if (rczerop argord)
-	 (cond ((member funame '(%atan %asin %asinh %atanh) :test #'eq)
+	 (cond ((atrig-log-form-p funame arg psarg)
+		;; DIFF-EXPAND would stop with a domain error (atanh(1)), or
+		;; write acosh(2) with asin(2), for which later steps pick wrong
+		;; branches of log and sqrt.
+		(return (atrigh arg func)))
+	       ((member funame '(%atan %asin %asinh %atanh) :test #'eq)
         ;; Only convert these to logarithmic form (done by ATRIGH) when
         ;; DIFF-EXPAND would fail (singularity at the expansion point).
         (let* ((silent-taylor-flag t)
@@ -2782,7 +2816,10 @@
 	  `((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg))))
 
 	 ((eq func '%acosh)
-	  `((mtimes) -1 $%i ((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg)))))
+	  (let ((*acosh-asin-arg* arg))
+	    (return-from atrig-trans
+	      (taylor2 `((mtimes) -1 $%i
+			 ((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg))))))))
 
 	 (t
 	  `((,(cdr (assoc func '((%acsc . %asin) (%asec . %acos)

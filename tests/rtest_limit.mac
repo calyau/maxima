@@ -2083,6 +2083,18 @@ map(lambda([r, v], is(r = v or (not atom(r) and not freeof(inf, minf, infinity, 
 [und, und]$
 
 
+/* Bug #5916: "taylor() wrong for acosh() and asech(), fails for atanh() and acoth() at 1" */
+
+[tlimit(atanh(x), x, 1, minus), tlimit(acoth(x), x, 1, plus), tlimit(1/acoth(x), x, -1, minus),
+ tlimit(exp(-acoth(x)^2), x, -1, minus), tlimit(sin(acoth(x)), x, -1, minus),
+ tlimit(acoth(x)*asec(x), x, -1, minus), tlimit(log(x^2-1)/(1+abs(acoth(x))), x, 1, plus),
+ tlimit(atanh((1/x^2)/(2+abs(1/x^2)))*(sin(x)/x), x, 0, plus)];
+[inf, inf, 0, 0, ind, minf, -2, inf]$
+
+[tlimit(log(1+acosh(x)^2), x, 2), tlimit(log(1+asech(x)^2), x, 1/3)];
+[log(log(sqrt(3)+2)^2+1), log(log(2^(3/2)+3)^2+1)]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/
