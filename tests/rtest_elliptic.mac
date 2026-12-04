@@ -3652,69 +3652,73 @@ true;
  * carlson_rj and elliptic_pi for complex arguments where Carlson's
  * duplication algorithm for Rj is not valid.  Reference values from
  * mpmath.
+ *
+ * The double-float results depend on how the C library rounds exp, sinh
+ * and cosh. Their tolerances allow for C libraries other than glibc, as
+ * the Tests chapter of doc/info/impl-notes/elliptic-pi-accuracy explains.
  */
 
 block([w : carlson_rj(float(-321/256 - 299/256*%i), float(221/256 - 117/256*%i), float(-191/128 - 23/256*%i), float(-483/128 + 11/16*%i))],
   [closeto_relerr(realpart(w), 0.62103312963635184,
-                  16.103*2^-53),
+                  23*2^-53),
    closeto_relerr(imagpart(w), -1.605501789392118,
-                  9.9658*2^-53)]);
+                  14*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(0), float(-585/256 + 245/128*%i), float(449/256 - 1/16*%i), float(-699/256 - 45/32*%i))],
   [closeto_relerr(realpart(w), 0.57049946350808169,
-                  3.5058*2^-53),
+                  6*2^-53),
    closeto_relerr(imagpart(w), 1.0138821344624335,
-                  7.8905*2^-53)]);
+                  10*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(83/256 + 45/16*%i), float(-43/256 + 9/256*%i), float(-599/256 - 169/64*%i), float(-55/16))],
   [closeto_relerr(realpart(w), -0.31084884849821694,
-                  12.868*2^-53),
+                  21*2^-53),
    closeto_relerr(imagpart(w), -0.89583883086934621,
-                  7.8140*2^-53)]);
+                  12*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(39/64 + 257/128*%i), float(-19/16 - 181/256*%i), float(425/256 + 523/256*%i), float(-927/256))],
   [closeto_relerr(realpart(w), -0.65417685917766191,
-                  1.5287*2^-53),
+                  5*2^-53),
    closeto_relerr(imagpart(w), -0.53400989607308369,
-                  1.8727*2^-53)]);
+                  4*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(-119/64), float(-135/64 + 115/128*%i), float(-99/64 + 13/64*%i), float(351/128 - 295/128*%i))],
   [closeto_relerr(realpart(w), -0.17492683799745927,
-                  14.292*2^-53),
+                  21*2^-53),
    closeto_relerr(imagpart(w), -0.52352717578787879,
-                  3.8203*2^-53)]);
+                  8*2^-53)]);
 [true, true];
 
 block([w : elliptic_pi(float(691/256 - 297/256*%i), float(329/128 - 85/128*%i), float(685/256 + 113/256*%i))],
   [closeto_relerr(realpart(w), 3.9739654732927069,
-                  8.0525*2^-53),
+                  12*2^-53),
    closeto_relerr(imagpart(w), -3.5440149576982076,
-                  2.2574*2^-53)]);
+                  10*2^-53)]);
 [true, true];
 
 block([w : elliptic_pi(float(29/8 + 1/8*%i), float(11/8), float(7/8 - 15/8*%i))],
   [closeto_relerr(realpart(w), 0.58179250541281849,
-                  10.313*2^-53),
+                  14*2^-53),
    closeto_relerr(imagpart(w), 1.2143574946587228,
-                  4.9409*2^-53)]);
+                  10*2^-53)]);
 [true, true];
 
 block([w : elliptic_pi(float(-35/8 + 1/2*%i), float(-1/4 + 9/8*%i), float(-5/4 + 3/2*%i))],
   [closeto_relerr(realpart(w), -0.99643806947661861,
-                  8.0287*2^-53),
+                  17*2^-53),
    closeto_relerr(imagpart(w), 0.42420609608658198,
-                  18.859*2^-53)]);
+                  34*2^-53)]);
 [true, true];
 
 block([w : carlson_rj(float(1/8 - 1/8*%i), float(1/16 + 1/128*%i), float(1), float(-19/8 + 1/8*%i))],
   [closeto_relerr(realpart(w), -1.7608217904883869,
-                  10.223*2^-53),
+                  13*2^-53),
    closeto_relerr(imagpart(w), -1.3844627940762387,
-                  5.7785*2^-53)]);
+                  8*2^-53)]);
 [true, true];
 
 /*

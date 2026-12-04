@@ -2846,10 +2846,43 @@ m4_math(<<<R_J(0, y, z, p)>>>, <<<R_J(0, y, z, p)>>>)
 at one test point it was right to 27 of 40 digits. The references for
 those tests are therefore from 100 digits.
 
-The double-float results of the quadrature differ between Lisps by a few
-ulps, since they are sums of several hundred terms with the Lisp's
-@code{exp}, @code{sinh} and complex @code{sqrt}. Their tolerances are
-the largest error on any of the Lisps tested.
+The double-float results of the quadrature are sums of several hundred
+terms, with the Lisp's complex @code{sqrt} and with @code{exp},
+@code{sinh} and @code{cosh} from the C library. They differ between
+Lisps by a few ulps, and also between C libraries, which do not all
+round these functions the same way. Over @code{rtest_elliptic.mac},
+glibc's @code{sinh}, @code{cosh} and @code{atanh} are not correctly
+rounded for 22%, 15% and 14% of the arguments, and its @code{exp},
+@code{log}, @code{sin}, @code{cos}, @code{atan2}, @code{hypot} and
+@code{pow} for less than 0.3%. Problem 668 failed with SBCL on Windows,
+which uses the C library of Windows. With glibc, the real part of its
+result was already 1 ulp off on SBCL, as much as the tolerance allowed,
+so a library that moved it one ulp further made it fail. On CCL it was
+exact.
+
+The tolerances of the double-float problems 665 to 673 therefore allow
+for other C libraries. Each is the largest error on any of the Lisps
+tested with glibc, plus the largest change of the result that another C
+library caused, rounded up to a whole multiple of
+m4_mathdot(<<<2^{-53}>>>, <<<2^-53>>>)
+The changes were measured on SBCL 2.6.11 and CCL 1.14, with the calls to
+the C library intercepted through @code{LD_PRELOAD}. The intercepting
+library returned correctly rounded results, or results that are
+correctly rounded except at a random set of arguments, where they are
+the other double next to the exact value. For each function, that set
+takes the fraction of the arguments that glibc rounds incorrectly over
+the file, or twice that fraction. The results moved by up to 6 ulps,
+except the real and imaginary parts of problem 672, by up to 8 and 12.
+With the old tolerances, problem 668 failed with about half of the
+libraries as accurate as glibc on SBCL, and with 6% of them on CCL.
+With the new ones, all nine problems passed with the 600 libraries on
+SBCL and 240 on CCL that were used to set them, and with 400 and 120
+others.
+
+The bigfloat problems 674 to 682 do not use the C library, since
+Maxima's bigfloat functions are its own. Their results were the same on
+SBCL and CCL with all these libraries, and their tolerances are still
+the largest error measured.
 
 With all the changes, the tests in @code{rtest_elliptic.mac} pass on
 SBCL, CMUCL, CCL and ECL, and on GCL 2.6.14.
