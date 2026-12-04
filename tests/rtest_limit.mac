@@ -2134,6 +2134,29 @@ minf$
 [1, 1]$
 
 
+/* Bug #5857: "limit(abs(x-10^9)/x, x, inf) returns -1" */
+
+[limit(abs(x - 10^9)/x, x, inf),
+ limit(abs(x - 10^9) - x, x, inf),
+ limit(1 - abs(x - 10^9)/x, x, inf)];
+[1, -10^9, 0]$
+
+[limit(abs(x + 10^9)/x, x, minf),
+ limit(abs(x + 10^9) + x, x, minf)];
+[-1, -10^9]$
+
+[tlimit(abs(x - 10^9)/x, x, inf),
+ tlimit(abs(x - 10^9) - x, x, inf)];
+[1, -10^9]$
+
+[limit(abs(x - 10^13)/x, x, inf),
+ limit(abs(x - 10^13) - x, x, inf)];
+[1, -10^13]$
+
+limit((abs(1/x - 10^-9) - 10^-9)*x, x, inf);
+-1$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/
