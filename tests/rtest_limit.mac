@@ -2104,6 +2104,36 @@ tlimit((x+log(x)^2)^x/x^x, x, inf);
 inf$
 
 
+/* Bug #5851: "limit returns infinities of the wrong sign at inf and minf" */
+
+[limit(1/(asin(1/2 + 1/x) - %pi/6), x, inf), limit(1/(asin(1/2 + 1/x) - %pi/6), x, minf)];
+[inf, minf]$
+
+[limit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, inf), limit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, minf)];
+[minf, inf]$
+
+limit(1/(asin(1/2 + x) - %pi/6), x, 0, plus);
+inf$
+
+[tlimit(1/(asin(1/2 + 1/x) - %pi/6), x, inf), tlimit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, inf)];
+[inf, minf]$
+
+[limit(atan(1/(acos(1/2 + 1/x) - %pi/3)), x, inf), limit(atan(1/(acos(1/2 + 1/x) - %pi/3)), x, minf)];
+[-%pi/2, %pi/2]$
+
+limit(1/(asin(1/x^2) + 2*(acos(1/2 + 1/x) - %pi/3)), x, inf);
+minf$
+
+[limit(1/(asin(1/2 + 1/x^2) - %pi/6), x, inf), limit(1/(asin(1/2 + 1/x^2) - %pi/6), x, minf)];
+[inf, inf]$
+
+[limit(abs(asin(1/2 + 1/x) - %pi/6)*x, x, inf), limit(abs(asin(1/2 + 1/x) - %pi/6)*x, x, minf)];
+[2/sqrt(3), -2/sqrt(3)]$
+
+[limit(floor(6*asin(1/2 + 1/x)/%pi), x, inf), limit(ceiling(3*acos(1/2 + 1/x)/%pi), x, inf)];
+[1, 1]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

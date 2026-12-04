@@ -1813,13 +1813,10 @@ ignoring dummy variables and array indices."
 ;; - $minf:  From "negative infinity" towards the right
 ;; Return values are -1 (decreasing), +1 (increasing) or 0 (don't know).
 (defun behavior (exp var val)
-  ;; $inf/$minf is handled by substituting 1/var for var
-  ;; and setting val to $zeroa/$zerob.
+  ;; $inf/$minf is handled by substituting 1/w for var, with a new
+  ;; variable w, and setting val to $zeroa/$zerob.
   (cond ((real-infinityp val)
-		 (setq val (cond
-					 ((eq val '$inf) '$zeroa)
-					 ((eq val '$minf) '$zerob))
-			   exp (sratsimp (subin (m^ var -1) exp)))))
+		 (return-from behavior (behavior-at-infinity exp var val))))
   (cond
 	((not (member val '($zeroa $zerob $inf $minf)))
 	  0)
@@ -1909,6 +1906,22 @@ ignoring dummy variables and array indices."
 		(not (equal 0 (setq ans (behavior-all-same exp var val)))))
 	   ans)
 	  (t 0))))))
+
+;; The behavior of EXP as VAR tends to $INF or $MINF is the behavior of EXP
+;; with 1/W for VAR as W tends to $ZEROA or $ZEROB. W is a new variable,
+;; because the facts about VAR hold near infinity and are wrong for 1/VAR.
+;; All that is known about W is its sign, as for a one-sided limit at 0.
+(defun behavior-at-infinity (exp var val)
+  (let ((w (gensym "w")))
+    ;; Keep W from appearing in questions to the user.
+    (putprop w t 'internal)
+    (with-new-context (context)
+      (assume (if (eq val '$inf)
+                (ftake 'mgreaterp w 0)
+                (ftake 'mgreaterp 0 w)))
+      (behavior (sratsimp (maxima-substitute (m^ w -1) var exp))
+                w
+                (if (eq val '$inf) '$zeroa '$zerob)))))
 
 (defun behavior-all-same (exp var val)
   (let* ((exps (cdr exp)) (first-behavior (behavior (first exps) var val)))
