@@ -954,7 +954,9 @@ APPLY means like APPLY.")
 		    ,local-declares
 		    ,@easy-assigns
 		    ,@body))
-	;; Case with arbitrary ASSIGN's.
+	;; Case with arbitrary ASSIGN's.  An ASSIGN property that is not a
+	;; symbol is called through ASSIGN-CHECK, which looks it up at run
+	;; time: translate_file and compfile can't print a function object.
 	(let ((temps (mapcar #'(lambda (ign) ign (tr-gensym)) arglist)))
 	  `(,mode . (lambda ,temps
 		      (unwind-protect
@@ -963,7 +965,7 @@ APPLY means like APPLY.")
 			     ,@(mapcan #'(lambda (var val)
 					   (let ((assign (get var 'assign)))
 					     (if assign
-					       (let ((assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+					       (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 						 (list `(funcall ,assign-fn ',var ,val))))))
 				       arglist temps)
 			     ;; [2] do the binding.
@@ -975,7 +977,7 @@ APPLY means like APPLY.")
 			,@(mapcan #'(lambda (var)
 				      (let ((assign (get var 'assign)))
 					(if assign
-					  (let ((assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+					  (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 					    (list `(funcall ,assign-fn ',var
 						    ;; use DTRANSLATE to
 						    ;; catch global
@@ -1304,8 +1306,9 @@ APPLY means like APPLY.")
 	       (setq val (dconv val mode)))
 	   (cons mode
 		 (if (setq assign (get var 'assign))
+		     ;; As in TR-LAMBDA, ASSIGN-CHECK calls a non-symbol ASSIGN.
 		     (let ((tn (tr-gensym))
-		           (assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+		           (assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 		       (lambda-wrap1 tn val `(let nil
 					      (declare (special ,var ,(teval var)))
 					      (funcall ,assign-fn ',var ,tn)

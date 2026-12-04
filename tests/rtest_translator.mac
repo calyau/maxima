@@ -3465,6 +3465,37 @@ block([translate : false, e1, e2],
 [[[2, 3], 5, [0, 1]], true]$
 
 
+/* Bug #5876: "translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables" */
+
+block([translate : false, base : tempfile("rtest_translator"), mac_file, lisp_file, translated, compiled, e],
+  local(f1, f2, f3, f4, check),
+  mac_file : sconcat(base, ".mac"),
+  lisp_file : sconcat(base, "-compfile.lisp"),
+  with_stdout(mac_file,
+    printf(true, "f1() := (ratfac : true, ratfac)$~%"),
+    printf(true, "f2() := block([ratfac : true], ratfac)$~%"),
+    printf(true, "f3() := (listconstvars : 5, listconstvars)$~%"),
+    printf(true, "f4() := block([listconstvars : 5], listconstvars)$~%")),
+  check() := block([ratfac : false, ratwtlvl : false, listconstvars : false, r],
+    r : [f1(), ratfac],
+    ratfac : false,
+    [r, f2(), ratfac, block([ratwtlvl : 2], [errcatch(f1()), errcatch(f2()), ratfac]),
+     errcatch(f3()), errcatch(f4()), listconstvars]),
+  batchload(mac_file),
+  /* interpreted, translate, compile, compfile, translate_file, compile_file */
+  e : [check(),
+       (translate_or_lose(f1, f2, f3, f4), check()),
+       (compile_or_lose(f1, f2, f3, f4), check()),
+       (kill(f1, f2, f3, f4), batchload(mac_file), compfile(lisp_file, f1, f2, f3, f4),
+        kill(f1, f2, f3, f4), load(lisp_file), check()),
+       (kill(f1, f2, f3, f4), translated : translate_file(mac_file), load(second(translated)), check()),
+       (kill(f1, f2, f3, f4), compiled : compile_file(mac_file), load(fourth(compiled)), check())],
+  kill(f1, f2, f3, f4),
+  for f in unique(append([mac_file, lisp_file], translated, compiled)) do ?delete\-file(f),
+  [first(e), map(lambda([v], is(v = first(e))), rest(e)), [ratfac, ratwtlvl, listconstvars]]);
+[[[true, true], true, false, [[], [], false], [], [], false], [true, true, true, true, true], [false, false, false]]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;
