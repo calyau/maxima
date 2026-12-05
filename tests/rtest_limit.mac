@@ -2177,6 +2177,14 @@ limit(1/(1 + (cos(x)^(1/x^2)*((exp(x) - 1 - x)/x^2))^2), x, 0);
 limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0), exptdispflag : false;
 0$
 
+/* tanh(x)^(2*x) has modulus 1 and phase 2*%pi*x at minf, so these have no limit. */
+
+map(lambda([l], not freeof(ind, und, l)),
+    [limit((tanh(x)^x)^2, x, minf),
+     limit(log(1 + (tanh(x)^x)^2), x, minf),
+     limit(exp(-((tanh(x)^x)*(tanh(x)^x))^2), x, minf)]);
+[true, true, true]$
+
 
 /**************************************/
 /* Leave this at the end of the file! */
