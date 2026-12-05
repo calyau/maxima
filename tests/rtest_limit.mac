@@ -1892,6 +1892,271 @@ limit((1 - elliptic_e(x/2,2)*sqrt(cos(x)))/cos(x), x, %pi/2, plus);
 minf$
 
 
+/* Bug #5890: "Definite integral of %e^(x-1)*(x-1)^(7/3) is off by a cube root of unity" */
+
+/* On the negative real axis, expintegral_e(p,z) takes its value from above, which is its limit
+   along the axis. At 0 it tends to 1/(p-1) for p > 1, and expintegral_e(p,z) ~ gamma(1-p)*z^(p-1)
+   for p < 1, with the principal z^(p-1) */
+
+block([nv],
+  local(nv),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  map(lambda([l], is(cabs(nv(l[1] - l[2])) < 1e-10*cabs(nv(l[2])))),
+      [[limit(expintegral_e(-7/3, 1-x), x, 3/2, plus), expintegral_e(-7/3, -1/2)],
+       [limit(expintegral_e(-7/3, 1-x), x, 5/2, minus), expintegral_e(-7/3, -3/2)],
+       [limit(expintegral_e(1/3, x-2), x, 1), expintegral_e(1/3, -1)],
+       [limit(expintegral_e(4/3, x), x, 0, minus), 3],
+       [limit(x^(10/3)*expintegral_e(-7/3, -x), x, 0, plus), gamma(10/3)*%e^(-10*%pi*%i/3)]]));
+[true, true, true, true, true]$
+
+/* These were right before and must stay right: where z tends to a positive number, both roots of z agree: */
+block([nv],
+  local(nv), nv(e) := float(rectform(expand(float(rectform(e))))),
+  map(lambda([l], is(cabs(nv(l[1] - l[2])) < 1e-10*cabs(nv(l[2])))),
+      [[limit(expintegral_e(1/7, 3*x-3), x, 7/6, minus), expintegral_e(1/7, 1/2)],
+       [limit(expintegral_e(1/5, 3*x+2), x, -1/2, minus), expintegral_e(1/5, 1/2)],
+       [limit(expintegral_e(-7/3, x-1), x, 3/2, plus), expintegral_e(-7/3, 1/2)]]));
+[true, true, true]$
+
+/* These were right before and must stay right: expintegral_e(p,z) ~ %e^-z/z as z goes to infinity off the positive real axis too: */
+[limit(expintegral_e(1/3, x)*x*%e^x, x, minf), limit(expintegral_e(-7/3, x)*x*%e^x, x, minf),
+ limit(expintegral_e(1/3, -x)*x*%e^(-x), x, inf), limit(expintegral_e(1/3, 1-1/x)*(1-1/x)*%e^(1-1/x), x, 0, plus),
+ limit(expintegral_e(1/3, x), x, minf)];
+[1, 1, -1, 1, minf]$
+
+/* No error for a limit of z that is not real, and the principal root where the limit is known to be negative: */
+block([nv],
+  local(nv),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  [is(errcatch(gruntz(expintegral_e(1/3, %i + 1/x), x, inf)) # []),
+   is(cabs(nv(limit(expintegral_e(1/3, %i + 1/x), x, inf) - expintegral_e(1/3, %i))) < 1e-10),
+   is(cabs(nv(subst(a = 3/2, limit(expintegral_e(1/3, x - a^2), x, 0, minus)) - expintegral_e(1/3, -9/4))) < 1e-10)]);
+[true, true, true]$
+
+/* No error in a direct gruntz() call with an expintegral_e whose argument contains log(x): */
+[is(errcatch(gruntz(expintegral_e(1/3, -log(x)), x, inf)) # []),
+ is(errcatch(gruntz(expintegral_e(-1/2, -log(x))*%e^(-log(x))*(-log(x)), x, inf)) # [])];
+[true, true]$
+
+
+/* Bug #5891: "limit(gamma_incomplete(-1/3,x),x,0,minus) returns minf instead of infinity" */
+
+limit(gamma_incomplete(-1/3,x),x,0,minus);
+infinity$
+
+[limit(gamma_incomplete(-2/3,x),x,0,minus),
+ limit(gamma_incomplete(-1/3,x^3),x,0,minus),
+ limit(gamma_incomplete(-1/3,sin(x)),x,0,minus)];
+[infinity, infinity, infinity]$
+
+limit(gamma_incomplete(-1/3,x)*x^(1/3),x,0,minus);
+(3^(3/2)*%i-3)/2$
+
+
+/* Bug #5893: "tlimit(x*exp(-log(x)^(3/2)), x, inf) gives inf instead of 0" */
+
+[tlimit(x*exp(-log(x)^(3/2)), x, inf),
+ tlimit(x*log(x)*exp(-log(x)^(3/2)), x, inf),
+ tlimit(x^1000*exp(-log(x)^(3/2)), x, inf),
+ tlimit(exp(log(x)^(3/2))/x^2, x, inf)];
+[0, 0, 0, inf]$
+
+[tlimit(exp(-log(1/x)^(3/2))/x, x, 0, plus),
+ tlimit(exp(-(-log(x))^(3/2))/x^2, x, 0, plus),
+ tlimit(exp(-(-log(-x))^(3/2))/x, x, 0, minus)];
+[0, 0, 0]$
+
+[tlimit(exp(-log(-x)^(3/2))*x, x, minf),
+ tlimit(exp(log(-x)^(3/2))/x, x, minf)];
+[0, minf]$
+
+
+/* Bug #5894: "limit(gamma_incomplete(2/3,-1-1/x),x,inf) gives -76*%e/27" */
+
+block([nv],
+  local(nv),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  map(lambda([l], is(cabs(nv(l[1] - l[2])) < 1e-10*cabs(nv(l[2])))),
+      [[limit(gamma_incomplete(2/3, -1-1/x), x, inf), gamma_incomplete(2/3, -1)],
+       [limit(gamma_incomplete(2/3, -1+1/x), x, inf), gamma_incomplete(2/3, -1)],
+       [limit(gamma_incomplete(2/3, -2+1/x), x, minf), gamma_incomplete(2/3, -2)],
+       [limit(gamma_incomplete(0, -1-1/x), x, inf), gamma_incomplete(0, -1)],
+       [limit(expintegral_e(1, -2+1/x), x, inf), gamma_incomplete(0, -2)]]));
+[true, true, true, true, true]$
+
+block([nv],
+  local(nv),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  map(lambda([l], is(cabs(nv(l[1] - l[2])) < 1e-10*cabs(nv(l[2])))),
+      [[limit(x*(gamma_incomplete(2/3, -1+1/x) - gamma_incomplete(2/3, -1)), x, inf), -%e*exp(-%i*%pi/3)],
+       [limit(x*(gamma(-1/3+1/x) - gamma(-1/3)), x, inf), gamma(-1/3)*psi[0](-1/3)]]));
+[true, true]$
+
+
+/* Bug #5900: "taylor(), tlimit() and limit() enter the Lisp debugger" */
+
+[tlimit((-log(x)/x)^(1/2-1/x), x, 0, plus),
+ tlimit((-x*log(x))^(1/2-1/x), x, 0, plus),
+ tlimit((-log(x)/x)^(1/2-2*log(x)/x), x, 0, plus),
+ tlimit((1-2*log(x)/x)^(1/2-log(x)/x)/sqrt(-log(x)), x, 0, plus),
+ tlimit(binomial(-2*log(x)/x, -log(x)/x)^2*4^(2*log(x)/x), x, 0, plus),
+ tlimit(log(gamma(x*log(log(x)))), x, inf),
+ tlimit(log(x)^(1/log(x))/(gamma(x)*(x*log(log(x)))!), x, inf),
+ limit(((1/x)!)^x/((1/x^2)!*gamma(2*log(1/x)/x)), x, 0, plus)];
+[0, inf, inf, inf, 0, inf, 0, 0]$
+
+/* No question about the sign of a failed inner limit: */
+
+block([expr : binomial(2/x, 1/x)*4^(-1/x)*(1/x+1)^(-1/2-1/x)*((log(-log(x))/x)!)^(x*log(-log(x)))/sqrt(lambert_w(2/x))],
+  member(errcatch(tlimit(expr, x, 0, plus)), [[], [0]]));
+true$
+
+block([expr : (1+1/x)^(x/log(x))*(1+log(log(x))/x)^(-log(x)/log(log(x)))*gamma(x*log(log(x)))^(x/log(x))],
+  member(errcatch(tlimit(expr, x, inf)), [[], [inf]]));
+true$
+
+
+/* Bug #5902: "limit() and tlimit() take a failed inner limit for false" */
+
+block([r],
+  r : errcatch(tlimit(atanh((expintegral_e1(x)*x*exp(x))/(2+abs(expintegral_e1(x)*x*exp(x)))), x, inf)),
+  is(r = [] or r = [atanh(1/3)] or not freeof('limit, r)));
+true$
+
+block([r : limit(expintegral_e1(1/x)/(abs(expintegral_e1(1/x))*(x+1)), x, 0, plus)],
+  is(r = 1 or not freeof('limit, r)));
+true$
+
+map(lambda([r, v], is(r = v or not freeof('limit, r))),
+    [tlimit((atanh(x)/x)*erfc(1/x), x, 0, plus), tlimit((erfc(1/x)^3-x/sin(x)^2)^2, x, 0, plus)],
+    [0, inf]);
+[true, true]$
+
+[limit(sqrt((sin(x)/x)^2+1)-1, x, inf),
+ tlimit((exp(x/log(x))-exp(x)+exp(-x))/x^(1/log(x)), x, inf),
+ tlimit((exp(x/log(x))-exp(x)+exp(-x))/exp(x), x, inf),
+ tlimit(log(gamma(x))/log(log(gamma(x))), x, inf)];
+[0, minf, -1, inf]$
+
+
+/* Bug #4621: "limit(inf*minf);" */
+
+[limit(inf*minf),
+ limit(2*inf*minf),
+ limit(inf*minf^3),
+ limit(minf*inf^2),
+ limit(inf*minf+1),
+ limit(inf*minf*%pi),
+ limit(inf*minf, x, 0)];
+[minf, minf, minf, minf, minf, minf, minf]$
+
+[limit(-inf*minf), limit(exp(inf*minf))];
+[inf, 0]$
+
+/* sign() simplifies such a product with limit(): */
+[sign(inf*minf), is(inf*minf < 0)];
+[neg, true]$
+
+
+/* Bug #5905: "limit(exp(inf*infinity/2)) and similar exhaust the control stack" */
+
+/* The right value, or the expression left with its infinities: */
+map(lambda([r, v], is(r = v or (not atom(r) and not freeof(inf, minf, infinity, r)))),
+    [limit(exp(inf*infinity/2)),
+     limit(exp(sqrt(2)*inf*infinity)),
+     limit(exp(sqrt(2)/(inf*minf))),
+     limit(exp(inf*sin(inf))),
+     limit(exp(inf^infinity)),
+     limit(exp(inf*infinity/2+1)),
+     limit(exp(sin(inf*infinity/2))),
+     limit(2^(inf*infinity/2))],
+    [und, und, 1, und, und, und, und, und]);
+[true, true, true, true, true, true, true, true]$
+
+/* An error, or the right value: */
+[member(errcatch(limit(exp(inf/(2*zeroa)))), [[], [inf]]),
+ member(errcatch(limit(exp(sqrt(2)*minf/zerob))), [[], [inf]])];
+[true, true]$
+
+[limit(exp(inf*infinity/2)+inf+minf),
+ limit(exp(inf*infinity/2)*zeroa*inf)];
+[und, und]$
+
+
+/* Bug #5916: "taylor() wrong for acosh() and asech(), fails for atanh() and acoth() at 1" */
+
+[tlimit(atanh(x), x, 1, minus), tlimit(acoth(x), x, 1, plus), tlimit(1/acoth(x), x, -1, minus),
+ tlimit(exp(-acoth(x)^2), x, -1, minus), tlimit(sin(acoth(x)), x, -1, minus),
+ tlimit(acoth(x)*asec(x), x, -1, minus), tlimit(log(x^2-1)/(1+abs(acoth(x))), x, 1, plus),
+ tlimit(atanh((1/x^2)/(2+abs(1/x^2)))*(sin(x)/x), x, 0, plus)];
+[inf, inf, 0, 0, ind, minf, -2, inf]$
+
+[tlimit(log(1+acosh(x)^2), x, 2), tlimit(log(1+asech(x)^2), x, 1/3)];
+[log(log(sqrt(3)+2)^2+1), log(log(2^(3/2)+3)^2+1)]$
+
+
+/* Bug #5858: "taylor drops terms of a product when a factor has poles in log(x)" */
+
+limit(x^(x+1) - %e^(1/3)*(x+log(x)^2)^(x+1), x, inf);
+minf$
+
+tlimit((x+log(x)^2)^x/x^x, x, inf);
+inf$
+
+
+/* Bug #5851: "limit returns infinities of the wrong sign at inf and minf" */
+
+[limit(1/(asin(1/2 + 1/x) - %pi/6), x, inf), limit(1/(asin(1/2 + 1/x) - %pi/6), x, minf)];
+[inf, minf]$
+
+[limit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, inf), limit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, minf)];
+[minf, inf]$
+
+limit(1/(asin(1/2 + x) - %pi/6), x, 0, plus);
+inf$
+
+[tlimit(1/(asin(1/2 + 1/x) - %pi/6), x, inf), tlimit(1/(acos(-1/2 + 1/x) - 2*%pi/3), x, inf)];
+[inf, minf]$
+
+[limit(atan(1/(acos(1/2 + 1/x) - %pi/3)), x, inf), limit(atan(1/(acos(1/2 + 1/x) - %pi/3)), x, minf)];
+[-%pi/2, %pi/2]$
+
+limit(1/(asin(1/x^2) + 2*(acos(1/2 + 1/x) - %pi/3)), x, inf);
+minf$
+
+[limit(1/(asin(1/2 + 1/x^2) - %pi/6), x, inf), limit(1/(asin(1/2 + 1/x^2) - %pi/6), x, minf)];
+[inf, inf]$
+
+[limit(abs(asin(1/2 + 1/x) - %pi/6)*x, x, inf), limit(abs(asin(1/2 + 1/x) - %pi/6)*x, x, minf)];
+[2/sqrt(3), -2/sqrt(3)]$
+
+[limit(floor(6*asin(1/2 + 1/x)/%pi), x, inf), limit(ceiling(3*acos(1/2 + 1/x)/%pi), x, inf)];
+[1, 1]$
+
+
+/* Bug #5857: "limit(abs(x-10^9)/x, x, inf) returns -1" */
+
+[limit(abs(x - 10^9)/x, x, inf),
+ limit(abs(x - 10^9) - x, x, inf),
+ limit(1 - abs(x - 10^9)/x, x, inf)];
+[1, -10^9, 0]$
+
+[limit(abs(x + 10^9)/x, x, minf),
+ limit(abs(x + 10^9) + x, x, minf)];
+[-1, -10^9]$
+
+[tlimit(abs(x - 10^9)/x, x, inf),
+ tlimit(abs(x - 10^9) - x, x, inf)];
+[1, -10^9]$
+
+[limit(abs(x - 10^13)/x, x, inf),
+ limit(abs(x - 10^13) - x, x, inf)];
+[1, -10^13]$
+
+limit((abs(1/x - 10^-9) - 10^-9)*x, x, inf);
+-1$
+
+
 /* Bug #NNNN: "limit() takes minutes or never returns for some 0/0 forms that 5.49.0 finds at once"
 
    A regression from commit 33addba0f: L'Hospital's rule, applied to the

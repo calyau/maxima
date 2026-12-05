@@ -2,9 +2,9 @@
 MAXIMA="@MAXIMA@"
 LISP="@LISP@"
 OUTPUT="@OUTPUT@"
-PRELOAD=./mathmltest.mac
+PRELOAD=@SRCDIR@/mathmltest.mac
 
-$MAXIMA --no-init --very-quiet --lisp=$LISP -p $PRELOAD --batch-string='mathml_batch("./example.mac");' \
+$MAXIMA --no-init --very-quiet --lisp=$LISP -p $PRELOAD --batch-string='mathml_batch("@SRCDIR@/example.mac");' \
 	 | sed '/^;\+/{d}; /^read and interpret/{d}; /loadfile: /{d}; /^[[:space:]]\*$/{d};' > $OUTPUT
 
 if test -r $OUTPUT; then

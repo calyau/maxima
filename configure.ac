@@ -64,7 +64,17 @@ dnl didn't so we have to drop this in ourselves.
 AM_CONDITIONAL([am__EXEEXT], [test -n "$EXEEXT"])
 
 explicit_lisp=false
+gcl_autodetected=false
 lisps_enabled=""
+abcl_without=
+clisp_without=
+cmucl_without=
+sbcl_without=
+acl_without=
+gcl_without=
+openmcl_without=
+ccl64_without=
+ecl_without=
 
 dnl Compiling with abcl requires a jre and the path to abcl.jar
 AC_ARG_ENABLE(abcl,
@@ -76,17 +86,20 @@ AC_ARG_ENABLE(abcl,
                      explicit_lisp=true ;;
        		no)  abcl=false ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-abcl) ;;
-     	esac
-	explicit_lisp=true],
+     	esac],
 	[abcl=false])
 ABCL_JAR=`pwd`/"abcl.jar"
 AC_ARG_WITH(abcl-jar,
 	[AS_HELP_STRING([--with-abcl-jar=<jarfile>],
         [Use <jarfile> as abcl install (default ./abcl.jar)])],
-	[abcl=true
-	lisps_enabled="${lisps_enabled} abcl"
-	explicit_lisp=true
-	ABCL_JAR="${withval}"])
+	[if test "$withval" = "no"; then
+		abcl_without=--without-abcl-jar
+	else
+		abcl=true
+		lisps_enabled="${lisps_enabled} abcl"
+		explicit_lisp=true
+		ABCL_JAR="${withval}"
+	fi])
 	
 AC_ARG_WITH(jre,
  	[AS_HELP_STRING([--with-jre=<jre>],
@@ -94,6 +107,9 @@ AC_ARG_WITH(jre,
  	[JRE="${withval}"],
  	[JRE="java"])
 
+if test -n "${abcl_without}" && test x"${abcl}" = xtrue ; then
+	AC_MSG_ERROR(${abcl_without} contradicts an option enabling ABCL)
+fi
 if test x"${abcl}" = xtrue ; then
      if test -e "${ABCL_JAR}" ; then
           echo Using abcl found in ${ABCL_JAR}
@@ -111,18 +127,23 @@ AC_ARG_ENABLE(clisp,
        		yes) clisp=true 
 		     lisps_enabled="${lisps_enabled} clisp"
                      explicit_lisp=true ;;
-       		no)  clisp=false ;;
+       		no)  clisp=false
+		     clisp_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-clisp) ;;
-     	esac
-	explicit_lisp=true],
+     	esac],
 	[clisp=false])
 AC_ARG_WITH(clisp,
 	[AS_HELP_STRING([--with-clisp=<prog>],
         [Use clisp executable <prog> (default clisp)])],
-	[clisp=true
-	lisps_enabled="${lisps_enabled} clisp"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		clisp_disabled=true
+		clisp_without=--without-clisp
+	else
+		clisp=true
+		lisps_enabled="${lisps_enabled} clisp"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		CLISP_NAME="${clisp_default_name}"
 	else
 		CLISP_NAME="$withval"
@@ -134,10 +155,12 @@ AC_ARG_WITH(clisp-runtime,
         [Use clisp runtime <path> (default
 	                          *lib-directory*/base/lisp.run on unix,
 	   		          *lib-directory*\\lisp.exe on windows) ])],
-	[clisp=true
-	lisps_enabled="${lisps_enabled} clisp"
-	CLISP_RUNTIME_PATH="$withval"
-	CLISP_RUNTIME=`basename ${CLISP_RUNTIME_PATH}`],
+	[if test "$withval" != "no"; then
+		clisp=true
+		lisps_enabled="${lisps_enabled} clisp"
+		CLISP_RUNTIME_PATH="$withval"
+		CLISP_RUNTIME=`basename ${CLISP_RUNTIME_PATH}`
+	fi],
 	[])
 AC_ARG_ENABLE(clisp-exec,
 	[AS_HELP_STRING([--enable-clisp-exec],
@@ -155,6 +178,9 @@ AC_ARG_ENABLE(clisp-exec,
 	 CLISP_EXEC=${clisp_exec}],
 	[clisp_exec=false
 	 CLISP_EXEC=false])
+if test -n "${clisp_without}" && test x"${clisp}" = xtrue ; then
+	AC_MSG_ERROR(${clisp_without} contradicts an option enabling CLISP)
+fi
 if test x"${clisp}" = xtrue ; then
 	if test `echo "$CLISP_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$CLISP_NAME" ; then
@@ -202,18 +228,23 @@ AC_ARG_ENABLE(cmucl,
        		yes) cmucl=true 
 		     lisps_enabled="${lisps_enabled} cmucl"
                      explicit_lisp=true ;;
-       		no)  cmucl=false ;;
+       		no)  cmucl=false
+		     cmucl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-cmucl) ;;
-     	esac
-	explicit_lisp=true],
+     	esac],
 	[cmucl=false])
 AC_ARG_WITH(cmucl,
 	[AS_HELP_STRING([--with-cmucl=<prog>],
         [Use CMUCL executable <prog> (default lisp)])],
-	[cmucl=true
-	lisps_enabled="${lisps_enabled} cmucl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		cmucl_disabled=true
+		cmucl_without=--without-cmucl
+	else
+		cmucl=true
+		lisps_enabled="${lisps_enabled} cmucl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		CMUCL_NAME="${cmucl_default_name}"
 	else
 		CMUCL_NAME="$withval"
@@ -223,10 +254,12 @@ AC_ARG_WITH(cmucl-runtime,
 	[AS_HELP_STRING([--with-cmucl-runtime=<path>],
         [Use CMUCL runtime <path> (default
 	                          *cmucl-lib*/../bin/lisp)])],
-	[cmucl=true
-	lisps_enabled="${lisps_enabled} cmucl"
-	CMUCL_RUNTIME_PATH="$withval"
-	CMUCL_RUNTIME=`basename ${CMUCL_RUNTIME_PATH}`],
+	[if test "$withval" != "no"; then
+		cmucl=true
+		lisps_enabled="${lisps_enabled} cmucl"
+		CMUCL_RUNTIME_PATH="$withval"
+		CMUCL_RUNTIME=`basename ${CMUCL_RUNTIME_PATH}`
+	fi],
 	[])
 AC_ARG_ENABLE(cmucl-exec,
 	[AS_HELP_STRING([--enable-cmucl-exec],
@@ -244,6 +277,9 @@ AC_ARG_ENABLE(cmucl-exec,
 	 CMUCL_EXEC=${cmucl_exec}],
 	[cmucl_exec=false
 	 CMUCL_EXEC=false])
+if test -n "${cmucl_without}" && test x"${cmucl}" = xtrue ; then
+	AC_MSG_ERROR(${cmucl_without} contradicts an option enabling CMUCL)
+fi
 if test x"${cmucl}" = xtrue ; then
 	if test `echo "$CMUCL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$CMUCL_NAME" ; then
@@ -269,18 +305,23 @@ AC_ARG_ENABLE(sbcl,
        		yes) sbcl=true 
 		     lisps_enabled="${lisps_enabled} sbcl"
                      explicit_lisp=true ;;
-       		no)  sbcl=false ;;
+       		no)  sbcl=false
+		     sbcl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-sbcl) ;;
-     	esac
-	explicit_lisp=true],
+     	esac],
 	[sbcl=false])
 AC_ARG_WITH(sbcl,
 	[AS_HELP_STRING([--with-sbcl=<prog>],
         [Use SBCL executable <prog> (default sbcl)])],
-	[sbcl=true
-	lisps_enabled="${lisps_enabled} sbcl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		sbcl_disabled=true
+		sbcl_without=--without-sbcl
+	else
+		sbcl=true
+		lisps_enabled="${lisps_enabled} sbcl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		SBCL_NAME="${sbcl_default_name}"
 	else
 		SBCL_NAME="$withval"
@@ -302,6 +343,9 @@ AC_ARG_ENABLE(sbcl-exec,
 	 SBCL_EXEC=${sbcl_exec}],
 	[sbcl_exec=false
 	 SBCL_EXEC=false])
+if test -n "${sbcl_without}" && test x"${sbcl}" = xtrue ; then
+	AC_MSG_ERROR(${sbcl_without} contradicts an option enabling SBCL)
+fi
 if test x"${sbcl}" = xtrue ; then
 	if test `echo "$SBCL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$SBCL_NAME" ; then
@@ -327,23 +371,31 @@ AC_ARG_ENABLE(acl,
        		yes) acl=true 
 		     lisps_enabled="${lisps_enabled} acl"
                      explicit_lisp=true ;;
-       		no)  acl=false ;;
+       		no)  acl=false
+		     acl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-acl) ;;
-     	esac
-	explicit_lisp=true],
+     	esac],
 	[acl=false])
 AC_ARG_WITH(acl,
 	[AS_HELP_STRING([--with-acl=<prog>],
         [Use ACL executable <prog> (default lisp)])],
-	[acl=true
-	lisps_enabled="${lisps_enabled} acl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		acl_disabled=true
+		acl_without=--without-acl
+	else
+		acl=true
+		lisps_enabled="${lisps_enabled} acl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		ACL_NAME="${acl_default_name}"
 	else
 		ACL_NAME="$withval"
 	fi],
 	[ACL_NAME=${acl_default_name}])
+if test -n "${acl_without}" && test x"${acl}" = xtrue ; then
+	AC_MSG_ERROR(${acl_without} contradicts an option enabling ACL)
+fi
 if test x"${acl}" = xtrue ; then
 	if test `echo "$ACL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$ACL_NAME" ; then
@@ -369,22 +421,31 @@ AC_ARG_ENABLE(gcl,
        		yes) gcl=true 
 		     lisps_enabled="${lisps_enabled} gcl"
 		     explicit_lisp=true;;
-       		no)  gcl=false ;;
+       		no)  gcl=false
+		     gcl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-gcl) ;;
      	esac],
 	[gcl=false])
 AC_ARG_WITH(gcl,
 	[AS_HELP_STRING([--with-gcl=<prog>],
         [Use GCL executable <prog> (default gcl)])],
-	[gcl=true
-	lisps_enabled="${lisps_enabled} gcl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		gcl_disabled=true
+		gcl_without=--without-gcl
+	else
+		gcl=true
+		lisps_enabled="${lisps_enabled} gcl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		GCL_NAME="${gcl_default_name}"
 	else
 		GCL_NAME="$withval"
 	fi],
 	[GCL_NAME=${gcl_default_name}])
+if test -n "${gcl_without}" && test x"${gcl}" = xtrue ; then
+	AC_MSG_ERROR(${gcl_without} contradicts an option enabling GCL)
+fi
 if test x"${gcl}" = xtrue ; then
 	if test `echo "$GCL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$GCL_NAME" ; then
@@ -409,17 +470,23 @@ AC_ARG_ENABLE(openmcl,
        		yes) openmcl=true 
 		     lisps_enabled="${lisps_enabled} openmcl"
 		     explicit_lisp=true;;
-       		no)  openmcl=false ;;
+       		no)  openmcl=false
+		     openmcl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-openmcl) ;;
      	esac],
 	[openmcl=false])
 AC_ARG_WITH(openmcl,
 	[AS_HELP_STRING([--with-openmcl=<prog>],
         [Use OpenMCL executable <prog> (default openmcl)])],
-	[openmcl=true
-	lisps_enabled="${lisps_enabled} openmcl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		openmcl_disabled=true
+		openmcl_without=--without-openmcl
+	else
+		openmcl=true
+		lisps_enabled="${lisps_enabled} openmcl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		OPENMCL_NAME="${openmcl_default_name}"
 	else
 		OPENMCL_NAME="$withval"
@@ -450,17 +517,23 @@ AC_ARG_ENABLE(ccl,
        		yes) openmcl=true 
 		     lisps_enabled="${lisps_enabled} openmcl"
 		     explicit_lisp=true;;
-       		no)  openmcl=false ;;
+       		no)  openmcl=false
+		     openmcl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-ccl) ;;
      	esac],
 	[openmcl=false])
 AC_ARG_WITH(ccl,
 	[AS_HELP_STRING([--with-ccl=<prog>],
         [Use OpenMCL executable <prog> (default ccl)])],
-	[openmcl=true
-	lisps_enabled="${lisps_enabled} openmcl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		openmcl_disabled=true
+		openmcl_without=--without-ccl
+	else
+		openmcl=true
+		lisps_enabled="${lisps_enabled} openmcl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		OPENMCL_NAME="${openmcl_default_name}"
 	else
 		OPENMCL_NAME="$withval"
@@ -483,6 +556,9 @@ AC_ARG_ENABLE(ccl-exec,
 	[openmcl_exec=false
 	 OPENMCL_EXEC=false])
 
+if test -n "${openmcl_without}" && test x"${openmcl}" = xtrue ; then
+	AC_MSG_ERROR(${openmcl_without} contradicts an option enabling OpenMCL)
+fi
 if test x"${openmcl}" = xtrue ; then
 	if test `echo "$OPENMCL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$OPENMCL_NAME" ; then
@@ -540,17 +616,23 @@ AC_ARG_ENABLE(ccl64,
        		yes) ccl64=true 
 		     lisps_enabled="${lisps_enabled} ccl64"
 		     explicit_lisp=true;;
-       		no)  ccl64=false ;;
+       		no)  ccl64=false
+		     ccl64_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-ccl64) ;;
      	esac],
 	[ccl64=false])
 AC_ARG_WITH(ccl64,
 	[AS_HELP_STRING([--with-ccl64=<prog>],
         [Use ccl64 executable <prog> (default ${ccl64_default_name})])],
-	[ccl64=true
-	lisps_enabled="${lisps_enabled} ccl64"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		ccl64_disabled=true
+		ccl64_without=--without-ccl64
+	else
+		ccl64=true
+		lisps_enabled="${lisps_enabled} ccl64"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		CCL64_NAME="${ccl64_default_name}"
 	else
 		CCL64_NAME="$withval"
@@ -573,6 +655,9 @@ AC_ARG_ENABLE(ccl64-exec,
 	[ccl64_exec=false
 	 CCL64_EXEC=false])
 
+if test -n "${ccl64_without}" && test x"${ccl64}" = xtrue ; then
+	AC_MSG_ERROR(${ccl64_without} contradicts an option enabling CCL64)
+fi
 if test x"${ccl64}" = xtrue ; then
 	if test `echo "$CCL64_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$CCL64_NAME" ; then
@@ -597,22 +682,31 @@ AC_ARG_ENABLE(ecl,
        		yes) ecl=true 
 		     lisps_enabled="${lisps_enabled} ecl"
 		     explicit_lisp=true;;
-       		no)  ecl=false ;;
+       		no)  ecl=false
+		     ecl_disabled=true ;;
 		*) AC_MSG_ERROR(bad value ${enableval} for --enable-ecl) ;;
      	esac],
 	[ecl=false])
 AC_ARG_WITH(ecl,
 	[AS_HELP_STRING([--with-ecl=<prog>],
         [Use ECL executable <prog> (default ecl)])],
-	[ecl=true
-	lisps_enabled="${lisps_enabled} ecl"
-	explicit_lisp=true
-	if test "$withval" = "yes"; then
+	[if test "$withval" = "no"; then
+		ecl_disabled=true
+		ecl_without=--without-ecl
+	else
+		ecl=true
+		lisps_enabled="${lisps_enabled} ecl"
+		explicit_lisp=true
+	fi
+	if test "$withval" = "yes" || test "$withval" = "no"; then
 		ECL_NAME="${ecl_default_name}"
 	else
 		ECL_NAME="$withval"
 	fi],
 	[ECL_NAME=${ecl_default_name}])
+if test -n "${ecl_without}" && test x"${ecl}" = xtrue ; then
+	AC_MSG_ERROR(${ecl_without} contradicts an option enabling ECL)
+fi
 if test x"${ecl}" = xtrue ; then
 	if test `echo "$ECL_NAME" | sed 's/\(.\).*/\1/'` = "/" ; then
 		if test -x "$ECL_NAME" ; then
@@ -1220,47 +1314,55 @@ if test x"${explicit_lisp}" = xfalse ; then
 	AC_CHECK_PROG(ccl64_found,$CCL64_NAME,true,false)
 	AC_CHECK_PROG(ecl_found,$ECL_NAME,true,false)
 
-  	if test x"${clisp_found}" = xtrue ; then
+  	if test x"${clisp_found}" = xtrue &&
+	   test x"${clisp_disabled}" != xtrue ; then
   		clisp=true
 		lisps_enabled="${lisps_enabled} clisp"
 	fi
-	if test x"${gcl_found}" = xtrue ; then
+	if test x"${gcl_found}" = xtrue &&
+	   test x"${gcl_disabled}" != xtrue ; then
 		gcl=true
+		gcl_autodetected=true
 		lisps_enabled="${lisps_enabled} gcl"
 	fi
-	if test x"${cmucl_found}" = xtrue ; then
+	if test x"${cmucl_found}" = xtrue &&
+	   test x"${cmucl_disabled}" != xtrue ; then
 		cmucl=true
 		lisps_enabled="${lisps_enabled} cmucl"
 	fi
-	if test x"${sbcl_found}" = xtrue ; then
+	if test x"${sbcl_found}" = xtrue &&
+	   test x"${sbcl_disabled}" != xtrue ; then
 	   	sbcl=true
 		lisps_enabled="${lisps_enabled} sbcl"
 	fi
-	if test x"${acl_found}" = xtrue ; then
+	if test x"${acl_found}" = xtrue &&
+	   test x"${acl_disabled}" != xtrue ; then
 		acl=true
 		lisps_enabled="${lisps_enabled} acl"
 	fi
-	if test x"${openmcl_found}" = xtrue ; then
+	if test x"${openmcl_found}" = xtrue &&
+	   test x"${openmcl_disabled}" != xtrue ; then
 		openmcl=true
 		lisps_enabled="${lisps_enabled} openmcl"
 	fi
-	if test x"${ccl64_found}" = xtrue ; then
+	if test x"${ccl64_found}" = xtrue &&
+	   test x"${ccl64_disabled}" != xtrue ; then
 		ccl64=true
 		lisps_enabled="${lisps_enabled} ccl64"
 	fi
-	if test x"${ecl_found}" = xtrue ; then
+	if test x"${ecl_found}" = xtrue &&
+	   test x"${ecl_disabled}" != xtrue ; then
 		ecl=true
 		lisps_enabled="${lisps_enabled} ecl"
 	fi
 	if test x"${lisps_enabled}" = x; then
-		AC_MSG_ERROR(No lisp implementation specified and none of the default executables [${clisp_default_name}(clisp),${gcl_default_name}(GCL),${cmucl_default_name}(CMUCL),${sbcl_default_name}(SBCL),${acl_default_name}(ACL),${openmcl_default_name}(OpenMCL),${ccl64_default_name}(CCL),${ecl_default_name}(ECL)] were found in PATH)
+		AC_MSG_ERROR(No lisp implementation specified and none of the default executables [${clisp_default_name}(clisp),${gcl_default_name}(GCL),${cmucl_default_name}(CMUCL),${sbcl_default_name}(SBCL),${acl_default_name}(ACL),${openmcl_default_name}(OpenMCL),${ccl64_default_name}(CCL),${ecl_default_name}(ECL)] were found in PATH except disabled ones)
 	fi
 fi
 
 AM_CONDITIONAL(ABCL, test x$abcl = xtrue)
 AM_CONDITIONAL(CLISP, test x$clisp = xtrue)
 AM_CONDITIONAL(CLISP_EXEC, test x$clisp_exec = xtrue)
-AM_CONDITIONAL(GCL, test x$gcl = xtrue)
 AM_CONDITIONAL(CMUCL, test x$cmucl = xtrue)
 AM_CONDITIONAL(CMUCL_EXEC, test x${cmucl_exec} = xtrue)
 AM_CONDITIONAL(SBCL, test x$sbcl = xtrue)
@@ -1342,12 +1444,24 @@ if test x"${gcl}" = xtrue; then
    dnl Create a numerical version number
    gcl_version=`expr ${gcl_major} \* 10000 \+ ${gcl_minor} \* 100 \+ ${gcl_extra}`
 
+   AC_MSG_RESULT([${GCL_VERSION}])
    if test ${gcl_version} -lt 20614; then
-       AC_MSG_ERROR([GCL version ${GCL_VERSION} too old])
-   else
-       AC_MSG_RESULT([${GCL_VERSION}])
+       if test x"${gcl_autodetected}" = xtrue; then
+           AC_MSG_WARN([GCL ${GCL_VERSION} is too old, Maxima needs GCL 2.6.14 or later.
+Not building Maxima with GCL.])
+           gcl=false
+           lisps_enabled=`echo "${lisps_enabled}" | sed 's/ gcl//g'`
+           if test x"${lisps_enabled}" = x; then
+               AC_MSG_ERROR([No usable lisp implementation found: GCL ${GCL_VERSION}
+is too old, Maxima needs GCL 2.6.14 or later])
+           fi
+       else
+           AC_MSG_ERROR([GCL version ${GCL_VERSION} too old, Maxima needs GCL 2.6.14 or later])
+       fi
    fi
+fi
 
+if test x"${gcl}" = xtrue; then
    result=`"${GCL_NAME}" -batch -eval '#+ansi-cl (format t "MAXIMA_GCL_ANSI_TEST_SUCCESS~%") #-ansi-cl (format t "MAXIMA_GCL_ANSI_TEST_FAILURE~%")' -eval '(si::bye)'`
    retval=$?
    if test ! x"${retval}" = x"0" ; then
@@ -1372,6 +1486,7 @@ AC_ARG_ENABLE(gcl-alt-link,
      	esac],
 	[gcl_alt_link=false])
 
+AM_CONDITIONAL(GCL, test x$gcl = xtrue)
 AM_CONDITIONAL(GCL_ALT_LINK, test x$gcl_alt_link = xtrue)
 
 AC_ARG_WITH(default-lisp,

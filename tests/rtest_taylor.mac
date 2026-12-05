@@ -353,7 +353,7 @@ s + s^2/2 + s^3/3$
 /*--- SF bug 1641487 ---*/
 
 taylor(unk(x),x,1,2);
-unk(1)+(at('diff(unk(x),x,1),x=1))*(x-1)$
+unk(1)+('at('diff(unk(x),x,1),x=1))*(x-1)+('at('diff(unk(x),x,2),x=1))*(x-1)^2/2$
 
 (deftaylor(nam[n](x), sum(x^k/(k + n),k,0,inf)),0);
 0$
@@ -978,6 +978,102 @@ map('ratdisrep,
 
 [residue(tanh(z), z, %i*%pi/2), residue(tanh(z), z, -%i*%pi/2), residue(coth(z), z, %i*%pi)];
 [1, 1, 1]$
+
+
+/* Bug #5529: "taylor(psi[n](x),...) has wrong coefficients for n >= 1" */
+
+taylor(psi[1](x), x, 0, 3);
+1/x^2 + %pi^2/6 - 2*zeta(3)*x + %pi^4*x^2/30 - 4*zeta(5)*x^3$
+
+taylor(psi[2](x), x, 1, 2);
+-2*zeta(3) + %pi^4*(x-1)/15 - 12*zeta(5)*(x-1)^2$
+
+
+/* Bug #5883: "taylor() signals 'PSLOG: internal error' for log(x^2+x) at inf" */
+
+map('ratdisrep, [taylor(1+log(x^2+x)/x, x, inf, 0),
+                 taylor(x+log(x^2+x), x, inf, -1),
+                 taylor(1+x*log(1/x^2+1/x), x, 0, 0)]);
+[1, x, 1]$
+
+limit((x+sqrt(x))^x-(x^2+x)^x/(sqrt(%e)*x^x), x, inf);
+inf;
+
+
+/* Bug #5854: "taytorat and listofvars give a Lisp error for a taylor series in %e^(-x^2) or log(x)" */
+
+block([ts : taylor(%e^(x^2)/x^2 - 1, x, inf, 2), r],
+  r : taytorat(ts),
+  [ratp(r), taylorp(r), ratsimp(r - (%e^(x^2)/x^2 - 1)), listofvars(ts),
+   ratsimp(ratnumer(ts)/ratdenom(ts) - (%e^(x^2)/x^2 - 1))]);
+[true, false, 0, [x], 0]$
+
+block([ts : taylor(log(x) + x, x, 0, 2), r],
+  r : taytorat(ts),
+  [ratp(r), taylorp(r), ratsimp(r - (log(x) + x)), listofvars(ts)]);
+[true, false, 0, [x]]$
+
+block([ts : taylor(taylor(1 + %e^(-x^2), x, inf, 2), x, inf, 2), r],
+  r : taytorat(ts),
+  [ratp(r), taylorp(r), ratsimp(r - (1 + %e^(-x^2))), listofvars(ts)]);
+[true, false, 0, [x]]$
+
+/* A product of series calls listofvars on a factor which expands to a constant: */
+ratsimp(  ratdisrep(taylor(%e^(x^2)/x^2 - 1, x, inf, 2) * taylor(1/x, x, inf, 1))
+        - ratdisrep(taylor((%e^(x^2)/x^2 - 1)/x, x, inf, 1))), maxtayorder : false;
+0$
+
+
+/* Bug #5897: "taylor() of lambert_w() fails at expansion points other than 0, slowly in tlimit()" */
+
+map(lambda([l], ratsimp(ratdisrep(l[1]) - l[2])),
+    [[taylor(lambert_w(x), x, %e, 2), 1 + (x-%e)/(2*%e) - 3*(x-%e)^2/(16*%e^2)],
+     [taylor(lambert_w(x-1), x, 1, 3), (x-1) - (x-1)^2 + 3*(x-1)^3/2],
+     [taylor(lambert_w(1/x), x, inf, 3), 1/x - 1/x^2 + 3/(2*x^3)],
+     [taylor(lambert_w(1/x), x, minf, 3), 1/x - 1/x^2 + 3/(2*x^3)],
+     [taylor(lambert_w(exp(-x)), x, inf, 3), %e^-x - %e^(-2*x) + 3*%e^(-3*x)/2],
+     [taylor(lambert_w(x*y), [x, 1, 2], [y, 0, 2]), y - y^2 + (y - 2*y^2)*(x-1) - y^2*(x-1)^2]]);
+[0, 0, 0, 0, 0, 0]$
+
+[tlimit(x^2*(lambert_w(1/x) - 1/x), x, inf), tlimit(x^3*(lambert_w(1/x) - 1/x + 1/x^2), x, inf)];
+[-1, 3/2]$
+
+
+/* Bug #5900: "taylor(), tlimit() and limit() enter the Lisp debugger" */
+
+map(lambda([e], errcatch(taylor(e, x, 0, 2))),
+    [(-log(x)/x)^(1/2-1/x), (-x*log(x))^(1/2-1/x), (1-2*log(x)/x)^(1/2-2*log(x)/x)]);
+[[], [], []]$
+
+
+/* Bug #5916: "taylor() wrong for acosh() and asech(), fails for atanh() and acoth() at 1" */
+
+map(lambda([l], ratsimp(ratdisrep(l[1]) - l[2])),
+    [[taylor(acosh(x), x, 2, 1), log(sqrt(3)+2) + (x-2)/sqrt(3)],
+     [taylor(log(1+acosh(1+x^2)), x, 1, 1), log(log(sqrt(3)+2)+1) + 2*(x-1)/(sqrt(3)*(log(sqrt(3)+2)+1))],
+     [taylor(asech(x), x, 1/3, 1), log(2*sqrt(2)+3) - 9*sqrt(2)*(x-1/3)/4],
+     [taylor(sqrt(1+acosh(1+x^2)^2)/(1+sinh(x)), x, 1, 0), sqrt(log(sqrt(3)+2)^2+1)/(sinh(1)+1)],
+     [taylor(atanh(x), x, 1, 2), log(2)/2 - %i*%pi/2 - log(x-1)/2 + (x-1)/4 - (x-1)^2/16],
+     [taylor(acoth(x), x, 1, 2), log(2)/2 - log(x-1)/2 + (x-1)/4 - (x-1)^2/16],
+     [taylor(atan(x), x, %i, 1), %pi/4 + %i*log(2)/2 - %i*log(x-%i)/2 + (x-%i)/4]]);
+[0, 0, 0, 0, 0, 0, 0]$
+
+/* Off their real domains asin() and atanh() keep compact constant terms: */
+[ratdisrep(taylor(log(atanh(1+x^2)), x, 1, 0)), ratdisrep(taylor(log(1+asin(x)^2), x, 3, 0))];
+[log(atanh(2)), log(asin(3)^2+1)]$
+
+
+/* Bug #5858: "taylor drops terms of a product when a factor has poles in log(x)" */
+
+map('ratdisrep,
+    [taylor(x*log(x+log(x)^2), x, inf, 2), taylor(log(x^2*log(x)^2+x)/x, x, 0, 2),
+     taylor((x+log(x)^2)^(x+1)/(x^x*%e^(log(x)^2)), x, inf, 1)]);
+[x*log(x)+log(x)^2-log(x)^4/(2*x)+log(x)^6/(3*x^2), log(x)/x+log(x)^2-x*log(x)^4/2+x^2*log(x)^6/3,
+ x+log(x)^2-log(x)^4/2+(log(x)^8/8-log(x)^6/6)/x]$
+
+map('ratdisrep,
+    [taylor((x+1)*(1/y^2+x)*y^3*cos(y)/x, x, 0, 1, y, 0, 1), taylor((x+1)*y*log(y+x)/x, x, 0, 1, y, 0, 2)]);
+[y/x+y, y*log(y)/x+y*log(y)+1+x*(1-1/(2*y))]$
 
 
 /* clean up & checks */

@@ -821,7 +821,7 @@
 
 ;; Solve <exp> = <*myvar> for <*var>, where <*myvar>=<op>(...)
 (defun usolve (exp op) 
-  (prog (inverse) 
+  (prog (inverse range)
      (setq inverse
 	   (cond
 	     ((eq op 'mexpt)
@@ -838,13 +838,17 @@
 			    (cond ((mnegp (caddr *myvar))
 				   (go fail))
 				  (t (cadr *myvar))))
+			   ((eq '$no (setq range (root-value-p (caddr *myvar) exp)))
+			    ;; No root has the value EXP, see ROOT-VALUE-P.
+			    (return nil))
 			   ;; There is a bug right here.
 			   ;; SOLVE(SQRT(U)+1) should return U=1
 			   ;; This code is entered with EXP = -1, OP = MEXPT
 			   ;; *VAR = U, and *MYVAR = ((MEXPT) U ((RAT) 1 2))
 			   ;; BULLSHIT -- RWK.  That is precisely the bug
 			   ;; this code was added to fix!
-			   ((and (not (eq (ask-integer (caddr *myvar)
+			   ((and (not (eq range '$yes))
+				 (not (eq (ask-integer (caddr *myvar)
 						       '$integer)
 					  '$yes))
 				 (free exp '$%i)
@@ -925,6 +929,34 @@
      fail (return (setq *failures
 			(cons (simplify `((mequal) ,*myvar ,exp))
 			      (cons mult *failures))))))
+
+;; ROOT-VALUE-P tells whether the constant C is a value of z^E for some z,
+;; where E is 1/N for an integer N > 1: $YES, $NO, or NIL where this is not
+;; known. The principal value of z^(1/N) has an argument in (-%pi/N, %pi/N].
+;; With domain real and an odd N, a real z has the real root instead, so
+;; every real C is a value, but a C with argument %pi/N or -%pi/N is not.
+;; As for the inverse functions in USOLVE, SIGN must not use bigfloats,
+;; which give a random sign for a constant that is zero.
+(defun root-value-p (e c)
+  (when (and (ratnump e) (eql (cadr e) 1) ($constantp c))
+    (let* (($signbfloat nil)
+           (n (caddr e))
+           (odd (and (eq $domain '$real) (oddp n)))
+           (sgn ($csign c)))
+      (cond ((member sgn '($pos $pz $zero)) '$yes)
+            ((eq sgn '$neg) (if odd '$yes '$no))
+            ((member sgn '($complex $imaginary))
+             (let* ((arg (ftake '%carg c))
+                    (above ($sign (sub arg (div '$%pi n))))
+                    (below ($sign (add arg (div '$%pi n)))))
+               (cond ((and (eq below '$pos)
+                           (or (eq above '$neg)
+                               (and (eq above '$zero) (not odd))))
+                      '$yes)
+                     ((or (eq above '$pos)
+                          (and (eq above '$zero) odd)
+                          (member below '($neg $zero)))
+                      '$no))))))))
 
 ;; Predicate for determining if an expression is messy enough to 
 ;; generate a new linelabel for it.

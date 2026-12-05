@@ -47,7 +47,7 @@
   "A list of all problems in the stack of recursive calls to simplimplus.")
 
 (defmvar limit-answers ()
-  "An association list for storing limit answers.")
+  "NIL, or a hash table of the limit answers found so far. See PUTLIMVAL.")
 
 (defmvar limit-using-taylor ()
   "Is the current limit computation using taylor expansion?")
@@ -72,15 +72,43 @@
 ;;	   v)
 ;;	  (t ()))))
 
-(defun putlimval (e v &aux exp)
+(defun limit-answer-hash (e &optional (depth 6))
+  "Return a hash code of E, the same for any two expressions that are
+  ALIKE1. Subexpressions more than DEPTH levels down add only their
+  operators."
+  (cond ((or (symbolp e) (integerp e))
+         (logand (sxhash e) #xffffff))
+        ((or (atom e) (atom (car e)))
+         0)
+        ;; Only the operator counts past DEPTH, and for the forms that ALIKE1
+        ;; compares by their own rules.
+        ((or (<= depth 0) (member (caar e) '(mrat mpois bigfloat)))
+         (logand (sxhash (caar e)) #xffffff))
+        (t
+         (let ((h (logand (sxhash (caar e)) #xffffff)))
+           ;; Multiplying by 31 makes the argument order count. Masking to 24
+           ;; bits keeps every value here a fixnum in every Lisp.
+           (dolist (arg (cdr e) h)
+             (setq h (logand (+ (* 31 h) (limit-answer-hash arg (1- depth)))
+                             #xffffff)))))))
+
+;; LIMIT-ANSWERS maps the LIMIT-ANSWER-HASH of ((%LIMIT) E VAR VAL) to an
+;; alist of such keys and their answers, so that a lookup compares with
+;; ALIKE1 only the keys of the same hash. Some limits that fail collect
+;; thousands of answers.
+(defun putlimval (e v &aux exp h)
   (setq exp `((%limit) ,e ,var ,val))
-  (unless (assolike exp limit-answers)
-    (push (cons exp v) limit-answers))
+  (unless limit-answers
+    (setq limit-answers (make-hash-table)))
+  (setq h (limit-answer-hash exp))
+  (unless (assolike exp (gethash h limit-answers))
+    (push (cons exp v) (gethash h limit-answers)))
   v)
 
 (defun getlimval (e)
   (let ((exp (cons '(%limit) (list e var val))))
-    (assolike exp limit-answers)))
+    (and limit-answers
+         (assolike exp (gethash (limit-answer-hash exp) limit-answers)))))
 
 (defmacro limit-catch (exp var val)
   `(let ((errorsw t))
@@ -412,9 +440,9 @@
     (let ((sgn))
       (setq z (let ((*preserve-direction* nil)) (limit-catch z var val)))
   	  (cond
-	    ;; Don't call csign on ind, und, infinity, zeroa, or zerob.
-		;; When z is either zeroa or zerob, return 0.
-	    ((or (eq z '$ind) (eq z '$und) (eq z '$infinity)) nil)
+	    ;; Don't call csign on a failed limit (NIL), ind, und, infinity, zeroa,
+	    ;; or zerob. When z is either zeroa or zerob, return 0.
+	    ((or (null z) (eq z '$ind) (eq z '$und) (eq z '$infinity)) nil)
 		  ((eq z '$zeroa) 0)
 		  ((eq z '$zerob) 0)
 		  (t
@@ -567,6 +595,9 @@ ignoring dummy variables and array indices."
          ;; Give up!
 	 (t new-expression))))))
 
+(defvar *simpinf-times-args* nil
+  "The argument lists of the calls of SIMPINF-TIMES waiting for SIMPLIMIT.")
+
 (defun simpinf-times (arguments)
   (declare (special exp var val))
   ;; When we have a product, we need to spot that zeroa * zerob = zerob, zeroa *
@@ -587,7 +618,18 @@ ignoring dummy variables and array indices."
          '$infinity
          exp))
 
-    (t (simplimit (cons '(mtimes) arguments) var val))))
+    ;; SIMPLIMIT passes a product free of VAR back to SIMPINF, which can bring
+    ;; the same ARGUMENTS back here, as for inf*minf. Multiply the limits of
+    ;; the factors then, as SIMPLIMIT does for a product that depends on VAR,
+    ;; or the two would call each other without end.
+    ((member arguments *simpinf-times-args* :test #'alike)
+     (simplimtimes arguments))
+
+    (t (let ((*simpinf-times-args* (cons arguments *simpinf-times-args*)))
+         (simplimit (cons '(mtimes) arguments) var val)))))
+
+(defvar *simpinf-expt-args* nil
+  "The argument lists of the calls of SIMPINF-EXPT waiting for SIMPINF.")
 
 (defun simpinf-expt (base exponent)
   ;; In the comments below, zero* represents one of 0, zeroa, zerob.
@@ -629,9 +671,17 @@ ignoring dummy variables and array indices."
     ;; inf,minf,zeroa,zerob or 0.
     (t
      (cond
+       ;; For a = %e, the rewrite below gives a^b back, and SIMPINF can bring
+       ;; the same BASE and EXPONENT back here, as for %e^(inf*infinity/2).
+       ;; Return a^b as it is then, or the two would call each other without end.
+       ((member (list base exponent) *simpinf-expt-args* :test #'alike)
+        (list '(mexpt) base exponent))
+
        ;; When a isn't crazy, try a^b = e^(b log(a))
        ((not (amongl (append *infinitesimals* *infinities*) base))
-        (simpinf (m^ '$%e (m* exponent `((%log) ,base)))))
+        (let ((*simpinf-expt-args*
+                (cons (list base exponent) *simpinf-expt-args*)))
+          (simpinf (m^ '$%e (m* exponent `((%log) ,base))))))
 
        ;; No idea. Just return what we've found so far.
        (t (list '(mexpt) base exponent))))))
@@ -1404,7 +1454,8 @@ ignoring dummy variables and array indices."
 
 (defun simplim%mabs (e x pt)
  (let ((lim (limit (cadr e) x pt 'think)))
-	(cond ((or (eq lim '$zeroa) (eql lim 0) (eq lim '$ind)) lim)
+	(cond ((null lim) (throw 'limit t)) ; LIMIT found no limit
+	      ((or (eq lim '$zeroa) (eql lim 0) (eq lim '$ind)) lim)
 	      ((eq lim '$zerob) '$zeroa)
 		  ((eq lim '$und) '$und)
 		  ((or (eq lim '$minf) (eq lim '$inf) (eq lim '$infinity)) '$inf)
@@ -1763,13 +1814,10 @@ ignoring dummy variables and array indices."
 ;; - $minf:  From "negative infinity" towards the right
 ;; Return values are -1 (decreasing), +1 (increasing) or 0 (don't know).
 (defun behavior (exp var val)
-  ;; $inf/$minf is handled by substituting 1/var for var
-  ;; and setting val to $zeroa/$zerob.
+  ;; $inf/$minf is handled by substituting 1/w for var, with a new
+  ;; variable w, and setting val to $zeroa/$zerob.
   (cond ((real-infinityp val)
-		 (setq val (cond
-					 ((eq val '$inf) '$zeroa)
-					 ((eq val '$minf) '$zerob))
-			   exp (sratsimp (subin (m^ var -1) exp)))))
+		 (return-from behavior (behavior-at-infinity exp var val))))
   (cond
 	((not (member val '($zeroa $zerob $inf $minf)))
 	  0)
@@ -1859,6 +1907,22 @@ ignoring dummy variables and array indices."
 		(not (equal 0 (setq ans (behavior-all-same exp var val)))))
 	   ans)
 	  (t 0))))))
+
+;; The behavior of EXP as VAR tends to $INF or $MINF is the behavior of EXP
+;; with 1/W for VAR as W tends to $ZEROA or $ZEROB. W is a new variable,
+;; because the facts about VAR hold near infinity and are wrong for 1/VAR.
+;; All that is known about W is its sign, as for a one-sided limit at 0.
+(defun behavior-at-infinity (exp var val)
+  (let ((w (gensym "w")))
+    ;; Keep W from appearing in questions to the user.
+    (putprop w t 'internal)
+    (with-new-context (context)
+      (assume (if (eq val '$inf)
+                (ftake 'mgreaterp w 0)
+                (ftake 'mgreaterp 0 w)))
+      (behavior (sratsimp (maxima-substitute (m^ w -1) var exp))
+                w
+                (if (eq val '$inf) '$zeroa '$zerob)))))
 
 (defun behavior-all-same (exp var val)
   (let* ((exps (cdr exp)) (first-behavior (behavior (first exps) var val)))
@@ -2320,7 +2384,9 @@ ignoring dummy variables and array indices."
     (t '$und)))
 
 (defun simplimexpt (bas expo bl el)
-  (cond ((or (eq bl '$und) (eq el '$und)) '$und)
+  (cond ;; LIMIT found no limit for the base or the exponent.
+        ((or (null bl) (null el)) (throw 'limit t))
+        ((or (eq bl '$und) (eq el '$und)) '$und)
         ;; Handle ind^XXX, from now on it is safe to assume that bl =/= $ind
         ((eq bl '$ind)
 			(limit-ind-to-power bas expo el))
@@ -2383,6 +2449,8 @@ ignoring dummy variables and array indices."
                ((equal el '$minf) 0)
                ((zerop2 el) (bylog expo bas))
                ((member el '($infinity $ind) :test #'eq) '$und)
+               ;; The limit of the exponent failed.
+               ((null el) (throw 'limit t))
                (t (cond ((eql 0 (getsignl el)) 1)
                         ((ratgreaterp 0 el) '$zeroa)
                         ((ratgreaterp el 0) '$inf)
@@ -3763,6 +3831,9 @@ ignoring dummy variables and array indices."
 		(cond ((eql dir -1) (setq arglim '$zerob))
 		      ((eql dir 1) (setq arglim '$zeroa))))
     (cond 
+	  ;; The limit of the argument failed.
+	  ((null arglim) (throw 'limit nil))
+
 	  ((eq arglim '$inf) '$inf)     ;log(inf) = inf
 
       ;;log(minf,infinity,zerob) = infinity
@@ -4674,7 +4745,11 @@ ignoring dummy variables and array indices."
 	((and (mlogp exp)
 	      (not (freeof wsym exp)))
 	 (let* ((f (cadr exp))
-		(c ($lopow (calculate-series f wsym)
+		;; lopow treats log(w) like w^1, which makes c wrong
+		;; for an f such as log(1/w+1) = -log(w)+w+... Replace
+		;; log(w) by LOGW first, as MRV-LEADTERM does.
+		(c ($lopow (maxima-substitute logw `((%log) ,wsym)
+					      (calculate-series f wsym))
 			   wsym)))
 	   (m+ (list (car exp)
 		     (m* (m^ wsym (m- c))
@@ -4801,7 +4876,11 @@ ignoring dummy variables and array indices."
 ;;; mrv sign of x --> -x is -2. 
 
 (defun mrv-sign (e x)
-	(let ((sgn (mrv-sign-helper e x)))
+	(let ((sgn (if (and (mtimesp e) (not (freeof x e)))
+                       ;; Only the sign is needed here, so MRV-SIGN-PRODUCT
+                       ;; need not take a limit to see whether e is bounded.
+                       (mrv-sign-product e x t)
+                       (mrv-sign-helper e x))))
 	 (if (null sgn) (throw 'taylor-catch nil) (max -1 (min 1 sgn)))))
 
 ;; Map {$neg, $zero, $pos} --> {-1, 0, 1}. For all other inputs, throw an error
@@ -4827,6 +4906,21 @@ ignoring dummy variables and array indices."
    (if (member e extended-reals)
       (throw 'taylor-catch nil)
       (mrv-sign-to-number (maybe-asksign e))))
+
+;; Return the mrv-sign of e as Gruntz computes it: the sign of the
+;; coefficient of the leading term of e, found the same way until it
+;; is free of x. Each coefficient varies less rapidly than the one
+;; before, so the recursion ends. $CSIGN does not ask the user.
+(defun mrv-sign-leadterm (e x)
+  (cond ((member e extended-reals)
+         (throw 'taylor-catch nil))
+        ((freeof x e)
+         (mrv-sign-to-number ($csign e)))
+        (t
+         (let ((c (car (mrv-leadterm e x nil))))
+           (if (alike1 c e)
+             (throw 'taylor-catch nil)
+             (mrv-sign-leadterm c x))))))
 
 ;; Return the mrv-sign of e, where e is a sum.
 (defun mrv-sign-sum (e x)	
@@ -4855,9 +4949,13 @@ ignoring dummy variables and array indices."
               ;; no inf terms, no positive terms, return either -2 or -1
 			  ((and (null infterms) (null posterms))
 			  	(if minfterms -2 -1))
-			  ;; no min or inf terms, hope csign can do it
+			  ;; no min or inf terms, hope csign can do it, else use the
+			  ;; leading term
 			  ((and (null infterms) (null minfterms))
-				 (mrv-sign-to-number ($csign e)))
+                           (let ((sgn ($csign e)))
+                             (if (member sgn '($neg $zero $pos))
+                                 (mrv-sign-to-number sgn)
+                                 (mrv-sign-leadterm e x))))
               ;; both minf terms and inf terms
 			  (t 
 			    ;; do the inf or minf terms dominate?
@@ -4871,18 +4969,40 @@ ignoring dummy variables and array indices."
 					        (setq a (fapply 'mplus (append negterms posterms infterms)))
 						    (setq b (mul -1 (fapply 'mplus minfterms)))
 						    (setq qq (tlimit-taylor (sratsimp (sub (div a b) 1)) x '$inf 0 3))
-                             (if (null qq)
-					           (throw 'taylor-catch nil))
-		                       (mrv-sign ($ratdisrep qq) x)))
+                             ;; The leading term gives the sign. TLIMIT-TAYLOR
+                             ;; can cut off a/b-1 before its leading term, so
+                             ;; use its result only when the leading term fails.
+                             (or (catch 'taylor-catch (mrv-sign-leadterm e x))
+                                 (and qq
+                                      (catch 'taylor-catch
+                                        (mrv-sign ($ratdisrep qq) x)))
+                                 (throw 'taylor-catch nil))))
 					   (t 
 				          (throw 'taylor-catch nil)))))))
 
 ;; Return the mrv-sign of the expression e, where e is a product.
-(defun mrv-sign-product (e x)
+;; With SIGN-ONLY true, only the sign of the result is meaningful.
+(defun mrv-sign-product (e x &optional sign-only)
   (let ((ee (mapcar #'(lambda (q) (mrv-sign-helper q x)) (cdr e))))
   (cond
      ;; unable to find the sign of one term, dispatch csign on e.
 	 ((some #'null ee) (mrv-sign-to-number ($csign e)))
+     ;; A factor with mrv sign 2 or -2 times a factor that depends on x
+     ;; and has mrv sign 1 or -1. The second factor may tend to zero, so
+     ;; the product may be bounded or not, and its limit decides.
+     ;; MRV-SIGN-SUM takes 1 and -1 to mean bounded.
+     ((and (not sign-only)
+           (some #'(lambda (s) (eql (abs s) 2)) ee)
+           (some #'(lambda (q s) (and (eql (abs s) 1) (not (freeof x q)))) (cdr e) ee)
+           ;; $LIMIT may ask about other variables, as in x^a.
+           (every #'(lambda (v) (eq v x)) (cdr ($listofvars e))))
+      (let ((sgn (reduce '* (mapcar #'signum ee)))
+            (lim ($limit e x '$inf)))
+        (cond
+          ((and (eql sgn 1) (eq lim '$inf)) 2)
+          ((and (eql sgn -1) (eq lim '$minf)) -2)
+          ((and (freeof x lim) (not (amongl (cons '%limit extended-reals) lim))) sgn)
+          (t (throw 'taylor-catch nil)))))
      (t (max -2 (min 2 (reduce '* ee)))))))
 
 ;; Return the mrv-sign of the expression e, where the operator of e is log. To 
@@ -5052,7 +5172,7 @@ ignoring dummy variables and array indices."
              (power '$%e (sub ex (addn logs t))))))))
 
 (defun extra-simp (e)
-  (declare (special var))
+  (declare (special var val))
    (let ((var-present (not (freeof var e))) w)
    (cond ((extended-real-p e) e) ;we don't want to call sign on ind, so catch this
 		 (($mapatom e) ;if e is declared zero, return 0; otherwise e
@@ -5104,11 +5224,30 @@ ignoring dummy variables and array indices."
 		 ;; convert log_gamma(X) to log(gamma(X))
 		((and var-present (eq '%log_gamma (caar e)))
 		  (extra-simp (ftake '%log (ftake '%gamma (cadr e)))))
-        ;; convert expintegral_e to an incomplete gamma expression
+        ;; convert expintegral_e to an incomplete gamma expression:
+        ;; expintegral_e(p,z) = z^(p-1)*gamma_incomplete(1-p,z). Where the
+        ;; limit of z is known to be <= 0 or not real, take the principal
+        ;; z^(p-1), not the real root that the simplifier takes for a
+        ;; negative z. Elsewhere keep the plain power. Where z tends to a
+        ;; positive number, both roots agree, and the plain power stays
+        ;; consistent with real roots of the same base in other factors.
+        ;; For z going to infinity, SIMPLIM%GAMMA_INCOMPLETE takes the real
+        ;; root of z^(-p) in z^(-p)*exp(-z), and the product of the two real
+        ;; roots is 1/z. The limit variable is real, hence REAL-VAR T.
         ((and var-present (eq (caar e) '%expintegral_e))
 		  (let* ((p (extra-simp (cadr e)))
-				 (arg (extra-simp (caddr e))))
-				(mul (ftake 'mexpt arg (sub p 1))
+				 (arg (extra-simp (caddr e)))
+				 (s (sub p 1))
+				 ;; LIMIT-CATCH needs the specials that $LIMIT binds.
+				 ;; A direct gruntz() call has none, so it keeps the plain power.
+				 (lim (and limitp (ratnump s)
+						  (limit-catch arg var val))))
+				(mul (if (and lim (not (eq lim '$zeroa))
+					      (freeof-extended-real (ridofab lim))
+					      (member ($csign (ridofab lim))
+					              '($neg $nz $zero $complex $imaginary)))
+				       (principal-power arg s t)
+				       (ftake 'mexpt arg s))
 				     (ftake '%gamma_incomplete (sub 1 p) arg))))
 	     (($subvarp (mop e)) ;subscripted function
 		     (subfunmake 
@@ -5154,11 +5293,11 @@ ignoring dummy variables and array indices."
 				  (mfuncall '$assume (ftake 'mlessp *large-positive-number* 'prin-inf)) ; *large-positive-number* < prin-inf
 				  (mfuncall '$activate cx) ;not sure this is needed, but OK	
 				  (setq exp (resimplify exp)) ;simplify in new context
-				   ;; Additional simplifications. EXTRA-SIMP reads the limit
-                  ;; variable from the special VAR.
-                  (setq exp (let ((var newvar))
-                              (declare (special var))
-                              (resimp-extra-simp (sratsimp exp))))
+				  ;; Additional simplifications. EXTRA-SIMP reads the limit
+				  ;; variable and point from the specials VAR and VAL.
+				  (setq exp (let ((var newvar) (val '$inf))
+					      (declare (special var val))
+					      (resimp-extra-simp (sratsimp exp))))
 				  (limitinf exp newvar)) ;compute & return limit
 			($killcontext cx))))) ;kill context & forget all new facts.	 			
 

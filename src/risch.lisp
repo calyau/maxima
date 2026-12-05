@@ -98,6 +98,18 @@
   (and (mqapplyp exp) (eq (subfunname exp) '$li)
        (or (null sub) (equal sub (car (subfunsubs exp))))))
 
+;; T if E has a power %e^u whose exponent u satisfies TEST.
+(defun exp-power-p (e test)
+  (cond ((atom e) nil)
+        ((specrepp e) (exp-power-p (specdisrep e) test))
+        ((and (mexptp e) (eq (cadr e) '$%e) (funcall test (caddr e))))
+        (t (some #'(lambda (a) (exp-power-p a test)) (cdr e)))))
+
+;; T if E has a power %e^u that is the principal value of an odd root, such
+;; as %e^(log(x)/3) with domain : real, see ODD-ROOT-LOG-TERM-P.
+(defun odd-root-exp-log-p (e)
+  (exp-power-p e #'odd-root-log-term-p))
+
 (defun rischint (exp risch-intvar &aux ($logarc nil) ($exponentialize nil)
                      ($gcd '$algebraic) ($algebraic t) (implicit-real t)
                      ($float nil) ($numer nil)
@@ -153,11 +165,22 @@
      (return (cond ((atom (cdr z))
 		    (disrep (car z) risch-ratform))
 		   (t
-		    (let (($logsimp t)
-			  ($%e_to_numlog t))
-		      (simplify (list* '(mplus)
+		    ;; INTSETUP writes a radical such as x^(1/3) as %e^(log(x)/3),
+		    ;; which %e_to_numlog turns back, but SIMPLIFY does so only in the
+		    ;; parts of the answer that are not simplified yet. For an odd root,
+		    ;; see ODD-ROOT-LOG-TERM-P, the two differ for x < 0, so then
+		    ;; resimplify all of it, unless the integrand has such a power
+		    ;; itself, which must stay as it is. Other powers keep their value,
+		    ;; and turning them back in the integrals left over sends TRIGIN1
+		    ;; into code that splits their roots wrongly.
+		    (let* (($logsimp t)
+			   ($%e_to_numlog (not (odd-root-exp-log-p exp)))
+			   (ans (list* '(mplus)
 				       (disrep (car z) risch-ratform)
-				       (cdr z)))))))
+				       (cdr z))))
+		      (if (and $%e_to_numlog (odd-root-exp-log-p ans))
+			(resimplify ans)
+			(simplify ans))))))
    noun
      (return (list '(%integrate) exp risch-intvar))))
 
@@ -219,9 +242,23 @@
     (setq yyy (multiple-value-bind (num denom)
 		  (with-default-quotient-dispflags (num-denom-split yyy))
 		(div ($expand num) ($expand denom))))
-    (let ((rischp risch-var)
+    ;; RISPLIT takes RISCHP, the variable of integration, to be positive.
+    ;; With domain complex the antiderivatives keep powers like
+    ;; (%i*x^3)^(1/3), whose parts would then be wrong for negative x, so
+    ;; RISCHP is NIL there. Not if YYY has a polylogarithm, as for
+    ;; log(tan(x)), where that makes definite integrals very slow.
+    (let ((rischp (unless (and (eq $domain '$complex) (freeof '$li yyy)) risch-var))
 	  (rp-polylogp t)
 	  $logarc $exponentialize result)
+     (if (let ($listconstvars) (some #'decl-complexp (cdr ($listofvars yyy))))
+      ;; RISPLIT cannot turn the exponentials of a symbol declared complex or
+      ;; imaginary back into trigonometric functions. Rewrite them with
+      ;; demoivre instead, which holds for all complex values, and take that
+      ;; without its constant terms if it is free of %i. Otherwise take YYY as
+      ;; it is, as demoivre only makes its logarithms and the like longer.
+      ;; $LISTCONSTVARS is NIL to leave out %i, which is declared imaginary.
+      (let ((d (cdr (partition (sratsimp ($demoivre yyy)) risch-var 0))))
+        (setq result (if (freeof '$%i d) d (sratsimp yyy))))
      ;; Split into real and imaginary part. This automatically converts back to
      ;; trigonometric functions, which were converted to exponential form before.
      ;; RISPLIT can ask sign() about an expression that is not real, which
@@ -245,12 +282,12 @@
       ;; as non-constant - keeping is always safe, dropping is not.
       (let ((yyy-re (if (car (errcatch (locally-const-p yyy-re))) 0 yyy-re))
             (yyy-im (if (car (errcatch (locally-const-p yyy-im))) 0 yyy-im)))
-      ;; If YYY-RE contains a noun-form %REALPART or YYY-IM contains a noun-form
-      ;; %IMAGPART, then just work with YYY instead of YYY-RE + %i * YYY-IM.
-      (setq result (sratsimp (if (and (freeof '%realpart yyy-re)
-                                      (freeof '%imagpart yyy-im))
+      ;; If YYY-RE or YYY-IM contains a noun-form %REALPART or %IMAGPART, then
+      ;; just work with YYY instead of YYY-RE + %i * YYY-IM.
+      (setq result (sratsimp (if (and (freeofl '%realpart (list yyy-re yyy-im))
+                                      (freeofl '%imagpart (list yyy-re yyy-im)))
                                (add yyy-re (mul '$%i yyy-im))
-                               yyy))))))
+                               yyy)))))))
       ;; The result can contain solvable integrals. Look for this case.
       (if (isinop result '%integrate)
           ;; Found an integral. Evaluate the result again.

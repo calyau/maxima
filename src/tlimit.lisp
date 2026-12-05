@@ -192,8 +192,8 @@
 (defun taylim (e var val &optional (flag nil))
   "Attempt to compute the limit of `e` as `var` approaches `val` using a
    Taylor expansion. If the Taylor expansion succeeds, apply limit
-   methods to the resulting series. If it fails—or if Taylor-based
-   assumptions require rewriting the expression—fall back to `limit1`
+   methods to the resulting series. If it fails - or if Taylor-based
+   assumptions require rewriting the expression - fall back to `limit1`
    and related methods."
   (declare (ignore flag))
 
@@ -207,7 +207,12 @@
         (et nil))
 
     (when (tlimp e var)
-      (let* ((e1  (stirling0 e))
+      ;; STIRLING0 reads the limit variable and point from the specials VAR
+      ;; and VAL. Bind them to the arguments of TAYLIM, which differ from
+      ;; the specials when LIMIT-METHOD-RECIPROCAL-LIMIT-POINT calls it.
+      (let* ((e1  (let ((var var) (val val))
+                    (declare (special var val))
+                    (stirling0 e)))
              (pt  (ridofab val)))
 
         ;; First Taylor attempt
@@ -254,12 +259,23 @@
 (defun limit-method-reciprocal-limit-point (e var val)
   "Attempt to compute the limit of E as VAR approaches VAL by transforming the
   limit point via reciprocal substitution."
-  (let* ((ee (maxima-substitute (div 1 var) var e))
-         (new-val   (liminv-new-val val)))
+  (let ((new-val (liminv-new-val val)))
     (cond
       (new-val
-       (let ((*preserve-direction* t))
-         (taylim ee var new-val nil)))
+       ;; Substitute 1/G for VAR, where G is a new variable with the facts of
+       ;; a limit at NEW-VAL. The facts on VAR need not hold for 1/VAR: for
+       ;; VAL = inf they include VAR > *LARGE-POSITIVE-NUMBER*, and with that
+       ;; fact the simplifier turns (-log(x))^(3/2) into -%i*log(x)^(3/2),
+       ;; which is wrong for x near 0.
+       (let ((g (gensym)))
+         (putprop g t 'internal) ; ask no questions about G
+         ;; Display G as VAR, so that messages about the new expression
+         ;; name the limit variable.
+         (putprop g var 'reversealias)
+         (with-new-context (context)
+           (make-limit-assumptions g new-val (if (eq new-val '$zerob) '$minus '$plus))
+           (let ((*preserve-direction* t))
+             (taylim (maxima-substitute (div 1 g) var e) g new-val nil)))))
       (t
        (throw 'limit t)))))
 

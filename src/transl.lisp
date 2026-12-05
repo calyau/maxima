@@ -954,7 +954,9 @@ APPLY means like APPLY.")
 		    ,local-declares
 		    ,@easy-assigns
 		    ,@body))
-	;; Case with arbitrary ASSIGN's.
+	;; Case with arbitrary ASSIGN's.  An ASSIGN property that is not a
+	;; symbol is called through ASSIGN-CHECK, which looks it up at run
+	;; time: translate_file and compfile can't print a function object.
 	(let ((temps (mapcar #'(lambda (ign) ign (tr-gensym)) arglist)))
 	  `(,mode . (lambda ,temps
 		      (unwind-protect
@@ -963,7 +965,7 @@ APPLY means like APPLY.")
 			     ,@(mapcan #'(lambda (var val)
 					   (let ((assign (get var 'assign)))
 					     (if assign
-					       (let ((assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+					       (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 						 (list `(funcall ,assign-fn ',var ,val))))))
 				       arglist temps)
 			     ;; [2] do the binding.
@@ -975,7 +977,7 @@ APPLY means like APPLY.")
 			,@(mapcan #'(lambda (var)
 				      (let ((assign (get var 'assign)))
 					(if assign
-					  (let ((assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+					  (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 					    (list `(funcall ,assign-fn ',var
 						    ;; use DTRANSLATE to
 						    ;; catch global
@@ -984,7 +986,7 @@ APPLY means like APPLY.")
 				  arglist))))))))
 
 
-(defun make-declares (varlist localp &aux (dl) (fx) (fl) (bl) specs)
+(defun make-declares (varlist localp &aux (dl) (fx) (fl) specs)
   (do ((l varlist (cdr l))
        (mode) (var))
       ((null l))
@@ -1000,12 +1002,14 @@ APPLY means like APPLY.")
       (setq var (teval (car l)) mode (value-mode var))
       (setq specs (cons var specs))
 
+      ;; A variable of mode $BOOLEAN gets no Lisp type declaration,
+      ;; because it need not hold T or NIL: a block variable without
+      ;; an initial value is bound to its own name, and values like
+      ;; unknown or an unevaluated relation can be assigned to it.
       (cond ((eq '$fixnum mode) (pushnew var fx :test #'eq))
-	    ((eq '$float mode)  (pushnew var fl :test #'eq))
-	    ((eq '$boolean mode)  (pushnew var bl :test #'eq)))))
+	    ((eq '$float mode)  (pushnew var fl :test #'eq)))))
   (if fx (pushnew `(fixnum  . ,fx) dl :test #'eq))
   (if fl (pushnew `(type flonum  . ,fl) dl :test #'eq))
-  (if bl (pushnew `(type boolean  . ,bl) dl :test #'eq))
   (if specs (pushnew `(special  . ,specs) dl :test #'eq))
   (if dl `(declare . ,dl)))
 
@@ -1302,8 +1306,9 @@ APPLY means like APPLY.")
 	       (setq val (dconv val mode)))
 	   (cons mode
 		 (if (setq assign (get var 'assign))
+		     ;; As in TR-LAMBDA, ASSIGN-CHECK calls a non-symbol ASSIGN.
 		     (let ((tn (tr-gensym))
-		           (assign-fn (if (symbolp assign) `(quote ,assign) (coerce assign 'function))))
+		           (assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 		       (lambda-wrap1 tn val `(let nil
 					      (declare (special ,var ,(teval var)))
 					      (funcall ,assign-fn ',var ,tn)
@@ -1311,10 +1316,11 @@ APPLY means like APPLY.")
                      `(let nil (declare (special ,(teval var)))
                         (if (not (boundp ',(teval var)))
                             (add2lnc ',(teval var) $values))
-                        (,(if *macexpr-top-level-form-p*
-                              'defparameter
-                              'setq)
-                         ,(teval var) ,val)))))
+                        ;; DEFPARAMETER returns the name, not the value.
+                        ,(if *macexpr-top-level-form-p*
+                             `(progn (defparameter ,(teval var) ,val)
+                                     ,(teval var))
+                             `(setq ,(teval var) ,val))))))
 	  ((member 'array (car var) :test #'eq)
 	   (tr-arraysetq var val))
 	  (t
@@ -1426,7 +1432,11 @@ APPLY means like APPLY.")
   val-modes
   ;; an alist telling second order info
   ;; about APPLY(VAR,[X]), ARRAYAPPLY(F,[X]) etc.
-  special)
+  special
+  ;; A copy of the slot as TBIND filled it in, which TUNBIND puts back
+  ;; on the property list. MODE, VAL-MODES and SPECIAL above belong to
+  ;; the binding, and declarations inside it change them.
+  saved)
 
 (defun tr-get-mode (a)
   (if (get a 'tbind)
@@ -1499,6 +1509,7 @@ APPLY means like APPLY.")
 				     :tbind (get var 'tbind)
 				     :val-modes (get var 'val-modes)
 				     :special (get var 'special)))
+	 (setf (tstack-slot-saved old) (copy-tstack-slot old))
 	 (push (cons var old) tstack)
 	 (cond ((not (specialp var))
 		;; It is the lisp convention in use to inherit
@@ -1526,7 +1537,7 @@ APPLY means like APPLY.")
 	(teval var)
       (cond (old
 	     (setq tstack (delete old tstack :test #'eq)) ; POP should be all we need.
-	     (setq old (cdr old))
+	     (setq old (tstack-slot-saved (cdr old)))
 	     (putprop1 var (tstack-slot-mode old) 'mode)
 	     (putprop1 var (tstack-slot-tbind old) 'tbind)
 	     (putprop1 var (tstack-slot-val-modes old) 'val-modes)

@@ -92,7 +92,7 @@
 	 ((mlist simp) 157 160))
         "rtest_abs"
         ((mlist simp) "rtest_taylor"
-	 ((mlist simp) 88 91 97 104 129))
+	 ((mlist simp) 88 91 97 129))
         ((mlist simp) "rtest_dot")
         "rtest_mset"
         "rtest_boolean"
@@ -113,7 +113,11 @@
         "rtest_lambert_w"
         ((mlist simp) "rtest_elliptic"
 	 #+allegro ((mlist simp) 92)
-	 #+clisp ((mlist simp) 448))
+	 #+clisp ((mlist simp) 448 455 456 477 546 547 548 549 555 556)
+         ;; Gcl 2.7.1 returns the wrong second value for ROUND with a
+         ;; float divisor.
+         #+gcl ((mlist simp) 653 654 655 656 657 658))
+        "rtest_jacobi_theta"
         "rtest_integrate"
         "rtest_integrate_special"
         ((mlist simp) "rtest_sqrt"
@@ -135,14 +139,14 @@
         "rtest_trace"
 	"rtest_polynomialp"
         ((mlist simp) "rtest_limit_extra" 
-          ((mlist simp)  42 59 61 82 83 84 89 
+          ((mlist simp)  42 59 61 82 83 84
                          96 104 
                          124 125 126 127 132 133 135 136 137
-                         240 243 244 245 246 249
+                         240 243 249
                          267 272
                          357 358))
          ((mlist simp) "rtest_limit_gruntz"
-          ((mlist simp) 20 25 28 29 30 37 39 86))
+          ((mlist simp) 20 25 28 29 30 36 37 39 86))
 
          ((mlist simp) "rtest_limit_wester"
           ((mlist simp) 12 13))

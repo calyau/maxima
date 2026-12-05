@@ -3,8 +3,10 @@ Maxima 5.50-post change log
 
 Bug fixes for numbered bugs:
 ----------------------------
+* \#1084 deftaylor
 * \#2596 error in matrix exponentiation
 * \#3091 Antiderivative of sin(x^3) is wrong by a factor of -1/2
+* \#3393 limit/tlimit give wrong result
 * \#3759 ld-flags passed to ECL should be a list
 * \#3906 integration error 0 to negative exponent
 * \#3994 limits of some gamma_incomplete expressions
@@ -13,6 +15,7 @@ Bug fixes for numbered bugs:
 * \#4137 simplimplus bugs
 * \#4162 limit(exp(x^2+%i*x),x,inf)
 * \#4178 Infinite loop in Risch integration
+* \#4621 limit(inf*minf);
 * \#4714 lurkmathml does not co-operate with ordergreat/less
 * \#4822 Antiderivative of acoth is complex where acoth is real
 * \#4830 Non-total ordering between constant & scalar and scalar
@@ -45,6 +48,7 @@ Bug fixes for numbered bugs:
 * \#5051 4^n/2/2 and 4^n/4 are different expressions
 * \#5055 GREAT is not a valid ordering when a bigfloat is compared with another expression
 * \#5057 realpart/imagpart/rectform permanently add entries to the global fact database
+* \#5075 Antiderivative of sin(x^3) does not differentiate back, and under domain: complex it is wrong for negative x
 * \#5078 carg() of tan() or tanh() of a complex number is off by %pi when the real part of the result is negative
 * \#5091 spectral_rep prints raw Lisp debug output when the spectrum cannot be found
 * \#5093 After assume(notequal(x,0)), is(log(x) > 0) returns false and sign(log(x)) signals an imaginary argument error
@@ -159,6 +163,7 @@ Bug fixes for numbered bugs:
 * \#5401 limit(b^(-1.0*x),x,inf) gives 0 for a symbolic base b
 * \#5402 limit(sqrt(x^2+1)-x+%i*x,x,inf) gives und instead of infinity
 * \#5403 tlimit((x-1)!*x,x,0) gives 0 instead of 1
+* \#5415 defmatch and defrule patterns with + or * never match an atomic expression
 * \#5417 max() and lmax() modify the caller's expressions and lists
 * \#5436 nfloat reports failure although its last evaluation was accurate
 * \#5437 nfloat cannot deliver more than about 320 digits
@@ -190,6 +195,7 @@ Bug fixes for numbered bugs:
 * \#5523 integrate(x^n*(%e^(sqrt(x)-x))^u,x) (type 6-1) has an extra factor %e^(2*u*(sqrt(x)-x))
 * \#5524 integrate(sin(2.0*x)*tan(x),x) exhausts the control stack
 * \#5525 integrate takes an even float power such as cos(x)^2.0 for an odd one
+* \#5529 taylor(psi[n](x),...) has wrong coefficients for n >= 1
 * \#5532 gcd with a small modulus intermittently signals Invalid index 4 for (SIMPLE-ARRAY FIXNUM (4 5))
 * \#5533 gcd with modulus set returns 1 when the leading coefficient vanishes at the evaluation point
 * \#5534 gcd with modulus set returns y+1 instead of x*y+1 and ratsimp fails
@@ -348,6 +354,7 @@ Bug fixes for numbered bugs:
 * \#5790 integrate() fails with a rat error for log(a+b*x^2)^3/x^4 when a*b > 0
 * \#5791 integrate() gives wrong results or errors for log(x)^2/(x^2-2*x-1) and similar
 * \#5794 algsys([x^5 - sqrt(2)*x - 1], [x]) can't reduce a polynomial in one variable
+* \#5795 run_testsuite: a test that asks more or fewer questions garbles the rest of its file
 * \#5796 limit() does not return at branch points of elliptic_e and elliptic_f
 * \#5797 integrate() hangs on some definite integrals of powers of cos(x)
 * \#5798 elliptic_f() lacks the quasi-periodicity simplification of elliptic_e()
@@ -365,10 +372,44 @@ Bug fixes for numbered bugs:
 * \#5826 maxima 5.50.0: sum fails with ECL
 * \#5827 factor() prints the whole polynomial when it refuses to factor it
 * \#5829 taylor() and residue() of tan fail at poles other than %pi/2 and -%pi/2
+* \#5831 lurkmathml test fails out of tree, and make dist can ship its generated files
 * \#5834 ratdisrep(taylor(tan(z), z, %pi, 1)) = z-%pi is false every other time
 * \#5835 taylor() of sec and csc at a pole fails with quotient by zero
 * \#5836 taylor(tan(z)*cot(2*z), z, 2*%pi, 0) gives 0 instead of 1/2
 * \#5837 taylor() of tanh and coth fails at their poles on the imaginary axis
+* \#5838 Translated functions give Lisp type errors for boolean variables
+* \#5839 Wrong simplification of powers of signum() for negative and complex arguments
+* \#5840 Maxima does not build with GCL 2.6.14, which configure still accepts
+* \#5841 configure: --disable-<lisp> options are ignored or make configure fail
+* \#5842 Out-of-tree build with GCL writes its object files into the source tree
+* \#5843 configure: --without-<lisp> enables the Lisp with executable "no"
+* \#5846 integrate(cos(sqrt(x)), x) returns an exponential form
+* \#5851 limit returns infinities of the wrong sign at inf and minf
+* \#5854 taytorat and listofvars give a Lisp error for a taylor series in %e^(-x^2) or log(x)
+* \#5857 limit(abs(x-10^9)/x, x, inf) returns -1
+* \#5858 taylor drops terms of a product when a factor has poles in log(x)
+* \#5860 A CRE or Taylor series written by save is corrupted when loaded
+* \#5873 Mode declared inside a translated function leaks into later translations
+* \#5876 translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables
+* \#5877 translate_file gives a wrong value to a top-level chained assignment like x1 : x2 : 5
+* \#5883 taylor() signals 'PSLOG: internal error' for log(x^2+x) at inf
+* \#5889 integrate(t^3*%e^(2*t^3)*%pi^(t^3), t) is wrong for t > 0
+* \#5890 Definite integral of %e^(x-1)*(x-1)^(7/3) is off by a cube root of unity
+* \#5891 limit(gamma_incomplete(-1/3,x),x,0,minus) returns minf instead of infinity
+* \#5892 limit() and gruntz() give inf for limits of nested logarithms
+* \#5893 tlimit(x*exp(-log(x)^(3/2)), x, inf) gives inf instead of 0
+* \#5894 limit(gamma_incomplete(2/3,-1-1/x),x,inf) gives -76*%e/27
+* \#5896 integrate(2^x*sqrt(x+1), x) returns a noun form
+* \#5897 taylor() of lambert_w() fails at expansion points other than 0, slowly in tlimit()
+* \#5899 limit() and gruntz() give minf for some limits of nested logarithms that are inf
+* \#5900 taylor(), tlimit() and limit() enter the Lisp debugger: Illegal kernel in `adjoin-pvar'
+* \#5902 limit() and tlimit() take a failed inner limit for false
+* \#5905 limit(exp(inf*infinity/2)) and similar exhaust the control stack
+* \#5906 asksign() asks again about a quantity whose sign it was told in another form
+* \#5907 risch() and integrate() answers with x^(1/3) or %e^(log(x)/3) are wrong for x < 0
+* \#5913 In itensor, idiff returns some unsimplified results, gets confused about derivative indices vs. independent variables
+* \#5914 solve() returns non-solutions and unsolved equations for roots
+* \#5916 taylor() wrong for acosh() and asech(), fails for atanh() and acoth() at 1
 
 Bug fixes for unnumbered bugs:
 ------------------------------
@@ -444,3 +485,17 @@ Other changes:
 * Bigfloat square roots are now much faster and more accurate.
 * General performance improvements
 * featurep now works with non-symbols for real, complex and imaginary
+* New function with_answers(answers, expr_1, ..., expr_n) evaluates the
+  expressions and answers the questions they ask, such as those of
+  asksign, askinteger and read, from a list, in order. An answer can
+  give the subject of its question, as in sign(a) = pos or read = 1.
+  Answers with the wrong subject, invalid answers and missing or unused
+  ones are errors.
+* Test files answer their questions with with_answers(), so a test that
+  asks more or fewer questions fails on its own instead of garbling the
+  rest of its file. Reading the answers from the statements after a
+  test, as before, is now opt-in: set batch_answers_from_file : true in
+  the file or before calling batch(f, test), or call run_testsuite with
+  answers_from_file = true. reset() leaves batch_answers_from_file
+  alone, and --batch-string no longer sets it, so the questions of the
+  string read the standard input again unless the string sets it.

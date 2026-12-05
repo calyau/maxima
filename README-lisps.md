@@ -17,6 +17,8 @@ configure (among other options). It is possible to specify several
 Lisp type(s) you want Maxima to be built with at the same time.
 configure tries to autodetect the Lisp type if it is not specified,
 but it has been reported that autodetection can fail.
+`--disable-foolisp` or `--without-foolisp` leaves foolisp out of the
+autodetection.
 
 
 Comparison of execution times (in seconds)
@@ -87,18 +89,15 @@ command-line editing facilities when built with it.
 GCL produces a fast Maxima executable that profit from GCL's
 fast bignum algorithms.
 
-Only the ANSI-enabled version of GCL works with Maxima, i.e.,
-when GCL is built, it must be configured with the `--enable-ansi` flag,
-i.e., execute `./configure --enable-ansi` in the build directory
-before executing make.
+Only the ANSI version of GCL works with Maxima. GCL 2.6 builds it
+unless it is configured with `--disable-ansi`. GCL 2.7, and the GCL
+packages of Debian and Ubuntu, contain both an ANSI and a CLtL1 image,
+and their `gcl` script starts the ANSI one when the environment
+variable `GCL_ANSI` is set to a nonempty value. Maxima's configure
+script and Makefile set `GCL_ANSI` themselves.
 
-Whether GCL is ANSI-enabled or not can be determined by
-inspecting the banner which is printed when GCL is executed;
-if ANSI-enabled, the banner should say `ANSI`.
-Also, the special variable `*FEATURES*` should include the keyword `:ANSI-CL`.
-
-On Debian based Linux distributions you can enable/disable the ANSI version using:
-dpkg-reconfigure gcl
+When GCL is started with `GCL_ANSI=t gcl`, the banner should say `ANSI`,
+and the special variable `*FEATURES*` should include the keyword `:ANSI-CL`.
 
 There are GCL implementations for many platforms
 including MS Windows and Unix-like systems.

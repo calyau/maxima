@@ -3425,6 +3425,166 @@ block([translate : false, e1, e2],
 [[[[[x, true], [-1, true]], [[x, true], [-0.5, true]], [[a, true], [-b, false]], [[1, true], [sqrt(x), false]]], [3, 7, 6]], true]$
 
 
+/* Bug #5838: "Translated functions give Lisp type errors for boolean variables" (regression from commit 4e8ac7d4f) */
+
+block([translate : false, e1, e2],
+  local(f, g, h),
+  f(u) := block([y], mode_declare(y, boolean), y : is(u > 0), y),
+  g(u) := block([y : false], mode_declare(y, boolean), y : u > 0, y),
+  h(u) := block([ok], mode_declare(ok, boolean), ok : true, if u > 0 then ok : false, ok),
+  e1 : [f(1), f(-1), f(a), g(1), g(3), h(1), h(-1)],
+  translate_or_lose(f, g, h),
+  e2 : [f(1), f(-1), f(a), g(1), g(3), h(1), h(-1)],
+  kill(f, g, h, y, ok),
+  [e1, is(e1 = e2)]);
+[[true, false, unknown, 1 > 0, 3 > 0, false, true], true]$
+
+block([translate : false, e1, e2],
+  local(f, g, h),
+  f(u) := block([y], mode_declare(y, boolean), y : is(u > 0), y),
+  g(u) := block([y : false], mode_declare(y, boolean), y : u > 0, y),
+  h(u) := block([ok], mode_declare(ok, boolean), ok : true, if u > 0 then ok : false, ok),
+  e1 : [f(1), f(-1), f(a), g(1), g(3), h(1), h(-1)],
+  compile_or_lose(f, g, h),
+  e2 : [f(1), f(-1), f(a), g(1), g(3), h(1), h(-1)],
+  kill(f, g, h, y, ok),
+  [e1, is(e1 = e2)]);
+[[true, false, unknown, 1 > 0, 3 > 0, false, true], true]$
+
+/* The translator takes listarith, maxapplydepth and xaxis to be boolean without any mode_declare: */
+block([translate : false, e1, e2],
+  local(f, g, h),
+  f(l) := block([listarith], listarith : true, l + 1),
+  g(n) := block([maxapplydepth : n], maxapplydepth),
+  h(l) := block([xaxis : l], xaxis),
+  e1 : [f([1, 2]), g(5), h([0, 1])],
+  translate_or_lose(f, g, h),
+  e2 : [f([1, 2]), g(5), h([0, 1])],
+  kill(f, g, h),
+  [e1, is(e1 = e2)]);
+[[[2, 3], 5, [0, 1]], true]$
+
+
+/* Bug #5876: "translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables" */
+
+block([translate : false, base : tempfile("rtest_translator"), mac_file, lisp_file, translated, compiled, e],
+  local(f1, f2, f3, f4, check),
+  mac_file : sconcat(base, ".mac"),
+  lisp_file : sconcat(base, "-compfile.lisp"),
+  with_stdout(mac_file,
+    printf(true, "f1() := (ratfac : true, ratfac)$~%"),
+    printf(true, "f2() := block([ratfac : true], ratfac)$~%"),
+    printf(true, "f3() := (listconstvars : 5, listconstvars)$~%"),
+    printf(true, "f4() := block([listconstvars : 5], listconstvars)$~%")),
+  check() := block([ratfac : false, ratwtlvl : false, listconstvars : false, r],
+    r : [f1(), ratfac],
+    ratfac : false,
+    [r, f2(), ratfac, block([ratwtlvl : 2], [errcatch(f1()), errcatch(f2()), ratfac]),
+     errcatch(f3()), errcatch(f4()), listconstvars]),
+  batchload(mac_file),
+  /* interpreted, translate, compile, compfile, translate_file, compile_file */
+  e : [check(),
+       (translate_or_lose(f1, f2, f3, f4), check()),
+       (compile_or_lose(f1, f2, f3, f4), check()),
+       (kill(f1, f2, f3, f4), batchload(mac_file), compfile(lisp_file, f1, f2, f3, f4),
+        kill(f1, f2, f3, f4), load(lisp_file), check()),
+       (kill(f1, f2, f3, f4), translated : translate_file(mac_file), load(second(translated)), check()),
+       (kill(f1, f2, f3, f4), compiled : compile_file(mac_file), load(fourth(compiled)), check())],
+  kill(f1, f2, f3, f4),
+  for f in unique(append([mac_file, lisp_file], translated, compiled)) do ?delete\-file(f),
+  [first(e), map(lambda([v], is(v = first(e))), rest(e)), [ratfac, ratwtlvl, listconstvars]]);
+[[[true, true], true, false, [[], [], false], [], [], false], [true, true, true, true, true], [false, false, false]]$
+
+
+/* Bug #5877: "translate_file gives a wrong value to a top-level chained assignment like x1 : x2 : 5" */
+
+if build_info()@lisp_name # "ECL" then
+block([maxima_filename : tempfile("rtest_translator-5877", "mac"), maxima_output, files,
+       x1, x2, y1, y2, y3, p1, p2, f1, w1, v1, u1, u2, fpprec : fpprec, r],
+  local(a1),
+  maxima_output : openw(maxima_filename),
+  printf(maxima_output,
+"x1 : x2 : 5$
+y1 : y2 : y3 : 7$
+p1 : fpprec : 20$
+fpprec : p2 : 25$
+f1 : lambda([], w1 : 3)$
+a1[1] : v1 : 9$
+define_variable(u1, u2 : 4, any)$"),
+  close(maxima_output),
+  /* translate_file returns the names of the .mac, .LISP and .UNLISP files */
+  files : translate_file(maxima_filename),
+  load(second(files)),
+  r : [[x1, x2], [y1, y2, y3], [p1, p2, fpprec], f1(), [a1[1], v1], [u1, u2]],
+  /* kill removes the mode property of define_variable, local does not */
+  kill(u1),
+  map(lambda([f], ?delete\-file(f)), files),
+  r);
+[[5, 5], [7, 7, 7], [20, 25, 25], 3, [9, 9], [4, 4]]$
+
+
+/* Bug #5873: "Mode declared inside a translated function leaks into later translations" */
+
+block([translate : false, e1, e2],
+  local(f, g),
+  f(u) := block([nn], mode_declare(nn, fixnum), nn : u, nn + 1),
+  g(v) := block([nn], v + nn),
+  e1 : g(1),
+  translate_or_lose(f, g),
+  e2 : g(1),
+  [f(1), e1, e2, ?get('nn, '?mode)]);
+[2, nn + 1, nn + 1, false]$
+
+/* The same for nested blocks binding the same name: */
+block([translate : false],
+  local(f),
+  f(u) := block([kk], mode_declare(kk, fixnum), kk : u,
+    [block([kk], mode_declare(kk, float), kk : 2.5, kk), block([kk], kk), kk]),
+  translate_or_lose(f),
+  [f(1), ?get('kk, '?mode)]);
+[[2.5, kk, 1], false]$
+
+/* The same for function parameters: */
+block([translate : false],
+  local(f, g),
+  f(nn) := (mode_declare(nn, float), 2.0 * nn),
+  g(v) := block([nn], [v, nn]),
+  translate_or_lose(f, g),
+  [f(1.5), g(1), ?get('nn, '?mode)]);
+[3.0, [1, nn], false]$
+
+/* The same for loop variables: */
+block([translate : false],
+  local(f, g),
+  f(m) := block([s : 0], for ii thru m do s : s + ii, s),
+  g(v) := block([ii], [v, ii]),
+  translate_or_lose(f, g),
+  [f(4), g(1), ?get('ii, '?mode)]);
+[10, [1, ii], false]$
+
+/* The same for special variables: */
+block([translate : false, m : ?get('expop, '?mode)],
+  local(f),
+  f(u) := block([expop], mode_declare(expop, fixnum), expop : u, expop),
+  translate_or_lose(f),
+  [f(3), is(?get('expop, '?mode) = m)]);
+[3, true]$
+
+/* A global mode survives translations that bind the variable: */
+block([translate : false, r],
+  local(f, g, h),
+  define_variable(dv, 7, fixnum),
+  mode_declare(tlv, fixnum),
+  f() := block([dv], dv : 3, dv),
+  g(u) := block([dv], mode_declare(dv, fixnum), dv : u, dv),
+  h(u) := block([tlv], mode_declare(tlv, float), tlv : u, tlv),
+  translate_or_lose(f, g, h),
+  r : [f(), g(5), dv, h(1.5), ?get('dv, '?mode), ?get('tlv, '?mode)],
+  kill(dv, tlv),
+  r);
+[3, 5, 7, 1.5, fixnum, fixnum]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;

@@ -1231,8 +1231,10 @@
 		       ($ratnump (cadr expt)))
 	      (setq pow (cadr expt) kernel (m^ kernel (m// pow))
 		    g (prep1 kernel) pow (prep1 pow))
+	      ;; KERNEL^(1/POW) must be a single variable. It is not for
+	      ;; %e^(log(-log(x))/2), where it is -log(x).
 	      (unless (and (equal (cdr g) 1) (equal (cdar g) '(1 1)))
-		(break "Illegal kernel in `adjoin-pvar'"))
+		(unfam-sing-err))
 	      (setq g (caar g) kernel (get g 'disrep))))
 	  (if (setq ans (key-var-pow g))
 	      (cons (car ans) (e* pow (cdr ans)))
@@ -1377,13 +1379,13 @@
 		   (return
 		    (cond ((lim-infp lim) ())
 			  ((lim-zerop lim) 't)
-			  (t (break "var with non-zero finite lim?")))))))
+			  (t (unfam-sing-err)))))))
 	    ((null vars2*)
 	     (let ((lim (tvar-lim (car vars1*))))
 	       (return
 		 (cond ((lim-infp lim) 't)
 		       ((lim-zerop lim) ())
-		       (t (break "var with non-zero finite lim?"))))))
+		       (t (unfam-sing-err))))))
 	    ((alike1 (car vars1*) (car vars2*)) )
 	    ((return (stronger-var? (car vars1*) (car vars2*)))))))
 
@@ -1547,8 +1549,9 @@
 		    (when (and (member gvar-lim '($inf $minf) :test #'eq)
 			       (e> (le terms) (rczero)))
 		       (return (psplus lterm (pslog p))))
+		    ;; P is 1, or 0 when the truncation level leaves no term.
 		    (when (pscoefp p)
-		       (unless (equal p (rcone))
+		       (unless (or (equal p (rcone)) (equal p (rczero)))
 			  (merror "PSLOG: internal error."))
 		       (return lterm))
 		    (setq l (terms p) inc (psexpon-gcd l))
@@ -1677,6 +1680,16 @@
 
 ;;;		 Subtitle Extending Routines
 
+;; The form to put for SP2VAR to expand a power series at 0: an expansion
+;; variable as TRANSFORM-TVAR made it, e.g. 1/x for x at inf, whose series
+;; is just its gvar. With the variable itself, the series would be expanded
+;; at its expansion point, where TSPRSUM may find no last term.
+(defun sp2var-form ()
+  (let ((d (find-if #'(lambda (d)
+                        (and (tvar? (datum-var d)) (null (switch 'multi d))))
+                    tlist)))
+    (if d (get-inverse (data-gvar d)) (dummy-var))))
+
 (defun getfun-lt (fun)
    (let ((exp-datum (get (oper-name fun) 'exp-form)))
 	(cond (exp-datum
@@ -1685,7 +1698,7 @@
 		   ;;     (setq 0p-funord (copy-tree (cdar exp-datum))))
 	       (exp-datum-lt fun exp-datum))
 	      ((setq exp-datum (get (oper-name fun) 'sp2))
-	       (setq exp-datum (get-lexp (subst (dummy-var) 'sp2var exp-datum)
+	       (setq exp-datum (get-lexp (subst (sp2var-form) 'sp2var exp-datum)
 					 (rcone) ()))
 		   ;; Info not needed yet; need to bind lexp-non0 to T when
 		   ;; this is used though so n-term will be there.
@@ -2388,6 +2401,35 @@
 (defun expand (arg func)
    (or (try-expansion arg func) (exp-pt-err)))
 
+(defvar *acosh-asin-arg* nil
+  "While ATRIG-TRANS expands acosh(u) as -%i*(%pi/2-asin(u)), the object u
+  it puts into that asin(u). ATRIG-LOG-FORM-P compares by identity (EQ), so
+  that only this asin(u) matches and not an asin nested inside u. It can be
+  any expression, since it reaches TRY-EXPANSION uncopied.")
+
+(defun ps-constant-term (ps)
+  "The constant term of the series PS as a general expression, or NIL if PS
+  has terms of negative order."
+  ;; With several variables, a coefficient can be a series in the next one.
+  (loop while (and (psp ps) (rczerop (ps-le ps)))
+        do (setq ps (ps-lc ps)))
+  (cond ((pscoefp ps) (rcdisrep ps))
+        ((e> (ps-le ps) (rczero)) 0)))
+
+(defun atrig-log-form-p (funame arg psarg)
+  "True if FUNAME(ARG) has to be expanded in logarithmic form (ATRIGH)
+  rather than by DIFF-EXPAND. PSARG is the series of ARG and C its constant
+  term. That is the case when C is a logarithmic singularity of atanh or
+  atan (C^2 = 1 or C^2 = -1), or when asin(ARG) stands for acosh(ARG) and
+  C > 1."
+  (let ((c (and (or (member funame '(%atanh %atan))
+                    (and (eq funame '%asin) (eq arg *acosh-asin-arg*)))
+                (ps-constant-term psarg))))
+    (cond ((null c) nil)
+          ((eq funame '%atanh) (eq ($csign (sub (power c 2) 1)) '$zero))
+          ((eq funame '%atan) (eq ($csign (add (power c 2) 1)) '$zero))
+          (t (eq ($csign (sub c 1)) '$pos)))))
+
 (defun try-expansion (arg func)
   (prog (funame funord fun-lc argord psarg arg-trunc temp exact-poly)
      ;; We bind exact-poly to () since we don't want psexpt retaining
@@ -2478,7 +2520,12 @@
 	   ;; which truncates to Y+... of order 1.
 	   argord (ps-le* psarg))
      (if (rczerop argord)
-	 (cond ((member funame '(%atan %asin %asinh %atanh) :test #'eq)
+	 (cond ((atrig-log-form-p funame arg psarg)
+		;; DIFF-EXPAND would stop with a domain error (atanh(1)), or
+		;; write acosh(2) with asin(2), for which later steps pick wrong
+		;; branches of log and sqrt.
+		(return (atrigh arg func)))
+	       ((member funame '(%atan %asin %asinh %atanh) :test #'eq)
         ;; Only convert these to logarithmic form (done by ATRIGH) when
         ;; DIFF-EXPAND would fail (singularity at the expansion point).
         (let* ((silent-taylor-flag t)
@@ -2769,7 +2816,10 @@
 	  `((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg))))
 
 	 ((eq func '%acosh)
-	  `((mtimes) -1 $%i ((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg)))))
+	  (let ((*acosh-asin-arg* arg))
+	    (return-from atrig-trans
+	      (taylor2 `((mtimes) -1 $%i
+			 ((mplus) ,half%pi ((mtimes) -1 ((%asin) ,arg))))))))
 
 	 (t
 	  `((,(cdr (assoc func '((%acsc . %asin) (%asec . %acos)
@@ -2873,6 +2923,13 @@
     (setq negl (cdr expl) temp (ord-vector fixl))
     (mapcar #'(lambda (x) (and (e> (rczero) x) (setq negfl t))) temp)
     (tstimes-get-pw zerl temp)
+    ;; A factor of order 0 in its main variable can have a negative order
+    ;; in another one, as log(x+log(x)^2) has in 1/log(x). Add these orders
+    ;; to PW as well. Positive ones are left out: ORD-VECTOR overlooks the
+    ;; terms that are free of a variable, so it can give too high an order.
+    (dolist (x zerl)
+      (setq temp (mapcar #'(lambda (pwq ple) (e+ pwq (emin ple (rczero))))
+                         temp (cddr x))))
     (setq pw (tstimes-get-pw posl (tstimes-get-pw negl temp)))
     (if (or negl negfl)
 	(setq posl
@@ -3370,6 +3427,11 @@
 
 (defun srconvert (r)
   (cond ((not (atom (caadr (cdddar r))))
+	 ;; A gensym of the tlist which is not a genvar stands for the
+	 ;; kernel of its datum.
+	 (dolist (datum (mrat-tlist r))
+	   (unless (member (int-gvar datum) (mrat-genvar r))
+	     (putprop (int-gvar datum) (datum-var datum) 'disrep)))
 	 (cons (car r) (psdisextend (cdr r))))
 	(t
 	 (*bind* ((trunclist (cadr (cdddar r)))

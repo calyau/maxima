@@ -682,3 +682,46 @@ Maxima не работает с операциями над цепными др�
 @category{Теория чисел}
 @closecatbox
 @end defvr
+
+@c -----------------------------------------------------------------------------
+@anchor{igcdex}
+@deffn {Функция} igcdex (@var{n}, @var{k})
+
+Возвращает список @code{[@var{a}, @var{b}, @var{u}]}, где @var{u} — наибольший
+общий делитель чисел @var{n} и @var{k}, при этом @var{u} равен
+@code{@var{a} @var{n} + @var{b} @var{k}} (соотношение Безу). Аргументы @var{n} 
+и @var{k} должны быть целыми числами.
+
+Функция @code{igcdex} реализует расширенный алгоритм Евклида. См. также @mrefdot{gcdex}
+
+Команда @code{load("gcdex")} загружает эту функцию.
+
+Примеры:
+
+@c ===beg===
+@c load("gcdex")$
+@c igcdex(30,18);
+@c igcdex(1526757668, 7835626735736);
+@c igcdex(fib(20), fib(21));
+@c ===end===
+@example maxima
+(%i1) load("gcdex")$
+@group
+(%i2) igcdex(30,18);
+(%o2)                      [- 1, 2, 6]
+@end group
+@group
+(%i3) igcdex(1526757668, 7835626735736);
+(%o3)            [845922341123, - 164826435, 4]
+@end group
+@group
+(%i4) igcdex(fib(20), fib(21));
+(%o4)                   [4181, - 2584, 1]
+@end group
+@end example
+
+@opencatbox{Категории:}
+@category{Теория чисел}
+@closecatbox
+@end deffn
+

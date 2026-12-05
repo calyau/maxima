@@ -8019,6 +8019,168 @@ block([g, G, b],
 [true, [0, 0, 0]]$
 
 
+/* Bug #5846: "integrate(cos(sqrt(x)), x) returns an exponential form" */
+
+[integrate(cos(sqrt(x)), x), integrate(x*cos(sqrt(x)), x), integrate(log(x)*sin(log(x))/x, x)];
+[2*(sin(sqrt(x))*sqrt(x)+cos(sqrt(x))), 2*(sin(sqrt(x))*(x^(3/2)-6*sqrt(x))+cos(sqrt(x))*(3*x-6)), sin(log(x))-log(x)*cos(log(x))]$
+
+block([],
+  local(x),
+  assume(x < 0),
+  integrate(cos(sqrt(x))+1, x));
+x+2*(sin(sqrt(x))*sqrt(x)+cos(sqrt(x)))$
+
+block([],
+  local(zz, a),
+  declare(zz, imaginary, a, complex),
+  [integrate(zz*sin(zz)+1, zz), integrate(x*cos(a*x), x), integrate(sin(a*x)/x, x)]);
+[sin(zz)-zz*cos(zz)+zz, (a*x*sin(a*x)+cos(a*x))/a^2, -((%i*gamma_incomplete(0,%i*a*x)-%i*gamma_incomplete(0,-%i*a*x))/2)]$
+
+integrate(sin(sqrt(x))/x, x);
+%i*gamma_incomplete(0,-%i*sqrt(x))-%i*gamma_incomplete(0,%i*sqrt(x))$
+
+block([f : sin(x)/(x+%i), F],
+  F : integrate(f, x),
+  [freeof(realpart, imagpart, F), ratsimp(exponentialize(diff(F, x) - f))]);
+[true, 0]$
+
+/* These were right before and must stay right. */
+
+block([g : x^2*cos(b*sqrt(d*x+c)+a)],
+  local(tq),
+  assume(tq > 0),
+  ratsimp(exponentialize(subst(x = (-tq^2-c)/d, diff(integrate(g, x), x) - g))));
+0$
+
+block([g : 1/(tan(sqrt(x))+2), G],
+  local(tq),
+  assume(tq > 0),
+  G : integrate(g, x),
+  [freeof(atan2, G), ratsimp(exponentialize(subst(x = -tq^2, diff(G, x) - g)))]);
+[true, 0]$
+
+block([g : sqrt(d*x+c)*sin(b*x+a)],
+  ratsimp(exponentialize(diff(integrate(g, x), x) - g)));
+0$
+
+[ratsimp(exponentialize(integrate(cos(sqrt(x))+1, x, -1, 0) - (3-2*%e^-1))),
+ ratsimp(exponentialize(integrate(x+sin(sqrt(x)), x, -1, 0) - (2*%i*%e^-1-1/2)))];
+[0, 0]$
+
+block([f : x/(cos(x)+1)],
+  is(ev(integrate(f, x), listconstvars : true) = integrate(f, x)));
+true$
+
+
+/* Bug #5889: "integrate(t^3*%e^(2*t^3)*%pi^(t^3), t) is wrong for t > 0" */
+
+map(lambda([f], block([F : integrate(f, t)], map(lambda([p], radcan(rectform(subst(t = p, diff(F, t) - f)))), [1/2, -1/2]))),
+    [t^3*%e^(2*t^3)*%pi^(t^3), t^4*%e^(t^3)*2^(t^3), t*%e^(t^3)*2^(t^3), t^(1/3)*%e^(t^2)*2^(t^2)]);
+[[0, 0], [0, 0], [0, 0], [0, 0]]$
+
+
+/* Bug #5890: "Definite integral of %e^(x-1)*(x-1)^(7/3) is off by a cube root of unity" */
+
+block([nv, chk],
+  local(nv, chk),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  chk(f, a, b) := block([r : integrate(f, x, a, b), q : quad_qags(f, x, a, b)],
+                    is(q[4] = 0) and freeof('integrate, r) and is(cabs(nv(r) - q[1]) < 1e-9*abs(q[1]))),
+  map(lambda([l], apply(chk, l)),
+      [[%e^(x-1)*(x-1)^(7/3), 3/2, 5/2], [%e^(x-1)*(x-1)^(1/3), 3/2, 5/2], [%e^(2*(1+2*x))*(2+3*x)^(7/3), -1/6, 11/6],
+       [%e^(x-1)*(2+2*x)^(4/3), -1/2, 1/2], [%e^(x-1)/(x-1)^(1/3), 3/2, 5/2], [%e^(x-1)*(x-1)^(7/3), 1/2, 3/2],
+       [%e^(x-1)*(x-1)^(7/3), 1, 2], [%e^(1-x)*(x-1)^(1/3), -1, 1/2], [%e^(2*x)*(x+2)^(7/5), -7/3, -3/2],
+       [%e^(1-3*x)*(3*x-3)^(4/7), 2/3, 2], [%e^(x-1)*(x-1)^(7/3), -2, 1], [%e^x*x^(1/3), 1, 2],
+       [%e^(x/2+1)*(3*x+2)^(-1/7), -8/3, -7/6]]));
+[true, true, true, true, true, true, true, true, true, true, true, true, true]$
+
+
+/* Bug #5896: "integrate(2^x*sqrt(x+1), x) returns a noun form" */
+
+[integrate(2^x*sqrt(x+1), x),
+ integrate(2^x/sqrt(x+1), x),
+ integrate((-log(x))^(3/2), x),
+ integrate(log(x)/sqrt(log(x)+1), x)];
+[(%e^(log(2)*(x+1))*sqrt(x+1))/(2*log(2))-(sqrt(%pi)*erfi(sqrt(log(2))*sqrt(x+1)))/(4*log(2)^(3/2)),
+ (sqrt(%pi)*erfi(sqrt(log(2))*sqrt(x+1)))/(2*sqrt(log(2))),
+ -2*((3*sqrt(%pi)*erf(sqrt(-log(x))))/8-(x*(2*(-log(x))^(3/2)+3*sqrt(-log(x))))/4),
+ 2*((x*sqrt(log(x)+1))/2-(3*%e^-1*sqrt(%pi)*erfi(sqrt(log(x)+1)))/4)]$
+
+/* The fix above must not give answers that are right on part of the domain only: */
+block([f : %e^atanh(a*x)*sqrt(c-a*c*x),
+       g : %e^(3*acoth(a*x))*(c-a*c*x)^(3/2),
+       h : %e^(2*x)*%pi^x*(x+1)^(1/3),
+       k : sinh(2*log(x))^(-1/2)],
+  [radcan(rectform(subst([a=1/2, c=-3, x=-3], diff(integrate(f, x), x) - f))),
+   radcan(rectform(subst([a=1/2, c=-3, x=-1], diff(integrate(g, x), x) - g))),
+   radcan(rectform(subst(x=1, diff(integrate(h, x), x) - h))),
+   block([domain : complex], radcan(rectform(subst(x=-2, diff(integrate(k, x), x) - k))))]);
+[0, 0, 0, 0]$
+
+/* The fix above must also work in domain complex for a constant %e: */
+block([domain : complex],
+  local(chk),
+  chk(f) := block([F : integrate(f, x)],
+    freeof('integrate, F) and every(lambda([p], is(cabs(float(rectform(subst(x = p, diff(F, x) - f)))) < 1e-12)),
+                                    [-5, -1/2, 2, 1 + 2*%i])),
+  map(chk, [2^x*sqrt(x+%e), 2^x/sqrt(x+%e), 2^x*sqrt(%e*x+1), 3^x*(x+%e)^(1/3)]));
+[true, true, true, true]$
+
+
+/* Bug #5075: "Antiderivative of sin(x^3) does not differentiate back, and under domain: complex it is wrong for negative x" */
+
+block([domain : complex, nv],
+  local(nv),
+  nv(e) := float(rectform(expand(float(rectform(e))))),
+  map(lambda([f], block([F : integrate(f, x)],
+        map(lambda([ab], is(cabs(nv(subst(x = ab[2], F) - subst(x = ab[1], F)) - quad_qags(f, x, ab[1], ab[2])[1]) < 1e-9)),
+            [[0.5, 1.5], [-1.5, -0.7], [-0.5, 0.6]]))),
+      [sin(x^3), cos(x^3), x*sin(x^3), x^2*cos(x^5)]));
+[[true, true, true], [true, true, true], [true, true, true], [true, true, true]]$
+
+block([domain : complex],
+  map(lambda([f, a, b], is(cabs(float(rectform(expand(float(rectform(integrate(f, x, a, b)))))) - quad_qags(f, x, a, b)[1]) < 1e-9)),
+      [sin(x^3), sin(x^3), cos(x^3), x*sin(x^3)], [0, -3/2, -2, -1], [1, -7/10, -1, 0]));
+[true, true, true, true]$
+
+/* Answers with polylogarithms keep the variable positive, else this takes minutes with domain : complex: */
+block([domain : complex],
+  is(abs(float(rectform(expand(float(rectform(integrate(log(cot(x) - 1), x, 0, %pi/4)))))) - float(%pi*log(2)/8)) < 1e-12));
+true$
+
+
+/* Bug #5907: "risch() and integrate() answers with x^(1/3) or %e^(log(x)/3) are wrong for x < 0" */
+
+block([f, F],
+  f : 8*(1/(x-1)+1)^(1/3)*(x-1)^(1/3)/(x-(1/(x-1)+1)*(x-1)^2-1),
+  F : integrate(f, x),
+  [freeof(log(x), F),
+   is(abs(float(rectform(subst(x = -8, diff(F, x) - f)))) < 1e-12)]);
+[true, true]$
+
+block([f : x^(1/3)/(x+1), g : %e^(log(x)/3)/(x+1), F, G],
+  F : risch(f, x),
+  G : risch(g, x),
+  [freeof(log(x), F),
+   map(lambda([p], [is(abs(float(rectform(subst(x = p, diff(F, x) - f)))) < 1e-12),
+                    is(abs(float(rectform(subst(x = p, diff(G, x) - g)))) < 1e-12)]),
+       [-8, -1/2, 1/2, 8])]);
+[true, [[true, true], [true, true], [true, true], [true, true]]]$
+
+block([r : integrate(%e^(log(x)/3)*sin(x), x)],
+  [risch(%e^(log(x)/3), x), risch(%e^(log(x)/3)*log(x), x),
+   is(cabs(float(rectform(subst(x = -0.5, diff(r, x) - %e^(log(x)/3)*sin(x))))) < 1e-9)]);
+[3*%e^(log(x)/3)*x/4, %e^(log(x)/3)*(12*x*log(x) - 9*x)/16, true]$
+
+block([fs : [%e^(log(x)/3)*cos(x)^2/x, sin(x)^2*%e^(log(x)/5)], Fs],
+  Fs : [risch(fs[1], x), integrate(fs[2], x)],
+  map(lambda([F, f],
+        map(lambda([p], is(cabs(float(rectform(subst(x = p, diff(F, x) - f)))) < 1e-9)),
+            [-2.3, -1.2, 1.3, 2.5])),
+      Fs, fs));
+[[true, true, true, true], [true, true, true, true]]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

@@ -866,6 +866,65 @@
 		 (* -3/44 ee2 ee3))))
       (/ s (sqrt an)))))
   
+;; Carefully compute 1 + en/dn^2, the second argument of rc in the
+;; duplication step of rj, where
+;;
+;;   en = (p-x)*(p-y)*(p-z)
+;;   dn = (sqrt(p)+sqrt(x))*(sqrt(p)+sqrt(y))*(sqrt(p)+sqrt(z))
+;;
+;; Since p-x = (sqrt(p)-sqrt(x))*(sqrt(p)+sqrt(x)),
+;;
+;;   en/dn^2 = tx*ty*tz,  tx = (sqrt(p)-sqrt(x))/(sqrt(p)+sqrt(x))
+;;
+;; and likewise for ty and tz.  When the product is near -1, the sum
+;; cancels.
+;;
+;; For real square roots, |tx| = 1 - wx, where wx is 2*sqrt(x) or
+;; 2*sqrt(p), whichever is smaller, divided by sqrt(p)+sqrt(x), and
+;; 0 <= wx <= 1.  If an even number of tx, ty and tz are negative,
+;; the result is 1 + |tx|*|ty|*|tz|.  Otherwise it is
+;;
+;;   1 - (1-wx)*(1-wy)*(1-wz) = wx + |tx|*(wy + |ty|*wz)
+;;
+;; In both cases all the terms are nonnegative.
+;;
+;; For complex square roots, with ax = 2*sqrt(p)/(sqrt(p)+sqrt(x)),
+;; and likewise for ay and az,
+;;
+;;   1 + en/dn^2 = ax+ay+az - (ax*ay+ax*az+ay*az) + ax*ay*az
+;;
+;; which does not cancel when ax, ay and az are small.
+(defun bf-rj-rc-arg (en dn pnroot xnroot ynroot znroot)
+  (cond ((and (realp pnroot)
+              (realp xnroot)
+              (realp ynroot)
+              (realp znroot))
+         (let ((negative 0)
+	       (prod 1)
+	       (sum 0))
+	   (dolist (root (list znroot ynroot xnroot))
+	     (let* ((d (- pnroot root))
+		    (s (+ pnroot root))
+		    (tn (/ (abs d) s)))
+	       (when (minusp d)
+	         (incf negative))
+	       (setf sum (+ (/ (* 2 (if (minusp d) pnroot root)) s)
+			    (* tn sum)))
+	       (setf prod (* prod tn))))
+	   (if (oddp negative)
+	       sum
+	       (+ 1 prod))))
+        (t
+         (let ((r (+ 1 (/ en (* dn dn)))))
+	   (if (< (abs r) 1/2)
+	       (let ((ax (/ (* 2 pnroot) (+ pnroot xnroot)))
+		     (ay (/ (* 2 pnroot) (+ pnroot ynroot)))
+		     (az (/ (* 2 pnroot) (+ pnroot znroot))))
+	         (+ (- (+ ax ay az)
+		       (+ (* ax ay) (* ax az) (* ay az)))
+		    (* ax ay az)))
+	       r)))))
+
 (defun bf-rj1 (x y z p)
   (let* ((xn x)
 	 (yn y)
@@ -899,7 +958,7 @@
 		   (+ pnroot znroot)))
        (setf sigma (+ sigma
 		      (/ (* power4
-			    (bf-rc 1 (+ 1 (/ en (* dn dn)))))
+			    (bf-rc 1 (bf-rj-rc-arg en dn pnroot xnroot ynroot znroot)))
 			 dn)))
        (setf power4 (* power4 1/4))
        (setf en (/ en 64))
@@ -941,6 +1000,228 @@
 	 (/ (* power4 s)
             (* an (sqrt an)))))))
 
+;; The duplication algorithm in BF-RJ1 is not valid for all complex
+;; arguments.  For some of them it converges to a value that differs
+;; from Rj by a multiple of 6*%pi*%i/sqrt((x-p)*(y-p)*(z-p)).
+;;
+;; Return true if BF-RJ1 can be used.  That is the case when all four
+;; arguments are real, or when they satisfy one of the conditions under
+;; which Carlson proves that the algorithm is valid (B. C. Carlson,
+;; "Numerical computation of real or complex elliptic integrals",
+;; Numerical Algorithms 10 (1995), section 2):
+;;
+;;  1. x, y, and z have nonnegative real parts and Re(p) > 0.
+;;
+;;  2. p is not on the negative real axis and either
+;;     a. x, y, and z are real and nonnegative, or
+;;     b. one of x, y, z is real and nonnegative and the other two
+;;        are complex conjugates.
+;;
+;; In addition, if p is equal to one of x, y, z, then Rj is Rd, and
+;; the fourth variable is carried along with that one and causes no
+;; problem.
+;;
+;; These conditions are sufficient but not necessary.  The algorithm
+;; is correct for most other arguments too, but there is no simple
+;; test that says which.  mpmath's elliprj uses the same conditions,
+;; except for 2a.
+;;
+;; Real arguments with x, y or z negative satisfy none of the
+;; conditions.  There a branch point is on the path of the integral, so
+;; Rj is defined only as a limit.  BF-RJ1 is still used for them, as it
+;; always has been.  It returns the limit with all the arguments
+;; approached from above, which is also what BF-RJ-INTEGRATE returns,
+;; since its path passes above such a point.  That BF-RJ1 does so was
+;; checked numerically, not proved.  elliptic_pi reaches this case only
+;; for real n = m > 1 past the branch point.
+(defun bf-rj-duplication-valid-p (x y z p)
+  (labels ((real-nonneg-p (v)
+	     (and (zerop (imagpart v))
+		  (>= (realpart v) 0)))
+           (conjugate-pair-p (r u v)
+	     (and (real-nonneg-p r)
+		  (zerop (- (conjugate u) v)))))
+    (or (every #'(lambda (v)
+		   (zerop (imagpart v)))
+	       (list x y z p))
+	(and (>= (realpart x) 0)
+	     (>= (realpart y) 0)
+	     (>= (realpart z) 0)
+	     (> (realpart p) 0))
+	(zerop (- x p))
+	(zerop (- y p))
+	(zerop (- z p))
+	(and (or (not (zerop (imagpart p)))
+		 (>= (realpart p) 0))
+	     (or (every #'real-nonneg-p (list x y z))
+		 (conjugate-pair-p x y z)
+		 (conjugate-pair-p y x z)
+		 (conjugate-pair-p z x y))))))
+
+;; Integral of F from A to B along the straight line between them, by
+;; tanh-sinh (double exponential) quadrature (H. Takahasi and M. Mori,
+;; "Double exponential formulas for numerical integration", Publ. RIMS
+;; 9 (1974), 721-741, https://doi.org/10.2977/prims/1195192451).  F is
+;; a function of one complex variable, and ONE is 1 as a float of the
+;; precision wanted.
+;;
+;; With c = (b-a)/2, the substitution
+;;
+;;   t = (a+b)/2 + c*tanh(%pi/2*sinh(u))
+;;
+;; maps -inf < u < inf to the line, and
+;;
+;;   integrate(f(t), t, a, b)
+;;     = c*integrate(f(t(u))*w(u), u, -inf, inf),
+;;
+;;   w(u) = %pi/2*cosh(u)/cosh(%pi/2*sinh(u))^2.
+;;
+;; The new integrand decays doubly exponentially as |u| increases, so
+;; the trapezoidal rule with step h converges very fast for an
+;; analytic f: the number of correct digits roughly doubles each time
+;; h is halved.  That also holds when f has an integrable singularity
+;; at a or b, such as 1/sqrt(t-a), because the endpoints are never
+;; used and the weights vanish there.
+;;
+;; The points are t = a + c*delta and t = b - c*delta, where
+;;
+;;   delta = 1 - tanh(v) = 2/(exp(2*v) + 1), v = %pi/2*sinh(u), u > 0.
+;;
+;; Computing them from delta, not from tanh(v), keeps the distance
+;; from the endpoint accurate, which matters when f is singular
+;; there.  In terms of delta, w(u) = %pi/2*cosh(u)*exp(2*v)*delta^2.
+;;
+;; The sum starts with step 1 and halves the step up to 13 times.
+;; Halving the step reuses all the previous points, so each level adds
+;; only the points u = j*h for odd j.
+;;
+;; On each level the sum over j runs outward from u = 0 and stops once
+;; the remaining terms cannot matter.  SMALL counts the consecutive
+;; terms that are below eps times the sum so far.  The weights decrease
+;; doubly exponentially in u, so after such terms the rest are smaller
+;; still.  One small term is not enough, since a term can be small by
+;; accident: f can be near a zero there, or f(a+c*delta) and
+;; f(b-c*delta) can nearly cancel.  So the sum stops after three
+;; consecutive small terms.  The number three is a safety margin, not
+;; derived.
+;;
+;; The sum also stops when delta is below eps^3.  That ends the loop
+;; even if the terms never become small relative to the sum.  For f
+;; growing like 1/sqrt(t-a) at an end, the terms there are then of
+;; order eps^(3/2).
+;;
+;; The result is accepted when two successive levels agree to a
+;; relative tolerance of 64*eps.  If that never happens, the last level
+;; is returned.
+(defun bf-tanh-sinh (f a b one)
+  (let* ((eps (epsilon one))
+	 (tol (* 64 eps))
+	 (pi/2 (/ (%pi one) 2))
+	 (c (/ (- b a) 2))
+	 (sum (* pi/2 (funcall f (/ (+ a b) 2))))
+	 (h one)
+	 (prev nil)
+	 (result nil))
+    (dotimes (level 14 result)
+      (let ((small 0))
+	(loop for j from 1 by (if (zerop level) 1 2)
+	      do (let* ((u (* j h))
+			(e2v (exp (* 2 pi/2 (sinh u))))
+			(delta (/ 2 (+ e2v 1)))
+			(wt (* pi/2 (cosh u) e2v delta delta))
+			(term (* wt (+ (funcall f (+ a (* c delta)))
+				       (funcall f (- b (* c delta)))))))
+		   (setf sum (+ sum term))
+		   (if (<= (abs term) (* eps (abs sum)))
+		       (incf small)
+		       (setf small 0))
+		   (when (or (>= small 3)
+			     (< delta (* eps eps eps)))
+		     (return)))))
+      (setf result (* c h sum))
+      (when (and prev
+		 (<= (abs (- result prev)) (* tol (abs result))))
+	(return result))
+      (setf prev result)
+      (setf h (/ h 2)))))
+
+;; Rj for arguments where the duplication algorithm is not known to be
+;; valid.  For a complex N,
+;;
+;;   Rj(x,y,z,p) = 3/2*integrate(1/((t+p)*sqrt((t+x)*(t+y)*(t+z))), t, 0, N)
+;;                  + Rj(x+N, y+N, z+N, p+N)
+;;
+;; with principal square roots of t+x, t+y and t+z.  This holds, by
+;; Cauchy's theorem, when the region between the positive real axis
+;; and the path from 0 to N and then horizontally to infinity contains
+;; neither the pole -p nor one of the branch points -x, -y, -z.  (The
+;; cuts run to the left from the branch points, so they do not enter
+;; the region if the branch points are outside it.)  mpmath's elliprj
+;; uses the same identity.
+;;
+;; Re(N) is chosen so that the shifted arguments all have a real part
+;; of at least 1, where the duplication algorithm is valid.  The
+;; direction of N is in the middle of the gap, around the positive
+;; real axis, between the directions of those of -x, -y, -z, -p that
+;; are in the right half-plane, and within 45 degrees of the axis.
+;; UP and DOWN below are the slopes at the edges of that gap.  A point
+;; on the positive real axis, which is on the path of the integral
+;; that defines Rj, is passed above.
+(defun bf-rj-integrate (x y z p)
+  (let* ((args (list x y z p))
+	 (r (reduce #'+ (mapcar #'realpart args)))
+	 (one (+ 1 (- r r)))
+	 (re-n (+ 1 (ceiling (- (reduce #'min (mapcar #'realpart args))))))
+	 (up 1)
+	 (down -1))
+    ;; The singular points of the integrand are -x, -y, -z and -p.  The
+    ;; identity needs the region between the positive real axis, the
+    ;; segment from 0 to N and the horizontal line from N to contain
+    ;; none of them.  Every point s of that region has Re(s) > 0 and a
+    ;; slope Im(s)/Re(s) between 0 and the slope of N.  So it is enough
+    ;; that no singular point with Re(s) > 0 has a slope in that range,
+    ;; and points with Re(s) <= 0 are skipped.
+    ;;
+    ;; So look for the gap in slopes around 0 that contains no singular
+    ;; point.  UP is the smallest slope of the points above the real
+    ;; axis, and DOWN the largest slope of those on or below it, both
+    ;; limited to 45 degrees.  N gets the slope (UP+DOWN)/2, in the
+    ;; middle of the gap, which keeps the path as far from the singular
+    ;; points as the gap allows.  A point on the positive real axis has
+    ;; slope 0, so DOWN is 0 and the path passes above it.
+    (dolist (v args)
+      (let ((re (- (realpart v)))
+	    (im (- (imagpart v))))
+	(when (plusp re)
+	  (if (plusp im)
+	      (setf up (min up (/ im re)))
+	      (setf down (max down (/ im re)))))))
+    ;; A singular point can still lie close to the path, for example
+    ;; when x is tiny and -x is just above it.  Tanh-sinh handles a
+    ;; singularity at or near an end of the interval well, but one near
+    ;; the middle needs many halvings of the step, and the 13 allowed
+    ;; may not be enough.  So split the path at the point nearest to
+    ;; each singular point s, which is N*tau with tau = Re(s/N), when
+    ;; 0 < tau < 1.  Every singular point near the path is then near an
+    ;; end of a piece.  The pieces make up the same path, so the value
+    ;; is unchanged.
+    (let* ((n (* one (complex re-n (* re-n (/ (+ up down) 2)))))
+	   (cuts (sort (loop for v in args
+			     for tau = (realpart (/ (- v) n))
+			     when (< 0 tau 1)
+			       collect tau)
+		       #'<))
+	   (integrand #'(lambda (v)
+			  (/ (* (sqrt (+ v x)) (sqrt (+ v y)) (sqrt (+ v z))
+				(+ v p)))))
+	   (sum 0)
+	   (lo 0))
+      (dolist (tau (append cuts (list 1)))
+	(incf sum (bf-tanh-sinh integrand (* lo n) (* tau n) one))
+	(setf lo tau))
+      (+ (* 3/2 sum)
+	 (bf-rj1 (+ x n) (+ y n) (+ z n) (+ p n))))))
+
 (defun bf-rj (x y z p)
   (let* ((xn x)
 	 (yn y)
@@ -962,8 +1243,14 @@
 					  (+ (* xn zn) (* pn qn))))
 			       (bf-rc (+ (* xn zn) (* pn qn)) (* pn qn)))))
 	       (/ s (+ yn qn)))))
+	  ((bf-rj-duplication-valid-p x y z p)
+           ;; For these args, we can use Carlson's Rj duplication
+           ;; algorithm.
+	   (bf-rj1 x y z p))
 	  (t
-	   (bf-rj1 x y z p)))))
+           ;; Otherwise, we need to use quadrature and shifted
+           ;; parameters for Rj.
+	   (bf-rj-integrate x y z p)))))
 
 (defun bf-rg (x y z)
   (* 0.5
@@ -978,7 +1265,12 @@
 ;; F(phi|m) has a square-root branch point, so an absolute error e
 ;; here gives an error of about sqrt(e) in F.  In this case, recompute
 ;; it with more precision until it has full relative accuracy.
-(defun bf-1-m*sin^2 (phi m)
+;;
+;; The result is recomputed when its absolute value is at most LIMIT.
+;; The default value of 1/16 is for elliptic-f and was determined by
+;; Claude as a tradeoff between speed and accuracy.  1/4 also works
+;; fine for elliptic-f but the slow path happens more often.
+(defun bf-1-m*sin^2 (phi m &optional (limit 1/16))
   (cond
     ((and (realp phi) (<= (realpart m) 1))
      ;; PHI is real and Re(M) <= 1, so the real part is a sum of
@@ -991,11 +1283,8 @@
      (let ((y (- 1 (* m
 		      (expt (sin phi) 2)))))
        (cond
-	 ((> (abs y) 1/16)
-	  ;; For |y| > 1/16, we don't need to do extra precision.  The
-	  ;; threshold was determined by Claude.  A threshold of 1/4
-	  ;; also works to give the same accuracy, but then we do the
-	  ;; slow path below more often.
+	 ((> (abs y) limit)
+	  ;; For |y| > LIMIT, we don't need to do extra precision.
 	  y)
 	 (t
 	  ;; WITH-EXTRA-PRECISION would round Y to FPPREC, not to the
@@ -1023,6 +1312,24 @@
 				 (t
 				  (float y2 x)))))))))))
 
+;; Return k = round(phi/%pi) for real phi, such that |phi - k*%pi| <=
+;; %pi/2.  When phi is next to an odd multiple of %pi/2, the rounded
+;; quotient can be a half-integer, and ROUND is then off by one.  The
+;; reduced angle must have a nonnegative cosine, and cos(phi - k*%pi) =
+;; (-1)^k*cos(phi), so correct k from the signs of cos(phi) and
+;; sin(phi).  This is needed only when the remainder is near %pi/2.
+(defun bf-elliptic-period (phi)
+  (multiple-value-bind (k r)
+      (round phi (%pi phi))
+    (let ((sign (if (evenp k) 1 -1)))
+      (cond ((or (< (abs r) 3/2)
+		 (>= (* sign (cos phi)) 0))
+	     k)
+	    ((plusp (* sign (sin phi)))
+	     (1+ k))
+	    (t
+	     (1- k))))))
+
 ;; elliptic_f(phi,m) = sin(phi)*rf(cos(phi)^2, 1-m*sin(phi)^2,1)
 ;;
 ;; This holds for |Re(phi)| <= %pi/2.  Elsewhere, use the
@@ -1043,7 +1350,7 @@
 	 ;; form isn't any more accurate than Carlson's Rf so just use
 	 ;; Rf.	 log(tan(z/2+%pi/4)) loses accuracy for small z and
 	 ;; near %pi/2.	 For |Re(z)| > %pi/2, K(1) is undefined.
-	 (let* ((period (round (realpart phi) (%pi phi)))
+	 (let* ((period (bf-elliptic-period (realpart phi)))
 		(s (if (evenp period)
 		       (sin phi)
 		       (- (sin phi))))
@@ -1072,74 +1379,677 @@
 	(t
 	 (bf-rf 0 (- 1 m) 1))))
 
-;; elliptic_e(phi, k) = sin(phi)*rf(cos(phi)^2,1-k^2*sin(phi)^2,1)
-;;    - (k^2/3)*sin(phi)^3*rd(cos(phi)^2, 1-k^2*sin(phi)^2,1)
+;;; Numerical evaluation of elliptic_e and elliptic_ec for real and
+;;; complex values.
+;;;
+;;; The algorithms are somewhat complex.  See the documentation in
+;;; doc/info/impl-notes/elliptic-e-accuracy.texi.m4.
+
+;; BF-ELLIPTIC-E-0<M<1 computes elliptic_e(phi, m) for real m with
+;; 0 < m < 1 and real phi reduced to about [-pi/2, pi/2].  Its
+;; arguments are s = sin(phi), c = cos(phi) and m.  DLMF 19.25.10,
+;; whose c is csc(phi)^2, scaled by s^2, gives
 ;;
+;; elliptic_e(phi, m) = (1-m)*s*rf(c^2, y, 1)
+;;    + (m*(1-m)/3)*s^3*rd(c^2, 1, y)
+;;    + m*s*c/sqrt(y)
 ;;
-;; or 
-;; elliptic_e(phi, m) = sin(phi)*rf(cos(phi)^2,1-m*sin(phi)^2,1)
-;;    - (m/3)*sin(phi)^3*rd(cos(phi)^2, 1-m*sin(phi)^2,1)
+;; where y = c^2 + (1-m)*s^2.  For c >= 0, all terms have the sign of
+;; phi, so there is no cancellation, unlike in the usual formula
+;; s*rf(c^2, 1-m*s^2, 1) - (m/3)*s^3*rd(c^2, 1-m*s^2, 1) when m is
+;; near 1 and phi is near pi/2.
+;;
+;; A reduced phi can be just past +/- pi/2, so for c < 0 use
+;;
+;; elliptic_e(phi, m) = 2*sgn(phi)*elliptic_ec(m)
+;;    - elliptic_e(sgn(phi)*%pi - phi, m)
+(defun bf-elliptic-e-0<m<1 (s c m)
+  (flet ((base (s c)
+	   (let* ((m1 (- 1 m))
+		  (c2 (* c c))
+		  (y (+ c2 (* m1 s s))))
+	     ;; y = c^2+(1-m)*s^2 instead of 1-m*s^2.
+	     ;; 
+	     ;; (1-m)*s*rf(c^2, y, 1) + m*(1-m)/3*s^3*rd(c^2, 1, y)
+	     ;;   + m*s*c/sqrt(y)
+	     (+ (* m1 s
+		   (bf-rf c2 y 1))
+		(* m m1 1/3 s s s
+		   (bf-rd c2 1 y))
+		(/ (* m s c)
+		   (sqrt y))))))
+    ;; In case phi is outside of [-%pi/2,%pi/2], use
+    ;;
+    ;;   E(phi|m) = 2*sgn(phi)*E(m) - E(sgn(phi)*%pi-phi|m)
+    ;;
+    ;; This can happen when phi is numerically reduced to that range
+    ;; by subtracting multiples of %pi.
+    (if (minusp c)
+	(- (* (if (minusp s) -2 2)
+	      (bf-elliptic-ec m))
+	   (base s (- c)))
+	(base s c))))
+
+;; For real phi and real m > 1, with s = sin(phi), c = cos(phi) and y
+;; = 1 - m*sin(phi)^2, the integrand sqrt(1 - m*sin(theta)^2) of
+;; elliptic_e(phi, m) is real for 0 <= theta <= phi0, where phi0 =
+;; asin(1/sqrt(m)) is the turning point, at which y = 0, and is
+;; %i*sqrt(m*sin(theta)^2 - 1) for phi0 < theta <= %pi/2.  So for 0 <=
+;; phi <= %pi/2, the integral from 0 to min(phi, phi0) is the real
+;; part, and the integral from phi0 to phi, if phi > phi0, is the
+;; imaginary part.
+;;
+;; Up to the turning point, DLMF 19.25.11 scaled by sin(phi)^2 gives
+;;
+;;   elliptic_e(phi, m) = ((m-1)/3)*s^3*rd(y, 1, c^2) + s*sqrt(y)/c
+;;
+;; Past it, the real part stays at its value at the turning point,
+;; which is realpart(elliptic_ec(m)), and with s1^2 = -y/(m-1),
+;;
+;; imagpart(elliptic_e(phi, m)) = ((m-1)/3)*s1^3*rd(m*c^2/(m-1), m*s^2, 1)
+;;
+;; All terms are positive, so there is no cancellation.  The rd above
+;; is computed as m^(-3/2)*rd(c^2/(m-1), s^2, 1/m), so that its
+;; arguments do not overflow for large m.
+;;
+;; For other phi, use E(phi|m) = E(phi - k*%pi|m) + 2*k*E(m).  The real
+;; part grows by only about %pi/(2*sqrt(m)) per period, so the
+;; rounding error of phi - k*%pi would be amplified.  Instead, take s
+;; and c from the unreduced phi, since sin(phi - k*%pi) =
+;; (-1)^k*sin(phi).
+(defun bf-elliptic-e-m>1 (phi m)
+  (let* ((k (bf-elliptic-period phi))
+	 (s (if (evenp k)
+		(sin phi)
+		(- (sin phi))))
+	 (a (abs s))
+	 (c (abs (cos phi)))
+	 ;; The imaginary part is proportional to |y|^(3/2), so y is
+	 ;; needed to full relative accuracy.  Past the turning point,
+	 ;; m*sin(phi)^2 = 1 + |y|, so computing 1 - m*sin(phi)^2
+	 ;; directly gives y a relative error of about (1 + 1/|y|)
+	 ;; rounding units, which is more than 2 for |y| < 1.  So use
+	 ;; extra precision for |y| <= 1.  This includes all y before
+	 ;; the turning point, where 0 < y <= 1.  Before the turning
+	 ;; point, s*sqrt(y)/c is nearly all of the value when m is
+	 ;; near 1, so y is needed accurately there too.
+	 (y (bf-1-m*sin^2 phi m 1))
+	 (e (if (>= y 0)
+		(+ (* (- m 1) 1/3 a a a
+		      (bf-rd y 1 (* c c)))
+		   (/ (* a (sqrt y))
+		      c))
+		(let ((s1 (sqrt (/ (- y)
+				   (- m 1)))))
+		  (complex (realpart (bf-elliptic-ec m))
+			   (* (/ (/ (- m 1)
+				    m)
+				 (* 3 (sqrt m)))
+			      s1 s1 s1
+			      (bf-rd (/ (* c c)
+					(- m 1))
+				     (* a a)
+				     (/ m))))))))
+    (+ (if (minusp s) (- e) e)
+       (if (zerop k)
+	   0
+	   (* 2 k
+	      (bf-elliptic-ec m))))))
+
+;; For complex arguments, the real and imaginary parts of elliptic_e
+;; and elliptic_ec can be much smaller than the addends of the
+;; formulas for elliptic_e and elliptic_ec which then cancel, producing
+;; round-off.
+;;
+;; BF-ELLIPTIC-EC-TERMS and BF-ELLIPTIC-E-TERMS return the value from
+;; the formulas and B, the sum of the magnitudes of the terms.  Each
+;; part of the value then has an absolute error of about B times the
+;; working precision.
+
+;; elliptic_ec(m) = t1 - t2, where
+;;
+;;   t1 = rf(0, 1-m, 1)
+;;   t2 = (m/3)*rd(0, 1-m, 1)
+;;
+;; and B = |t1| + |t2|.
+(defun bf-elliptic-ec-terms (m)
+  (let* ((m1 (- 1 m))
+	 (rf (bf-rf 0 m1 1))
+	 (rd (* m 1/3 (bf-rd 0 m1 1))))
+    (values (- rf rd)
+	    (+ (abs rf) (abs rd)))))
+
+;; elliptic_e(phi, m) = t1 - t2 + 2*k*elliptic_ec(m), where
+;;
+;;   k = round(Re(phi)/%pi)
+;;   s = sin(phi - k*%pi), c = cos(phi - k*%pi), y = 1 - m*s^2
+;;   t1 = s*rf(c^2, y, 1)
+;;   t2 = (m/3)*s^3*rd(c^2, y, 1)
+;;
+;; and B = |t1| + |t2| + 2*|k|*B(elliptic_ec(m)), with B(elliptic_ec(m))
+;; from BF-ELLIPTIC-EC-TERMS.
+(defun bf-elliptic-e-terms (phi m)
+  (let* ((bfpi (%pi phi))
+	 (k (bf-elliptic-period (realpart phi)))
+	 (s (sin (- phi (* bfpi k))))
+	 (c (cos (- phi (* bfpi k))))
+	 (c2 (* c c))
+	 (y (- 1 (* m s s)))
+	 (t1 (* s (bf-rf c2 y 1)))
+	 (t2 (* (/ m 3) s s s (bf-rd c2 y 1))))
+    (if (zerop k)
+	(values (- t1 t2)
+		(+ (abs t1) (abs t2)))
+	(multiple-value-bind (ec b)
+	    (bf-elliptic-ec-terms m)
+	  (values (+ (- t1 t2) (* 2 k ec))
+		  (+ (abs t1) (abs t2) (* 2 (abs k) b)))))))
+
+;; Call FN, which returns a value and the B described above.  If a
+;; part of the value is not exactly zero and its estimated error is
+;; too large (see *ACCURATE-PARTS-THRESHOLD*), recompute with enough
+;; extra precision that its estimated error, about B times the
+;; working precision, is at most half a unit in its last place,
+;; doubling the extra precision until it is.  As in BF-1-M*SIN^2,
+;; BIND-FPPREC takes decimal digits, and 30103/100000 > log10(2).
+
+;; The value from FN is used when, for each part that is not exactly
+;; zero, B <= 2^*ACCURATE-PARTS-THRESHOLD* * |part|.  The error of
+;; such a part is then estimated at no more than about
+;; 2^*ACCURATE-PARTS-THRESHOLD* units in its last place.
+;;
+;; The value of 2 was determined experimentally.  It trades off
+;; computation time vs accuracy.  For larger values, we use extra
+;; precision less often, but the accuracy is reduced.  A value between
+;; 2 and 3 is probably best.
+(defparameter *accurate-parts-threshold* 2)
+
+(defun bf-with-accurate-parts (fn &rest args)
+  ;; True if, for each part of V that is not exactly zero,
+  ;; B <= 2^BITS * |part|.
+  (flet ((accurate-p (v b bits)
+	   (flet ((ok (part)
+		    (or (zerop part)
+			(<= b (* (abs part) (expt 2 bits))))))
+	     (and (ok (realpart v))
+		  (ok (imagpart v))))))
+    (multiple-value-bind (v b)
+	(apply fn args)
+      (if (accurate-p v b *accurate-parts-threshold*)
+	  v
+	  (let* ((x (realpart (first args)))
+		 (p (float-digits x))
+		 (small (min (abs (realpart v)) (abs (imagpart v)))))
+	    (loop for extra = (+ 8 (if (zerop small)
+				       p
+				       (max 0 (ceiling (log (/ b small) 2)))))
+		    then (* 2 extra)
+		  do (multiple-value-bind (v2 b2)
+			 (maxima::bind-fpprec (ceiling (* (+ p extra 8) 30103)
+						       100000)
+			   (apply fn (mapcar #'bigfloat args)))
+		       ;; With P + EXTRA + 8 bits, the error of a part is
+		       ;; about B2*2^-(P+EXTRA+8).  Half a unit in the last
+		       ;; place of a P-bit part is at least
+		       ;; |part|*2^-(P+1), so require
+		       ;; B2 <= 2^(EXTRA+7) * |part|.
+		       (when (or (accurate-p v2 b2 (+ extra 7))
+				 (> extra (* 16 p)))
+			 (return
+			   (if (typep x 'cl:float)
+			       (complex (float (realpart v2) x)
+					(float (imagpart v2) x))
+			       (bigfloat v2)))))))))))
+
+;; Main entry for computing E(phi|m) for real or complex values of phi
+;; and m.  Different algorithms are used depending on whether phi and
+;; m are real.
+;;
+;;   elliptic_e(phi, k) = sin(phi)*rf(cos(phi)^2,1-k^2*sin(phi)^2,1)
+;;      - (k^2/3)*sin(phi)^3*rd(cos(phi)^2, 1-k^2*sin(phi)^2,1)
+;;
+;; or
+;;   elliptic_e(phi, m) = sin(phi)*rf(cos(phi)^2,1-m*sin(phi)^2,1)
+;;      - (m/3)*sin(phi)^3*rd(cos(phi)^2, 1-m*sin(phi)^2,1)
 ;;
 (defun bf-elliptic-e (phi m)
+  ;; Handle case for real phi and real m, m > 1
+  (when (and (realp phi) (realp m) (> m 1))
+    (return-from bf-elliptic-e
+      (bf-elliptic-e-m>1 phi m)))
+  ;; Handle the general case where phi or m is complex, but m is not 1.
+  (when (and (or (complexp phi) (complexp m))
+	     (/= m 1))
+    (return-from bf-elliptic-e
+      (bf-with-accurate-parts #'bf-elliptic-e-terms phi m)))
+  ;; Handle all other cases
   (flet ((base (phi m)
+	   ;; The base case where phi is (approximately) in the
+	   ;; interval [-%pi/2, %pi/2].  Round-off may make phi
+	   ;; slightly outside the interval.
 	   (let* ((s (sin phi))
-		  (c (cos phi))
-		  (c2 (* c c))
-		  (s2 (- 1 (* m s s))))
-	     (- (* s (bf-rf c2 s2 1))
-		(* (/ m 3) (* s s s) (bf-rd c2 s2 1))))))
-    ;; Elliptic E is quasi-periodic wrt to phi:
+		  (c (cos phi)))
+	     (cond ((and (realp phi)
+			 (realp m) (< 0 m 1))
+		    ;; Special routine for real phi and m with 0 < m < 1.
+		    (bf-elliptic-e-0<m<1 s c m))
+		   ((= m 1)
+		    ;; A&S 17.4.25
+		    s)
+		   (t
+		    ;; E(phi|m) = s*rf(c^2, 1-m*s^2,1) - m/3*s^3*rd(c^2,1-m*s^2, 1)
+		    (let ((c2 (* c c))
+			  (s2 (- 1 (* m s s))))
+		      (- (* s (bf-rf c2 s2 1))
+			 (* (/ m 3)
+			    (* s s s)
+			    (bf-rd c2 s2 1)))))))))
+    ;; Elliptic E is quasi-periodic in phi:
     ;;
-    ;; E(z|m) = E(z - %pi*round(Re(z)/%pi)|m) + 2*round(Re(z)/%pi)*E(m)
+    ;;   E(z|m) = E(z - %pi*round(Re(z)/%pi)|m) + 2*round(Re(z)/%pi)*E(m)
     (let* ((bfpi (%pi phi))
-	   (period (round (realpart phi) bfpi)))
-      (+ (base (- phi (* bfpi period)) m)
+	   (period (bf-elliptic-period (realpart phi))))
+      (+ (base (- phi (* bfpi period))
+	       m)
 	 (* 2 period (bf-elliptic-ec m))))))
-    
 
 ;; elliptic_ec(k) = rf(0,1-k^2,1) - (k^2/3)*rd(0,1-k^2,1);
 ;;
 ;; or
 ;; elliptic_ec(m) = rf(0,1-m,1) - (m/3)*rd(0,1-m,1);
+;;
+;; For 0 < m < 1, use the limit phi = pi/2 of BF-ELLIPTIC-E-0<M<1
+;; instead, which has no cancellation when m is near 1:
+;;
+;; elliptic_ec(m) = (1-m)*rf(0,1-m,1) + (m*(1-m)/3)*rd(0,1,1-m)
+;;
+;; For real m > 1, use the limit phi = pi/2 of BF-ELLIPTIC-E-M>1:
+;;
+;; elliptic_ec(m) = ((m-1)/m)/(3*sqrt(m))*rd(0,1,(m-1)/m)
+;;    + %i*((m-1)/m)/(3*sqrt(m))*rd(0,1,1/m)
+;;
+;; where the imaginary part is ((m-1)/3)*rd(0,m,1), scaled to avoid
+;; overflow.
 
 (defun bf-elliptic-ec (m)
   (cond ((= m 0)
-	 (if (typep m 'bigfloat)
-	     (bigfloat (maxima::$bfloat (maxima::div 'maxima::$%pi 2)))
-	     (float (/ pi 2) 1e0)))
+	 (/ (%pi m) 2))
 	((= m 1)
-	 (if (typep m 'bigfloat)
-	     (bigfloat 1)
-	     1e0))
-	(t
+	 (float 1 (realpart m)))
+	((and (realp m) (< 0 m 1))
+	 ;; DLMF 19.25.1:
+	 ;;
+	 ;;  E(m) = (1 - m)*Rf(0, 1 - m, 1) + m*(1 - m)/3*Rd(0, 1, 1 - m)
 	 (let ((m1 (- 1 m)))
-	   (- (bf-rf 0 m1 1)
-	      (* m 1/3 (bf-rd 0 m1 1)))))))
+	   (+ (* m1 (bf-rf 0 m1 1))
+	      (* m m1 1/3
+		 (bf-rd 0 1 m1)))))
+	((and (realp m) (> m 1))
+	 ;; Based on the formula for E(phi|m) in bf-elliptic-e-m>1
+	 ;; with phi=pi/2 and m > 1.
+	 ;;
+	 ;; This reduces to
+	 ;;
+	 ;;   E(m) = f*Rd(0, 1, (m - 1)/m) + %i*f*Rd(0, 1, 1/m)
+	 ;;
+	 ;; where
+	 ;;
+	 ;;   f = ((m-1)/m)/(3*sqrt(m))
+	 ;;
+	 ;; Note that we want (m - 1)/m instead of (1 - 1/m) because
+	 ;; the latter cancels for m near 1, but m - 1 is exact for m
+	 ;; near 1.
+	 (let* ((m1/m (/ (- m 1)
+			 m))
+		(f (/ m1/m
+		      (* 3 (sqrt m)))))
+	   (complex (* f (bf-rd 0 1 m1/m))
+		    (* f (bf-rd 0 1 (/ m))))))
+	((complexp m)
+	 ;; For complex m, we need extra care to compute E(m)
+	 ;; accurately.
+	 (bf-with-accurate-parts #'bf-elliptic-ec-terms m))
+	(t
+	 ;; Handle real m < 0
+	 (values (bf-elliptic-ec-terms m)))))
 
+;;; Elliptic PI
+;;;
+;;; Further details of the algorithms used here can be found in
+;;; doc/info/impl-notes/elliptic-pi-accuracy.texi.m4
+;;;
+
+;; Complete elliptic-pi.  That is phi = %pi/2.  Then
+;; elliptic_pi(n,m)
+;;   = Rf(0, 1-m,1) + Rj(0,1-m,1-n)*n/3;
+;;
+;; For real n > 1 and for real n < -1 the two terms cancel.  There,
+;; use a change of parameter instead.  For n > 1, with w = m/n (DLMF
+;; 19.7.8, where the Rc term is a Cauchy principal value, which is 0):
+;;
+;; elliptic_pi(n,m)
+;;   = -Rj(0,1-m,1,1-w)*w/3
+;;
+;; For n < -1, with v = (1-m)/(1-n) (DLMF 19.7.9):
+;;
+;; elliptic_pi(n,m)
+;;   = (Rf(0,1-m,1) - Rj(0,1-m,1,v)*n*v/3)/(1-n)
+;;
+;; For real m > 1 the real and imaginary parts are from
+;; bf-elliptic-pi-realpart-m>1 and bf-elliptic-pi-imagpart-m>1.
 (defun bf-elliptic-pi-complete (n m)
-  (+ (bf-rf 0 (- 1 m) 1)
-     (* 1/3 n (bf-rj 0 (- 1 m) 1 (- 1 n)))))
+  (cond ((and (realp n)
+              (realp m)
+              (> m 1)
+              (/= n m))
+         ;; m > 1, n /= m
+	 (complex (bf-elliptic-pi-realpart-m>1 n m (> n 1))
+		  (bf-elliptic-pi-imagpart-m>1 n m 1 0 (- 1 m))))
+	((and (realp n)
+              (realp m)
+              (< m 1)
+              (> n 1))
+         ;; m < 1, n > 1
+         ;;
+         ;;   elliptic_pi(n,m) = -w/3*Rj(0,1-m,1,1-w)
+         ;;
+         ;; where w = m/n
+	 (let ((w (/ m n)))
+	   (* -1/3 w (bf-rj 0 (- 1 m) 1 (- 1 w)))))
+	((and (realp n)
+              (realp m)
+              (< m 1)
+              (< n -1))
+         ;; m < 1, n < -1
+         ;;
+         ;;   elliptic_pi(n,m)
+         ;;     = (Rf(0,1-m,1) - n*v/3*Rj(0,1-m,1,v))/(1-n)
+         ;;
+         ;; where v = (1-m)/(1-n)
+	 (let ((v (/ (- 1 m) (- 1 n))))
+	   (/ (- (bf-rf 0 (- 1 m) 1)
+		 (* 1/3 n v (bf-rj 0 (- 1 m) 1 v)))
+	      (- 1 n))))
+	(t
+         ;; Everything else:
+         ;;
+         ;;   elliptic_pi(n,m) = Rf(0, 1-m,1) + n/3*Rj(0,1-m,1-n)
+	 (+ (bf-rf 0 (- 1 m) 1)
+	    (* 1/3 n (bf-rj 0 (- 1 m) 1 (- 1 n)))))))
 
+;; The real part of elliptic_pi(n,phi,m) for real n, phi and m > 1
+;; when the reduced angle r = phi - k*%pi is positive and past the
+;; branch point, m*sin(r)^2 > 1.  There the integrand is purely
+;; imaginary, so the real part is constant between the singularities.
+;; By the reciprocal-modulus transformation (DLMF 19.7.4), up to the
+;; pole, if there is one past the branch point, it is the complete
+;; integral
+;;
+;;   elliptic_pi(n/m, 1/m)/sqrt(m)
+;;
+;; PAST-POLE is true if r is past the pole, n*sin(r)^2 > 1.  Then
+;; the real part is, with DLMF 19.7.8 for the complete integral,
+;;
+;;   -Rj(0, 1-1/m, 1, 1-1/n)/(3*n*sqrt(m))
+;;
+;; whether the pole is before or past the branch point.
+(defun bf-elliptic-pi-realpart-m>1 (n m past-pole)
+  (if past-pole
+      (/ (bf-rj 0 (- 1 (/ m)) 1 (- 1 (/ n)))
+	 (* -3 n (sqrt m)))
+      (/ (bf-elliptic-pi-complete (/ n m) (/ m))
+	 (sqrt m))))
+
+;; The imaginary part of elliptic_pi(n,phi,m) in the same case.  S
+;; and C are the sine and cosine of r and Y is 1-m*sin(r)^2 < 0.
+;;
+;; Past the branch point b, where m*sin(b)^2 = 1, the integrand is
+;; -%i times a real function, so the imaginary part is -J, where J
+;; is the integral from b to r of
+;;
+;;   1/((1-n*sin(x)^2)*sqrt(m*sin(x)^2-1))
+;;
+;; and, for n > m, minus the residue term
+;;
+;;   sigma = %pi/2*sqrt(n/((n-1)*(n-m)))
+;;
+;; from the pole, which is then before the branch point.
+;;
+;; The substitution m*sin(x)^2 - 1 = (m-1)*sin(u)^2 maps x = b to
+;; u = 0 and x = r to u = chi, where
+;;
+;;   sin(chi)^2 = -Y/(m-1),  cos(chi)^2 = m*C^2/(m-1)
+;;
+;; Then, with nn = n*(m-1)/(m-n),
+;;
+;;   dx/sqrt(m*sin(x)^2-1) = du/sqrt(1-(1-m)*sin(u)^2)
+;;   1-n*sin(x)^2 = (m-n)/m*(1-nn*sin(u)^2)
+;;
+;; so that
+;;
+;;   J = m/(m-n)*elliptic_pi(nn, chi, 1-m)
+;;
+;; This is used for n < m.  For 1 < n < m, nn > 1 and the integral
+;; is a principal value.
+;;
+;; For n > m, J and sigma are both large when n is near m, and
+;; -J - sigma cancels.  Apply the change of parameter (DLMF 19.7.8)
+;; to elliptic_pi(nn, chi, 1-m).  The new parameter is
+;; w = (1-m)/nn = 1-m/n, and
+;;
+;;   elliptic_pi(nn, chi, 1-m) =
+;;     sin(chi)*Rc(cos(chi)^2*m*S^2, (1-nn*sin(chi)^2)*q)
+;;     - (w/3)*sin(chi)^3*Rj(cos(chi)^2, m*S^2, 1, q)
+;;
+;; where q = 1-w*sin(chi)^2 = cos(chi)^2 + m/n*sin(chi)^2.  The
+;; arguments of Rc differ by sin(chi)^2*m^2*(n-1)/(n*(n-m)), so
+;; with Rc(x,z) = (%pi/2 - atan(sqrt(x/(z-x))))/sqrt(z-x),
+;;
+;;   m/(m-n)*sin(chi)*Rc = -sigma + 2*sigma/%pi*atan(t)
+;;   t = S*C*sqrt(n*(n-m)/((n-1)*(-Y)))
+;;
+;; The term -sigma cancels the residue term exactly, and the
+;; imaginary part is
+;;
+;;   -m/(3*n)*sin(chi)^3*Rj(cos(chi)^2, m*S^2, 1, q)
+;;    - sqrt(n/((n-1)*(n-m)))*atan(t)
+;;
+;; where both terms have the same sign.
+(defun bf-elliptic-pi-imagpart-m>1 (n m s c y)
+  (cond ((> n m)
+         (let ((s2 (/ (- y)
+                      (- m 1)))
+	       (c2 (/ (* m c c)
+                      (- m 1))))
+	   (- (+ (* (/ m (* 3 n))
+                    (expt (sqrt s2) 3)
+		    (bf-rj c2
+                           (* m s s)
+                           1
+                           (+ c2 (* (/ m n)
+                                    s2))))
+	         (* (sqrt (/ n (* (- n 1)
+                                  (- n m))))
+		    (atan (* s c (sqrt (/ (* n (- n m))
+				          (* (- n 1)
+                                             (- y)))))))))))
+         (t
+          (let ((nn (/ (* n (- m 1))
+                       (- m n))))
+	    (* (/ m (- n m))
+	       (if (zerop c)
+	           (bf-elliptic-pi-complete nn (- 1 m))
+	           (bf-elliptic-pi nn
+			           (atan (sqrt (- y))
+                                         (* (sqrt m) c))
+			           (- 1 m))))))))
+
+;; To compute elliptic_pi for all z, we use the property
+;; (http://functions.wolfram.com/08.06.16.0002.01)
+;;
+;; elliptic_pi(n, z + %pi*k, m)
+;;   = 2*k*elliptic_pi(n, %pi/2, m) + elliptic_pi(n, z, m)
+;;
+;; So we are left with computing the integral for 0 <= z < %pi.  Using
+;; Carlson's formulation produces the wrong values for %pi/2 < z <
+;; %pi.  How to do that?
+;;
+;; Let
+;;
+;;   I(a,b) = integrate(1/(1-n*sin(x)^2)/sqrt(1 - m*sin(x)^2), x, a, b)
+;;
+;; That is, I(a,b) is the integral for the elliptic_pi function but
+;; with a lower limit of a and an upper limit of b.
+;;
+;; Then, we want to compute I(0, z), with %pi <= z < %pi.  Let w = z +
+;; %pi/2, 0 <= w < %pi/2.  Then
+;;
+;;   I(0, w+%pi/2) = I(0, %pi/2) + I(%pi/2, w+%pi/2)
+;;
+;; To evaluate I(%pi/2, w+%pi/2), use a change of variables:
+;;
+;;   changevar('integrate(1/(1-n*sin(x)^2)/sqrt(1 - m*sin(x)^2), x, %pi/2, w + %pi/2),
+;;      x-%pi+u,u,x)
+;;
+;;     = integrate(-1/(sqrt(1-m*sin(u)^2)*(1-n*sin(u)^2)),u,%pi/2-w,%pi/2)
+;;     = I(%pi/2-w,%pi/2)
+;;     = I(0,%pi/2) - I(0,%pi/2-w)
+;;
+;; Thus,
+;;
+;;   I(0,%pi/2+w) = 2*I(0,%pi/2) - I(0,%pi/2-w)
+;;
+;; This allows us to compute the general result with 0 <= z < %pi
+;;
+;;   I(0, k*%pi + z) = 2*k*I(0,%pi/2) + I(0,z);
+;;
+;; If 0 <= z < %pi/2, then the we are done.  If %pi/2 <= z < %pi, let
+;; z = w+%pi/2. Then
+;;
+;;   I(0,z) = 2*I(0,%pi/2) - I(0,%pi/2-w)
+;;
+;; Or, since w = z-%pi/2:
+;;
+;;   I(0,z) = 2*I(0,%pi/2) - I(0,%pi-z)
 (defun bf-elliptic-pi (n phi m)
   ;; Note: Carlson's DRJ has n defined as the negative of the n given
   ;; in A&S.
-  (flet ((base (n phi m)
+  (flet ((base (n phi m sign)
+	   ;; elliptic_pi(n,phi,m) =
+	   ;;   sin(phi)*Rf(cos(phi)^2, 1-m*sin(phi)^2, 1)
+	   ;;   - (-n / 3) * sin(phi)^3
+	   ;;     * Rj(cos(phi)^2, 1-m*sin(phi)^2, 1, 1-n*sin(phi)^2)
+	   ;;
+	   ;; PHI is the unreduced angle and SIGN is (-1)^k, where
+	   ;; phi - k*%pi is the reduced angle.  The sine of the
+	   ;; reduced angle is SIGN*sin(phi) and the squares of its
+	   ;; sine and cosine are those of PHI, so the reduced angle,
+	   ;; which has round-off, is not needed.
+	   ;;
+	   ;; Past the pole for real n > 1, and for real n < -1, the
+	   ;; terms above cancel.  There, use a change of parameter
+	   ;; instead.  Past the pole, with w = m/n (DLMF 19.7.8):
+	   ;;
+	   ;; elliptic_pi(n,phi,m) =
+	   ;;   sin(phi)*Rc(cos(phi)^2*(1-m*sin(phi)^2),
+	   ;;               (1-n*sin(phi)^2)*(1-w*sin(phi)^2))
+	   ;;   - (w / 3) * sin(phi)^3
+	   ;;     * Rj(cos(phi)^2, 1-m*sin(phi)^2, 1, 1-w*sin(phi)^2)
+	   ;;
+	   ;; For n < -1, with v = (1-m)/(1-n) and
+	   ;; r = cos(phi)^2 + v*sin(phi)^2 (DLMF 19.7.9):
+	   ;;
+	   ;; elliptic_pi(n,phi,m) =
+	   ;;   (sin(phi)*Rf(cos(phi)^2, 1-m*sin(phi)^2, 1)
+	   ;;    - (n*v / 3) * sin(phi)^3
+	   ;;      * Rj(cos(phi)^2, 1-m*sin(phi)^2, 1, r)
+	   ;;    - n*sin(phi)*abs(cos(phi))
+	   ;;      * Rc(1-m*sin(phi)^2, (1-n*sin(phi)^2)*r))
+	   ;;   / (1-n)
+	   ;;
+	   ;; For real arguments with 1-m*sin(phi)^2 < 0, the real and
+	   ;; imaginary parts are from bf-elliptic-pi-realpart-m>1 and
+	   ;; bf-elliptic-pi-imagpart-m>1.
 	   (let* ((nn (- n))
-		  (sin-phi (sin phi))
+		  (sin-phi (* sign (sin phi)))
 		  (cos-phi (cos phi))
-		  (k2sin (- 1 (* m sin-phi sin-phi))))
-	     (- (* sin-phi (bf-rf (expt cos-phi 2) k2sin 1.0))
-		(* (/ nn 3) (expt sin-phi 3)
-		   (bf-rj (expt cos-phi 2) k2sin 1.0
-			  (- 1 (* n (expt sin-phi 2)))))))))
-    ;; FIXME: Reducing the arg by pi has significant round-off.
-    ;; Consider doing something better.
-    (let* ((bf-pi (%pi (realpart phi)))
-	   (cycles (round (realpart phi) bf-pi))
-	   (rem (- phi (* cycles bf-pi))))
-	(let ((complete (bf-elliptic-pi-complete n m)))
-	  (+ (* 2 cycles complete)
-	     (base n rem m))))))
+		  (k2sin (bf-1-m*sin^2 phi m))
+		  (p (bf-1-m*sin^2 phi n))
+		  (real (and (realp n)
+                             (realp phi)
+                             (realp m))))
+	     (cond ((and real
+                         (minusp k2sin)
+                         (/= n m))
+		    (* (signum sin-phi)
+		       (complex (bf-elliptic-pi-realpart-m>1 n m (minusp p))
+				(bf-elliptic-pi-imagpart-m>1
+				 n
+                                 m
+                                 (abs sin-phi)
+                                 (abs cos-phi)
+                                 k2sin))))
+		   ((not (and real
+                              (>= k2sin 0)
+			      (or (minusp p)
+                                  (< n -1))))
+		    (- (* sin-phi
+                          (bf-rf (expt cos-phi 2)
+                                 k2sin
+                                 1.0))
+		       (* (/ nn 3)
+                          (expt sin-phi 3)
+			  (bf-rj (expt cos-phi 2)
+                                 k2sin
+                                 1.0
+                                 p))))
+		   ((minusp p)
+		    ;; This formula is more sensitive to errors in p
+		    ;; and, for m > 1, in 1-m*sin(phi)^2, so compute
+		    ;; them with extra precision up to 1/4.
+		    (let* ((p (if (< 1/16 (abs p) 1/4)
+				  (bf-1-m*sin^2 phi n 1/4)
+				  p))
+			   (k2sin (if (and (> m 1)
+                                           (< 1/16 k2sin 1/4))
+				      (bf-1-m*sin^2 phi m 1/4)
+				      k2sin))
+			   (w (/ m n))
+			   (q (bf-1-m*sin^2 phi w)))
+		      (- (* sin-phi
+			    (bf-rc (* (expt cos-phi 2)
+                                      k2sin)
+                                   (* p q)))
+			 (* (/ w 3)
+                            (expt sin-phi 3)
+			    (bf-rj (expt cos-phi 2)
+                                   k2sin 1.0 q)))))
+		   (t
+		    (let* ((v (/ (- 1 m)
+                                 (- 1 n)))
+			   (r (+ (expt cos-phi 2)
+                                 (* v (expt sin-phi 2)))))
+		      (/ (- (* sin-phi
+                               (bf-rf (expt cos-phi 2) k2sin 1.0))
+			    (* (/ (* n v) 3)
+                               (expt sin-phi 3)
+			       (bf-rj (expt cos-phi 2) k2sin 1.0 r))
+			    (* n sin-phi (abs cos-phi)
+			       (bf-rc k2sin (* p r))))
+			 (- 1 n))))))))
+    (let* ((cycles (bf-elliptic-period (realpart phi)))
+	   (sign (if (evenp cycles) 1 -1)))
+      (cond ((zerop cycles)
+	     (base n phi m sign))
+	    ((or (= m 1) (= n 1))
+	     ;; The complete integral is infinite for m = 1 or n = 1.
+	     (maxima::elliptic-pi-undefined (maxima::to n)
+					    (maxima::to phi)
+					    (maxima::to m)))
+	    (t
+	     (+ (* 2 cycles
+                   (bf-elliptic-pi-complete n m))
+		(base n phi m sign)))))))
 
 ;; For real n > 1, the integrand of elliptic_pi has simple poles at
 ;; theta = +/- asin(1/sqrt(n)) + k*%pi.  When bf-rj is called with
@@ -1192,13 +2102,17 @@
 (defun bf-elliptic-pi-residue (n phi m)
   (if (and (realp n) (realp phi) (realp m) (> n 1))
       (let* ((bf-pi (%pi phi))
-	     (cycles (round phi bf-pi))
+	     (cycles (bf-elliptic-period phi))
 	     (rem (- phi (* cycles bf-pi)))
-	     (s2 (expt (sin rem) 2))
 	     (crossings (+ (if (<= m 1)
 			       (* 2 cycles)
 			       0)
-			   (if (and (> (* n s2) 1) (<= (* m s2) 1))
+			   ;; Use the same values of 1-n*sin(phi)^2 and
+			   ;; 1-m*sin(phi)^2 as bf-elliptic-pi, so that
+			   ;; this agrees with the branch taken by bf-rj
+			   ;; when rem is next to the pole.
+			   (if (and (minusp (bf-1-m*sin^2 phi n))
+				    (>= (bf-1-m*sin^2 phi m) 0))
 			       (signum rem)
 			       0))))
 	(if (zerop crossings)
@@ -2739,60 +3653,6 @@ first kind:
 	     (setf y (* (+ y lam) 1/4))
 	     (setf z (* (+ z lam) 1/4))))))))
 
-;; Elliptic integral of the second kind (Legendre's form):
-;;
-;;
-;;      phi
-;;     /
-;;     [                  2
-;;     I    SQRT(1 - m SIN (s)) ds
-;;     ]
-;;     /
-;;      0
-
-(defun elliptic-e (phi m)
-  (declare (type flonum phi m))
-  (flet ((base (phi m)
-	   (cond ((= m 0)
-		  ;; A&S 17.4.23
-		  phi)
-		 ((= m 1)
-		  ;; A&S 17.4.25
-		  (sin phi))
-		 (t
-		  (let* ((sin-phi (sin phi))
-			 (cos-phi (cos phi))
-			 (k (sqrt m))
-			 (y (* (- 1 (* k sin-phi))
-			       (+ 1 (* k sin-phi)))))
-		    (- (* sin-phi
-			  (bigfloat::bf-rf (* cos-phi cos-phi) y 1.0))
-		       (* (/ m 3)
-			  (expt sin-phi 3)
-			  (bigfloat::bf-rd (* cos-phi cos-phi) y 1.0))))))))
-    ;; Elliptic E is quasi-periodic wrt to phi:
-    ;;
-    ;; E(z|m) = E(z - %pi*round(Re(z)/%pi)|m) + 2*round(Re(z)/%pi)*E(m)
-    (let ((period (round (realpart phi) pi)))
-      (+ (base (- phi (* (float pi 1d0) period)) m)
-	 (* 2 period (elliptic-ec m))))))
-
-;; Complete version
-(defun elliptic-ec (m)
-  (declare (type flonum m))
-  (cond ((= m 0)
-	 ;; A&S 17.4.23
-	 (float (/ pi 2)))
-	((= m 1)
-	 ;; A&S 17.4.25
-	 1.0)
-	(t
-	 (let* ((y (- 1 m)))
-	   (- (bigfloat::bf-rf 0.0 y 1.0)
-	      (* (/ m 3)
-		 (bigfloat::bf-rd 0.0 y 1.0)))))))
-
-
 ;; Define the elliptic integrals for maxima
 ;;
 ;; We use the definitions given in A&S 17.2.6 and 17.2.8.  In particular:
@@ -3002,7 +3862,7 @@ first kind:
   (let (args periods)
     (cond ((float-numerical-eval-p phi m)
 	   ;; Numerically evaluate it
-	   (complexify (elliptic-e ($float phi) ($float m))))
+	   (complexify (bigfloat::bf-elliptic-e ($float phi) ($float m))))
 	  ((complex-float-numerical-eval-p phi m)
 	   (complexify (bigfloat::bf-elliptic-e (complex ($float ($realpart phi)) ($float ($imagpart phi)))
 						(complex ($float ($realpart m)) ($float ($imagpart m))))))
@@ -3183,7 +4043,7 @@ first kind:
   (let (args)
     (cond ((float-numerical-eval-p m)
 	   ;; Numerically evaluate it
-	   (complexify (elliptic-ec ($float m))))
+	   (complexify (bigfloat::bf-elliptic-ec ($float m))))
 	  ((setf args (complex-float-numerical-eval-p m))
 	   (destructuring-bind (m)
 	       args
@@ -3264,19 +4124,30 @@ first kind:
 ;; As with E and F, we do not use the modular angle alpha but the
 ;; parameter m = sin(alpha)^2.
 ;;
+;; Signal the error for elliptic_pi when m = 1 or n = 1 and the
+;; complete integral, which is infinite, is needed.
+(defun elliptic-pi-undefined (n phi m)
+  (merror (intl:gettext "elliptic_pi: elliptic_pi(~:M, ~:M, ~:M) is undefined: ~%  ~ 
+  the integral diverges for abs(phi) >= %pi/2 when ~A = 1.")
+	  n phi m
+	  (if (onep1 m) "m" "n")))
+
 (def-simplifier elliptic_pi (n phi m)
   (let (args)
     (cond
       ((float-numerical-eval-p n phi m)
        ;; Numerically evaluate it
-       (add (elliptic-pi ($float n) ($float phi) ($float m))
-	    (to (bigfloat::bf-elliptic-pi-residue ($float n) ($float phi) ($float m)))))
+       (let ((n ($float n))
+	     (phi ($float phi))
+	     (m ($float m)))
+	 (to (bigfloat:+ (bigfloat::bf-elliptic-pi n phi m)
+			 (bigfloat::bf-elliptic-pi-residue n phi m)))))
       ((setf args (complex-float-numerical-eval-p n phi m))
        (destructuring-bind (n phi m)
 	   args
-         (elliptic-pi (bigfloat:to ($float n))
-		      (bigfloat:to ($float phi))
-		      (bigfloat:to ($float m)))))
+	 (to (bigfloat::bf-elliptic-pi (bigfloat:to ($float n))
+				       (bigfloat:to ($float phi))
+				       (bigfloat:to ($float m))))))
       ((bigfloat-numerical-eval-p n phi m)
        (to (bigfloat:+ (bigfloat::bf-elliptic-pi (bigfloat:to n)
 						 (bigfloat:to phi)
@@ -3290,6 +4161,13 @@ first kind:
 	 (to (bigfloat::bf-elliptic-pi (bigfloat:to n)
 				       (bigfloat:to phi)
 				       (bigfloat:to m)))))
+      ((and (or (onep1 m)
+                (onep1 n))
+	    (or (alike1 (ftake 'mabs phi)
+                        (div '$%pi 2))
+		(elliptic-period-count phi)))
+       ;; The complete integral is infinite for m = 1 or n = 1.
+       (elliptic-pi-undefined n phi m))
       ((zerop1 n)
        (ftake '%elliptic_f phi m))
       ((zerop1 m)
@@ -3309,91 +4187,6 @@ first kind:
 	  (t
 	   ;; Nothing to do
 	   (give-up)))))
-
-;; Complete elliptic-pi.  That is phi = %pi/2.  Then
-;; elliptic_pi(n,m)
-;;   = Rf(0, 1-m,1) + Rj(0,1-m,1-n)*n/3;
-(defun elliptic-pi-complete (n m)
-  (bigfloat:+ (bigfloat::bf-rf 0 (- 1 m) 1)
-	      (bigfloat:* 1/3 n (bigfloat::bf-rj 0 (- 1 m) 1 (- 1 n)))))
-
-;; To compute elliptic_pi for all z, we use the property
-;; (http://functions.wolfram.com/08.06.16.0002.01)
-;; 
-;; elliptic_pi(n, z + %pi*k, m)
-;;   = 2*k*elliptic_pi(n, %pi/2, m) + elliptic_pi(n, z, m)
-;;
-;; So we are left with computing the integral for 0 <= z < %pi.  Using
-;; Carlson's formulation produces the wrong values for %pi/2 < z <
-;; %pi.  How to do that?
-;;
-;; Let
-;;
-;;   I(a,b) = integrate(1/(1-n*sin(x)^2)/sqrt(1 - m*sin(x)^2), x, a, b)
-;;
-;; That is, I(a,b) is the integral for the elliptic_pi function but
-;; with a lower limit of a and an upper limit of b.
-;;
-;; Then, we want to compute I(0, z), with %pi <= z < %pi.  Let w = z +
-;; %pi/2, 0 <= w < %pi/2.  Then
-;;
-;;   I(0, w+%pi/2) = I(0, %pi/2) + I(%pi/2, w+%pi/2)
-;;
-;; To evaluate I(%pi/2, w+%pi/2), use a change of variables:
-;;
-;;   changevar('integrate(1/(1-n*sin(x)^2)/sqrt(1 - m*sin(x)^2), x, %pi/2, w + %pi/2),
-;;      x-%pi+u,u,x)
-;;
-;;     = integrate(-1/(sqrt(1-m*sin(u)^2)*(1-n*sin(u)^2)),u,%pi/2-w,%pi/2)
-;;     = I(%pi/2-w,%pi/2)
-;;     = I(0,%pi/2) - I(0,%pi/2-w)
-;; 
-;; Thus,
-;;
-;;   I(0,%pi/2+w) = 2*I(0,%pi/2) - I(0,%pi/2-w)
-;;
-;; This allows us to compute the general result with 0 <= z < %pi
-;;
-;;   I(0, k*%pi + z) = 2*k*I(0,%pi/2) + I(0,z);
-;;
-;; If 0 <= z < %pi/2, then the we are done.  If %pi/2 <= z < %pi, let
-;; z = w+%pi/2. Then
-;;
-;;   I(0,z) = 2*I(0,%pi/2) - I(0,%pi/2-w)
-;;
-;; Or, since w = z-%pi/2:
-;;
-;;   I(0,z) = 2*I(0,%pi/2) - I(0,%pi-z)
- 
-(defun elliptic-pi (n phi m)
-  ;; elliptic_pi(n, -phi, m) = -elliptic_pi(n, phi, m).  That is, it
-  ;; is an odd function of phi.
-  (when (minusp (realpart phi))
-    (return-from elliptic-pi (neg (elliptic-pi n (- phi) m))))
-
-  ;; Note: Carlson's DRJ has n defined as the negative of the n given
-  ;; in A&S.
-  (flet ((base (n phi m)
-	   ;; elliptic_pi(n,phi,m) =
-	   ;;   sin(phi)*Rf(cos(phi)^2, 1-m*sin(phi)^2, 1)
-	   ;;   - (-n / 3) * sin(phi)^3
-	   ;;     * Rj(cos(phi)^2, 1-m*sin(phi)^2, 1, 1-n*sin(phi)^2)
-	   (let* ((nn (- n))
-		  (sin-phi (sin phi))
-		  (cos-phi (cos phi))
-		  (k2sin (- 1 (* m sin-phi sin-phi))))
-	     (- (* sin-phi (bigfloat::bf-rf (expt cos-phi 2) k2sin 1.0))
-		    (* (/ nn 3) (expt sin-phi 3)
-		       (bigfloat::bf-rj (expt cos-phi 2) k2sin 1.0
-					(- 1 (* n (expt sin-phi 2)))))))))
-    ;; FIXME: Reducing the arg by pi has significant round-off.
-    ;; Consider doing something better.
-    (let* ((float-pi (float pi 1d0))
-           (cycles (round (realpart phi) float-pi))
-	   (rem (- phi (* cycles float-pi))))
-      (let ((complete (elliptic-pi-complete n m)))
-	(to (+ (* 2 cycles complete)
-	       (base n rem m)))))))
 
 ;;; Deriviatives from functions.wolfram.com
 ;;; http://functions.wolfram.com/EllipticIntegrals/EllipticPi3/20/
@@ -5994,3 +6787,499 @@ first kind:
  -m*jacobi_cn(z,m)*jacobi_sn(z,m))
  /(2*(m-1)*m)$
 )
+
+
+(in-package #:bigfloat)
+
+;; Jacobi theta functions with nome q, |q| < 1, equivalent to DLMF
+;; 20.2.1-20.2.4, with q^(1/4) factored out of theta1 and theta2.
+;; q^(1/4) is the principal value.  Equivalently, q = exp(%i*%pi*tau)
+;; with
+;;
+;;   tau = -%i*log(q)/%pi
+;;
+;; using the principal log, so that -1 < Re(tau) <= 1, Im(tau) > 0 and
+;; q^(1/4) = exp(%i*%pi*tau/4).
+;;
+;; The series converge slowly when |q| is near 1, and the terms can be
+;; large when |Im(z)| is large.  So (z, tau) is first reduced using
+;; the modular transformations
+;;
+;;   tau -> tau + 1 (DLMF 20.7.26-20.7.29):
+;;     theta1(z|tau+1) = exp(%i*%pi/4)*theta1(z|tau)
+;;     theta2(z|tau+1) = exp(%i*%pi/4)*theta2(z|tau)
+;;     theta3(z|tau+1) = theta4(z|tau)
+;;     theta4(z|tau+1) = theta3(z|tau)
+;;
+;;   tau -> tau' = -1/tau (DLMF 20.7.30-20.7.33):
+;;     theta1(z|tau) = -%i*A*theta1(z*tau'|tau')
+;;     theta2(z|tau) = A*theta4(z*tau'|tau')
+;;     theta3(z|tau) = A*theta3(z*tau'|tau')
+;;     theta4(z|tau) = A*theta2(z*tau'|tau')
+;;   where A = (-%i*tau)^(-1/2)*exp(%i*tau'*z^2/%pi)
+;;
+;; until |Re(tau)| <= 1/2 and |tau| >= 1, so that |q| <=
+;; exp(-%pi*sqrt(3)/2) < 0.066.  Before each transformation, z is
+;; reduced to |Re(z)| <= %pi/2 and |Im(z)| <= %pi*Im(tau)/2 using the
+;; quasi-periodicity (DLMF 20.2.6-20.2.9):
+;;
+;;   theta_j(z + n*%pi|tau) = (-1)^n*theta_j(z|tau), j = 1, 2
+;;   theta_j(z + n*%pi|tau) = theta_j(z|tau), j = 3, 4
+;;   theta_j(z + n*%pi*tau|tau) = s^n*q^(-n^2)*exp(-2*%i*n*z)*theta_j(z|tau)
+;;
+;; where s = -1 for j = 1, 4 and s = 1 for j = 2, 3.  The factors
+;; from the transformations are accumulated as a power of
+;; exp(%i*%pi/4), kept exactly, and the log of the remaining factor.
+
+;; The terms of each series are summed until they are negligible
+;; compared to the first term for theta1 and theta2, and to the n = 1
+;; term for theta3 and theta4.
+
+;; 2*q^(1/4)*sum((-1)^n*q^(n*(n+1))*sin((2*n+1)*z), n, 0, inf)
+;;
+;; With y = Im(z), |sin((2*n+1)*z)| <= cosh((2*n+1)*y), so
+;; |sin((2*n+1)*z)| is at most about exp(2*n*|y|) times |sin(z)|.  The
+;; sum stops when (2*n+1)*|q|^(n*(n+1))*exp(2*n*|y|) <= eps.  The
+;; factor 2*n+1 covers small z, where sin((2*n+1)*z)/sin(z) is about
+;; 2*n+1.  ey2 = exp(2*|y|) and ey = exp(2*n*|y|).
+(defun bf-jacobi-theta1-series (z q)
+  (let ((eps (epsilon (abs q)))
+	(q2 (* q q))
+	(ey2 (exp (* 2 (abs (imagpart z)))))
+	(sum (sin z))
+	(qn 1)
+	(qn2 1)
+	(ey 1)
+	(s 1))
+    (loop for n from 1
+	  do
+	     (setf qn2 (* qn2 q2)
+		   qn (* qn qn2)
+		   ey (* ey ey2)
+		   s (- s))
+	     (when (<= (* (+ n n 1) (abs qn) ey) eps)
+	       (return))
+	     (setf sum (+ sum (* s qn (sin (* (+ n n 1) z))))))
+    (* 2 (exp (/ (log q) 4)) sum)))
+
+;; 2*q^(1/4)*sum(q^(n*(n+1))*cos((2*n+1)*z), n, 0, inf)
+;;
+;; With y = Im(z), |cos((2*n+1)*z)| <= cosh((2*n+1)*y), so
+;; |cos((2*n+1)*z)| is at most about exp(2*n*|y|) times |cos(z)|.  The
+;; sum stops when (2*n+1)*|q|^(n*(n+1))*exp(2*n*|y|) <= eps.  The
+;; factor 2*n+1 covers z near %pi/2, where |cos((2*n+1)*z)/cos(z)| is
+;; about 2*n+1.  ey2 = exp(2*|y|) and ey = exp(2*n*|y|).
+(defun bf-jacobi-theta2-series (z q)
+  (let ((eps (epsilon (abs q)))
+	(q2 (* q q))
+	(ey2 (exp (* 2 (abs (imagpart z)))))
+	(sum (cos z))
+	(qn 1)
+	(qn2 1)
+	(ey 1))
+    (loop for n from 1
+	  do
+	     (setf qn2 (* qn2 q2)
+		   qn (* qn qn2)
+		   ey (* ey ey2))
+	     (when (<= (* (+ n n 1) (abs qn) ey) eps)
+	       (return))
+	     (setf sum (+ sum (* qn (cos (* (+ n n 1) z))))))
+    (* 2 (exp (/ (log q) 4)) sum)))
+
+;; 1 + 2*sum(q^(n^2)*cos(2*n*z), n, 1, inf)
+;;
+;; With y = Im(z), |cos(2*n*z)| <= cosh(2*n*y) <= exp(2*n*|y|).  The
+;; sum stops when |q|^(n^2)*exp(2*n*|y|) <= eps*|q|*exp(2*|y|), that
+;; is, when the term is negligible compared to the n = 1 term, not the
+;; leading 1.  Otherwise, for tiny q, the n = 1 term would be dropped,
+;; although it can be all of the imaginary part.  ey2 = exp(2*|y|) and
+;; ey = exp(2*n*|y|).
+(defun bf-jacobi-theta3-series (z q)
+  (let ((eps (epsilon (abs q)))
+	(q2 (* q q))
+	(ey2 (exp (* 2 (abs (imagpart z)))))
+	(sum 0)
+	(qn 1)
+	(qn2 (/ q))
+	(ey 1))
+    (loop for n from 1
+	  do
+	     (setf qn2 (* qn2 q2)
+		   qn (* qn qn2)
+		   ey (* ey ey2))
+	     (when (<= (* (abs qn) ey) (* eps (abs q) ey2))
+	       (return))
+	     (setf sum (+ sum (* qn (cos (* 2 n z))))))
+    (+ 1 (* 2 sum))))
+
+;; 1 + 2*sum((-1)^n*q^(n^2)*cos(2*n*z), n, 1, inf)
+;;
+;; With y = Im(z), |cos(2*n*z)| <= cosh(2*n*y) <= exp(2*n*|y|).  The
+;; sum stops when |q|^(n^2)*exp(2*n*|y|) <= eps*|q|*exp(2*|y|), that
+;; is, when the term is negligible compared to the n = 1 term, not the
+;; leading 1.  Otherwise, for tiny q, the n = 1 term would be dropped,
+;; although it can be all of the imaginary part.  ey2 = exp(2*|y|) and
+;; ey = exp(2*n*|y|).
+(defun bf-jacobi-theta4-series (z q)
+  (let ((eps (epsilon (abs q)))
+	(q2 (* q q))
+	(ey2 (exp (* 2 (abs (imagpart z)))))
+	(sum 0)
+	(qn 1)
+	(qn2 (/ q))
+	(ey 1)
+	(s 1))
+    (loop for n from 1
+	  do
+	     (setf qn2 (* qn2 q2)
+		   qn (* qn qn2)
+		   ey (* ey ey2)
+		   s (- s))
+	     (when (<= (* (abs qn) ey) (* eps (abs q) ey2))
+	       (return))
+	     (setf sum (+ sum (* s qn (cos (* 2 n z))))))
+    (+ 1 (* 2 sum))))
+
+;; exp(%i*%pi*k/4), with the precision of the real float X.
+(defun bf-jacobi-theta-root-of-unity (k x)
+  (let ((r (sqrt (/ (float 1 x) 2))))
+    (ecase (mod k 8)
+      (0 1)
+      (1 (complex r r))
+      (2 (complex 0 1))
+      (3 (complex (- r) r))
+      (4 -1)
+      (5 (complex (- r) (- r)))
+      (6 (complex 0 -1))
+      (7 (complex r (- r))))))
+
+;; %i*w
+(defun bf-jacobi-theta-mul-i (w)
+  (complex (- (imagpart w)) (realpart w)))
+
+;; theta_j(z,q) for j = 1, 2, 3, 4 and 0 < |q| < 1, computed with the
+;; current precision.
+;;
+;; When |q| is near 1, reduce it using the modular transformation,
+;; where q = exp(%i*%pi*tau):
+;;
+;;   tau -> tau + 1 (DLMF 20.7.26-20.7.29):
+;;     theta1(z|tau+1) = exp(%i*%pi/4)*theta1(z|tau)
+;;     theta2(z|tau+1) = exp(%i*%pi/4)*theta2(z|tau)
+;;     theta3(z|tau+1) = theta4(z|tau)
+;;     theta4(z|tau+1) = theta3(z|tau)
+;;
+;;   tau -> tau' = -1/tau (DLMF 20.7.30-20.7.33):
+;;     theta1(z|tau) = -%i*A*theta1(z*tau'|tau')
+;;     theta2(z|tau) = A*theta4(z*tau'|tau')
+;;     theta3(z|tau) = A*theta3(z*tau'|tau')
+;;     theta4(z|tau) = A*theta2(z*tau'|tau')
+;;   where A = (-%i*tau)^(-1/2)*exp(%i*tau'*z^2/%pi)
+;;
+;; Also use the quasi-periodicity of the theta functions:
+;;
+;;   theta1(z+(m+n*tau)*%pi|tau) = (-1)^(m+n)*q^(-n^2)*exp(-2*%i*n*z)
+;;                                   * theta1(z|tau)
+;;   theta2(z+(m+n*tau)*%pi|tau) = (-1)^m*q^(-n^2)*exp(-2*%i*n*z)
+;;                                   * theta2(z|tau)
+;;   theta3(z+(m+n*tau)*%pi|tau) = q^(-n^2)*exp(-2*%i*n*z)
+;;                                   * theta3(z|tau)
+;;   theta4(z+(m+n*tau)*%pi|tau) = (-1)^n*q^(-n^2)*exp(-2*%i*n*z)
+;;                                   * theta4(z|tau)
+;;
+;; With tau = -%i*log(q)/%pi, so that q = exp(%i*%pi*tau), each pass
+;; of the loop:
+;;
+;;   1. shifts tau by an integer k, tau -> tau - k, so that
+;;      |Re(tau)| <= 1/2 (DLMF 20.7.26-20.7.29);
+;;   2. reduces z by a multiple of %pi*tau, so that
+;;      |Im(z)| <= %pi*Im(tau)/2, using the quasi-periodicity in
+;;      %pi*tau (DLMF 20.2.8-20.2.9).  When Re(tau) is not 0, this
+;;      also changes Re(z);
+;;   3. reduces z by a multiple of %pi, so that |Re(z)| <= %pi/2, using
+;;      the periodicity in %pi (DLMF 20.2.6-20.2.7);
+;;   4. stops if |tau| >= 1, and otherwise applies tau -> -1/tau,
+;;      z -> -z/tau (Jacobi's imaginary transformation, DLMF
+;;      20.7.30-20.7.33).
+;;
+;; The reduction of z is important because:
+;;
+;;   1. The series terms are about |q|^(n^2)*exp(2*n*|Im z|).  By
+;;      reducing Im z, the terms stay smaller.  Without this, the
+;;      terms in the series grow before converging to 0.  This makes
+;;      the terms bounded by about |q|^(n^2-n).
+;;   2. Without reduction, the sum has terms far larger than the
+;;      final result.  This causes unwanted extra round-off.
+;;   3. The inversion tau -> -1/tau maps z to -z/tau.  This can make
+;;      the new z have a large imaginary part.  Thus, reduce to bring
+;;      it back.
+;;
+;; When it stops, tau is in the fundamental domain, so Im(tau) >=
+;; sqrt(3)/2 and |q| <= exp(-%pi*sqrt(3)/2) < 0.066, and the series at
+;; the reduced z and q converges quickly.  Steps 1 and 4 can change
+;; which theta function is computed, and each step multiplies the
+;; result by a known factor, which is kept in EIGHTHS and LOGFAC (see
+;; below).
+(defun bf-jacobi-theta-reduced (j z q)
+  (let* ((one (float 1 (realpart (+ z q))))
+	 (bfpi (%pi one))
+	 (log-q (log q))
+         ;; tau = -%i/%pi*log(q)
+	 (tau (complex (/ (imagpart log-q) bfpi)
+		       (- (/ (realpart log-q) bfpi))))
+	 (eighths 0)
+	 (logfac 0))
+    ;; Throughout the loop, the original theta_j(z|tau) equals
+    ;;
+    ;;   exp(%i*%pi*eighths/4)*exp(logfac)*theta_j(z|tau)
+    ;;
+    ;; with the current j, z, and tau.  EIGHTHS collects the factors
+    ;; that are powers of exp(%i*%pi/4), so they can be applied exactly,
+    ;; and LOGFAC the log of the rest.  Each pass shifts tau, reduces z,
+    ;; and inverts tau if |tau| < 1.  The inversion increases Im(tau)
+    ;; by the factor 1/|tau|^2 > 1, so the loop ends with tau in the
+    ;; fundamental domain, |Re(tau)| <= 1/2 and |tau| >= 1.
+    (loop
+      ;; Make |Re(tau)| <= 1/2, using tau -> tau + k:
+      ;;
+      ;;   theta_j(z|tau+k) = exp(%i*%pi*k/4)*theta_j(z|tau), j = 1, 2
+      ;;
+      ;; and theta3 and theta4 are swapped (j -> 7 - j) when k is odd.
+      (let ((k (round (realpart tau))))
+	(unless (zerop k)
+	  (setf tau (- tau k))
+	  (if (<= j 2)
+	      (incf eighths k)
+	      (when (oddp k)
+		(setf j (- 7 j))))))
+      ;; Make |Im(z)| <= %pi*Im(tau)/2, using z -> z - n*%pi*tau:
+      ;;
+      ;;   theta_j(z + n*%pi*tau|tau) = s^n*q^(-n^2)*exp(-2*%i*n*z)*theta_j(z|tau)
+      ;;
+      ;; with s = -1 for theta1 and theta4 and s = 1 otherwise.  s^n
+      ;; goes into EIGHTHS, and the log of the rest,
+      ;; -%i*n*(n*%pi*tau + 2*z) with the new z, into LOGFAC.
+      (let ((n (round (imagpart z)
+                      (* bfpi (imagpart tau)))))
+	(unless (zerop n)
+	  (setf z (- z
+                     (* n bfpi tau)))
+	  (when (and (oddp n)
+                     (or (= j 1)
+                         (= j 4)))
+	    (incf eighths 4))
+	  (setf logfac
+		(- logfac
+		   (* n (bf-jacobi-theta-mul-i
+			 (+ (* n bfpi tau)
+                            (* 2 z))))))))
+      ;; Make |Re(z)| <= %pi/2, using z -> z - n*%pi.  theta1 and
+      ;; theta2 change sign when n is odd; theta3 and theta4 are
+      ;; unchanged.
+      (let ((n (round (realpart z) bfpi)))
+	(unless (zerop n)
+	  (setf z (- z (* n bfpi)))
+	  (when (and (oddp n)
+                     (<= j 2))
+	    (incf eighths 4))))
+      (when (>= (abs tau) 1)
+	(return))
+      ;; Apply tau -> tau1 = -1/tau:
+      ;;
+      ;;   theta_j(z|tau) = c_j*A*theta_j'(z*tau1|tau1)
+      ;;   A = (-%i*tau)^(-1/2)*exp(%i*tau1*z^2/%pi)
+      ;;
+      ;; with j' = 1, 4, 3, 2 for j = 1, 2, 3, 4, and c_1 = -%i =
+      ;; exp(-2*%i*%pi/4), c_j = 1 otherwise.  log(A) goes into LOGFAC.
+      (let ((tau1 (/ -1 tau)))
+	(setf logfac
+	      (+ logfac
+		 (* -1/2 (log (complex (imagpart tau)
+                                       (- (realpart tau)))))
+		 (/ (bf-jacobi-theta-mul-i (* tau1 z z))
+                    bfpi)))
+	(when (= j 1)
+	  (decf eighths 2))
+	(setf j (ecase j
+                  (1 1)
+                  (2 4)
+                  (3 3)
+                  (4 2)))
+	(setf z (* z tau1)
+	      tau tau1)))
+    ;; |Re(tau)| <= 1/2 here, so |arg(q)| <= %pi/2 and the principal
+    ;; q^(1/4) used in the series is exp(%i*%pi*tau/4).
+    (let ((q (exp (bf-jacobi-theta-mul-i (* bfpi tau)))))
+      (* (bf-jacobi-theta-root-of-unity eighths one)
+	 (if (zerop logfac) 1 (exp logfac))
+	 (ecase j
+	   (1 (bf-jacobi-theta1-series z q))
+	   (2 (bf-jacobi-theta2-series z q))
+	   (3 (bf-jacobi-theta3-series z q))
+	   (4 (bf-jacobi-theta4-series z q)))))))
+
+;; Near a zero of theta_j, the result is much smaller than the terms
+;; that sum to it, so more bits are needed.  The zeros are known from
+;; the infinite products (DLMF 20.5.1-20.5.4): with z/%pi = x + y*tau,
+;; they are at integer x and y for theta1, with x shifted by 1/2 for
+;; theta2, x and y shifted by 1/2 for theta3, and y shifted by 1/2 for
+;; theta4.  DELTA, the larger of the distances of x and y from the
+;; nearest zero, measures how close z is.  Measuring it in x and y,
+;; rather than in z, makes it independent of Im(tau): the reduction
+;; maps (x, y) by an integer matrix, so a small DELTA stays small.
+;; About log2(1/DELTA) extra bits are needed.
+
+;; DELTA and |x| + |y|, computed with the precision of Z and Q.
+(defun bf-jacobi-theta-zero-delta (j z q)
+  (let* ((bfpi (%pi (realpart z)))
+	 (log-q (log q))
+	 (re-tau (/ (imagpart log-q) bfpi))
+	 (im-tau (- (/ (realpart log-q) bfpi)))
+	 (y (/ (imagpart z) (* bfpi im-tau)))
+	 (x (- (/ (realpart z) bfpi) (* y re-tau)))
+	 (dx (- x (if (member j '(2 3)) 1/2 0)))
+	 (dy (- y (if (member j '(3 4)) 1/2 0))))
+    (values (max (abs (- dx (round dx)))
+		 (abs (- dy (round dy))))
+	    (+ (abs x) (abs y)))))
+
+;; The number of extra bits needed near a zero.  DELTA is first
+;; computed in double float, and that is used if it cannot be wrong:
+;; DELTA > 2^-20, 1 - |q| > 2^-20, so that log(q) has no significant
+;; error, and |x| + |y| < 2^20.  Otherwise it is computed with PREC +
+;; EXTRA bits, and again with twice as many bits while it is not
+;; resolved, up to 4*PREC + EXTRA.
+(defun bf-jacobi-theta-zero-bits (j z q prec extra)
+  (flet ((bits (delta)
+	   (max 0 (- (integer-length (floor (/ delta))) 4))))
+    (let ((zd (cl:complex (float (realpart z) 1d0) (float (imagpart z) 1d0)))
+	  (qd (cl:complex (float (realpart q) 1d0) (float (imagpart q) 1d0)))
+	  (small (cl:scale-float 1d0 -20)))
+      (when (< (abs qd) (- 1 small))
+	(multiple-value-bind (delta size)
+	    (bf-jacobi-theta-zero-delta j zd qd)
+	  (when (and (> delta small) (< size (/ small)))
+	    (return-from bf-jacobi-theta-zero-bits (bits delta))))))
+    (let ((nbits (+ prec extra))
+	  (cap (+ (* 4 prec) extra)))
+      (loop
+	(maxima::bind-fpprec (ceiling (* nbits 30103) 100000)
+	  (let* ((zb (bigfloat z))
+		 (delta (bf-jacobi-theta-zero-delta j zb (bigfloat q))))
+	    (cond ((and (not (zerop delta))
+			(> delta (scale-float (float 1 (realpart zb))
+					      (- 12 nbits))))
+		   (return (bits delta)))
+		  ((>= nbits cap)
+		   (return (- cap prec extra)))
+		  (t
+		   (setf nbits (min cap (* 2 nbits)))))))))))
+
+;; theta_j(z,q) for j = 1, 2, 3, 4 and |q| < 1.
+;;
+;; The reduction of z and the factors from the transformations lose
+;; accuracy when |z| is large or when Im(tau) is large or small.  The
+;; quantity |z|^2/Im(tau) is unchanged by tau -> -1/tau, z -> z*tau',
+;; so the computation is done in bigfloat with enough extra bits to
+;; cover the loss, and the result rounded to the precision of the
+;; arguments.  This is done for double-float arguments too, since the
+;; reduced z and tau can lie outside the double-float range.
+(defun bf-jacobi-theta (j z q)
+  (let ((one (float 1 (realpart (+ z q)))))
+    (cond
+      ((zerop q)
+       (if (<= j 2)
+           (* 0 one)
+           one))
+      ((and (= j 1) (zerop z))
+       (* 0 one))
+      (t
+       (let* ((absz (abs z))
+	      (imtau (/ (- (log (abs q)))
+                        (%pi one)))
+	      (extra (+ 16
+			(integer-length
+			 (ceiling (+ 1 absz
+                                     (/ (* absz absz)
+                                               imtau)
+				     imtau
+                                     (/ imtau))))))
+	      ;; Add the bits needed near a zero.
+	      (extra (+ extra
+			(bf-jacobi-theta-zero-bits
+			 j z q
+			 (if (typep one 'bigfloat)
+			     maxima::fpprec
+			     (float-digits one))
+			 extra)))
+	      (real-result-p (and (realp z) (realp q)
+				  (or (plusp q)
+                                      (>= j 3))))
+	      (result
+		(if (or (typep z '(or bigfloat complex-bigfloat))
+			(typep q '(or bigfloat complex-bigfloat)))
+		    (with-extra-precision (extra (z q))
+		      (bf-jacobi-theta-reduced j z q))
+		    (maxima::bind-fpprec
+			(ceiling (* (+ (float-digits one) extra)
+                                    30103)
+                                 100000)
+		      (let ((r (bf-jacobi-theta-reduced j
+                                                        (bigfloat z)
+							(bigfloat q))))
+			(if (complexp r)
+			    (cl:complex (float (realpart r) one)
+					(float (imagpart r) one))
+			    (float r one)))))))
+	 (if real-result-p
+	     (realpart result)
+	     result))))))
+
+(in-package :maxima)
+
+;; If Z and Q are numbers (float, bigfloat, or complex), evaluate
+;; jacobi_theta(N, Z, Q) numerically.  Otherwise return NIL.
+(defun jacobi-theta-numerical-eval (n z q)
+  (let ((args (cond ((float-numerical-eval-p z q)
+		     (list ($float z) ($float q)))
+		    ((complex-float-numerical-eval-p z q)
+		     (list ($float z) ($float q)))
+		    ((or (bigfloat-numerical-eval-p z q)
+			 (complex-bigfloat-numerical-eval-p z q))
+		     (list ($bfloat z) ($bfloat q))))))
+    (when args
+      (destructuring-bind (z q)
+	  (mapcar #'bigfloat:to args)
+	(when (bigfloat:>= (bigfloat:abs q) 1)
+	  (merror (intl:gettext "jacobi_theta: |q| must be less than 1; found ~M")
+		  (to q)))
+	(to (bigfloat::bf-jacobi-theta n z q))))))
+
+(def-simplifier jacobi_theta (n z q)
+  (cond
+    ((not (mnump n))
+     (give-up))
+    (t
+     (let ((j ($rationalize n))
+           result)
+       (cond
+         ((not (member j '(1 2 3 4)))
+	  (merror (intl:gettext "jacobi_theta: index must be 1, 2, 3, or 4; found ~M")
+		  n))
+         ((setf result (jacobi-theta-numerical-eval j z q))
+          result)
+         ((zerop1 q)
+          (if (<= j 2) 0 1))
+         ((and (= j 1)
+               (zerop1 z))
+          0)
+         ((and $trigsign (mminusp* z))
+          (if (= j 1)
+	      (neg (ftake* '%jacobi_theta j (neg z) q))
+	      (ftake* '%jacobi_theta j (neg z) q)))
+         (t
+          ;; If we get here, (integral) float values for n are
+          ;; converted to the integer value.  This parameter is an
+          ;; integer index representing which Jacobi theta we want.
+          (give-up :args (list j z q))))))))
