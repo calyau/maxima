@@ -6883,11 +6883,18 @@ block([f, F],
 
 /* Bug #5241: "Risch integrator drops algebraic unit from a denominator" */
 
-block([f, F],
- f : x*sin(x)*log(sin(x)+1),
- F : risch(f, x),
- if freeof('integrate, F) then block([exponentialize : true, logarc : true, logexpand : super], radcan(diff(F, x) - f)) else 'fail);
-0;
+/* The result is real. radcan cannot reduce the exponential form of its derivative to f,
+   so check the derivative at four points, two of them outside of (-%pi, %pi): */
+block([f, F, s],
+  f : x*sin(x)*log(sin(x)+1),
+  F : risch(f, x),
+  s : lambda([e], radcan(ratsimp(trigexpand(e)))),
+  if freeof('integrate, F)
+  then map(lambda([p], s(s(rectform(subst(p, diff(F, x) - f))))),
+           [[x = 2*atan(1/2)], [x = 2*atan(3)],
+            [x = 2*atan(1/2) + 2*%pi], [x = -2*atan(3) - 2*%pi]])
+  else 'fail);
+[0, 0, 0, 0]$
 
 block([f, F],
  f : (x+%i)*(%e^x+1)^2/%e^x + 1/(%e^x+%i),
@@ -8179,6 +8186,48 @@ block([fs : [%e^(log(x)/3)*cos(x)^2/x, sin(x)^2*%e^(log(x)/5)], Fs],
             [-2.3, -1.2, 1.3, 2.5])),
       Fs, fs));
 [[true, true, true, true], [true, true, true, true]]$
+
+
+/* Bug #5919: "integrate(sin(f*x+e)^3/sqrt(b*tan(f*x+e)^2+a), x) is wrong" */
+
+block([gs, Gs, ps, f],
+  gs : [(d*x+c)/(a*sin(f*x+e)+a)^2, sin(f*x+e)^3/sqrt(b*tan(f*x+e)^2+a)],
+  ps : [[a = 1, b = 2, c = 0, d = 1, e = 0, f = 1, x = 2*atan(1/2)],
+        [a = 3, b = 1/2, c = 1, d = 2, e = 0, f = 2, x = -2*atan(1/3)],
+        [a = -1, b = 2, c = -2, d = -1, e = 0, f = -1, x = 2*atan(1/2)],
+        [a = 2, b = -1/2, c = 1, d = 1, e = 0, f = 1, x = 2*atan(1/3)]],
+  Gs : map(lambda([g], integrate(g, x)), gs),
+  [map(lambda([G], freeof('integrate, G)), Gs),
+   map(lambda([i],
+              map(lambda([p],
+                         block([halfangles : true],
+                           radcan(ratsimp(trigexpand(rectform(
+                             subst(p, diff(Gs[i], x) - gs[i]))))))),
+                  ps)),
+       [1, 2])]);
+[[true, true], [[0, 0, 0, 0], [0, 0, 0, 0]]]$
+
+block([g, G],
+  g : %e^-(3*%i*atan(b*x+a))/x^4,
+  G : integrate(g, x),
+  [freeof('integrate, G),
+   map(lambda([p],
+              radcan(ratsimp(trigexpand(rectform(subst(p, diff(G, x) - g)))))),
+       [[a = 0, b = 1, x = 1/2], [a = 1/3, b = 2, x = -3], [a = -1/2, b = -3, x = 1/2]])]);
+[true, [0, 0, 0]]$
+
+block([g, G],
+  g : x*sin(x)/(1+cos(x)),
+  G : integrate(g, x),
+  [freeof('integrate, G),
+   map(lambda([p],
+              radcan(ratsimp(trigexpand(rectform(subst(p, diff(G, x) - g)))))),
+       [[x = 2*atan(1/2)], [x = 2*atan(3)], [x = -2*atan(3)]])]);
+[true, [0, 0, 0]]$
+
+/* A part of the antiderivative that is constant on each interval, here a sum of atan2 terms, is dropped: */
+integrate(1/sqrt(cos(x)^2-1), x);
+(%i*log(sin(x)^2+cos(x)^2+2*cos(x)+1)-%i*log(sin(x)^2+cos(x)^2-2*cos(x)+1))/2$
 
 
 /**************************************/

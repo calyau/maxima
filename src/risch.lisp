@@ -249,6 +249,7 @@
     ;; log(tan(x)), where that makes definite integrals very slow.
     (let ((rischp (unless (and (eq $domain '$complex) (freeof '$li yyy)) risch-var))
 	  (rp-polylogp t)
+	  (*risplit-noting* nil) (*risplit-assumed* nil) kept
 	  $logarc $exponentialize result)
      (if (let ($listconstvars) (some #'decl-complexp (cdr ($listofvars yyy))))
       ;; RISPLIT cannot turn the exponentials of a symbol declared complex or
@@ -264,30 +265,66 @@
      ;; RISPLIT can ask sign() about an expression that is not real, which
      ;; throws to SIGN-IMAG-ERR here. The integral is then left unevaluated.
      (destructuring-let (((yyy-re . yyy-im)
-                          (let ((s (let (sign-imag-errp)
+                          (let ((s (let (sign-imag-errp (*risplit-noting* t))
                                      (catch 'sign-imag-err (risplit yyy)))))
                             (if (consp s)
                               s
                               (return-from trigin1
                                 (list '(%integrate) risch-*exp risch-var))))))
-      (flet ((locally-const-p (e)
+      (labels ((locally-const-p (e)
         "E is locally constant iff its derivative vanishes."
         (let ((e (let (($exponentialize t) ($logarc t))
                    (radcan1 (resimplify e) risch-var))))
           (or (freeof risch-var e)
               (let ((d (sdiff e risch-var)) (*radcan-nogcd* t))
-                (zerop1 (radcan1 d risch-var)))))))
+                (zerop1 (radcan1 d risch-var))))))
+       (strictly-const-p (e)
+        ;; Like LOCALLY-CONST-P, but RATSIMP the derivative of E. RADCAN1 can
+        ;; take E in exponential and logarithmic form to be constant when it
+        ;; is not. RISCHINT sets ALGEBRAIC, which can make RATSIMP slow here.
+        (let (($exponentialize t) ($algebraic nil) ($gcd (car *gcdl*)))
+          (zerop1 (sratsimp (resimplify (sdiff e risch-var))))))
+       (part-const-p (e f)
+        ;; F, the same part of the integrand, is the derivative of E. Keep E,
+        ;; and push it on KEPT, if RADCAN1 leaves F nonzero, which is always
+        ;; safe. Drop E if RADCAN1 reduces F to zero, unless a split took
+        ;; something to be real or nonnegative without proof.
+        (let ((d (and f (freeof '%realpart f) (freeof '%imagpart f)
+                      (let (($errormsg nil) ($exponentialize t) ($logarc t))
+                        (car (errcatch (radcan1 (resimplify f) risch-var)))))))
+          (cond ((and d (not (zerop1 d))) (push e kept) nil)
+                ((and d (not *risplit-assumed*)) t)
+                (t (locally-const-p e))))))
       ;; Strip locally constant parts (unsolved integrals survive this).
       ;; ERRCATCH: In case of an error (occurs during test suite), treat the part
       ;; as non-constant - keeping is always safe, dropping is not.
-      (let ((yyy-re (if (car (errcatch (locally-const-p yyy-re))) 0 yyy-re))
-            (yyy-im (if (car (errcatch (locally-const-p yyy-im))) 0 yyy-im)))
+      ;; F holds the parts of the integrand, or NIL if RISPLIT fails on it.
+      (let* ((f (let ((s (let (sign-imag-errp (*risplit-noting* t) $errormsg)
+                           (car (errcatch (catch 'sign-imag-err
+                                            (risplit risch-*exp)))))))
+                  (and (consp s) s)))
+             (yyy-re (if (car (errcatch (part-const-p yyy-re (car f)))) 0 yyy-re))
+             (yyy-im (if (car (errcatch (part-const-p yyy-im (cdr f)))) 0 yyy-im))
+             ;; If both parts are kept, DOUBT holds those that LOCALLY-CONST-P would drop.
+             ;; Drop them after all where STRICTLY-CONST-P agrees.
+             (doubt (and (not (zerop1 yyy-re)) (not (zerop1 yyy-im))
+                         (remove-if-not #'(lambda (e) (car (errcatch (locally-const-p e)))) kept)))
+             (yyy-re (if (and (member yyy-re doubt) (car (errcatch (strictly-const-p yyy-re))))
+                       0 yyy-re))
+             (yyy-im (if (and (member yyy-im doubt) (car (errcatch (strictly-const-p yyy-im))))
+                       0 yyy-im))
+             ;; Both parts are kept, and LOCALLY-CONST-P would drop one.
+             (rescued (and (not (zerop1 yyy-re)) (not (zerop1 yyy-im)) doubt)))
       ;; If YYY-RE or YYY-IM contains a noun-form %REALPART or %IMAGPART, then
       ;; just work with YYY instead of YYY-RE + %i * YYY-IM.
-      (setq result (sratsimp (if (and (freeofl '%realpart (list yyy-re yyy-im))
-                                      (freeofl '%imagpart (list yyy-re yyy-im)))
-                               (add yyy-re (mul '$%i yyy-im))
-                               yyy)))))))
+      (setq result (if (and (freeofl '%realpart (list yyy-re yyy-im))
+                            (freeofl '%imagpart (list yyy-re yyy-im)))
+                     ;; With RESCUED, simplifying the sum of the parts can exhaust the heap.
+                     ;; Simplify them apart, then their sum over a common denominator.
+                     (if rescued
+                       (sratsimp ($xthru (add (sratsimp yyy-re) (mul '$%i (sratsimp yyy-im)))))
+                       (sratsimp (add yyy-re (mul '$%i yyy-im))))
+                     (sratsimp yyy)))))))
       ;; The result can contain solvable integrals. Look for this case.
       (if (isinop result '%integrate)
           ;; Found an integral. Evaluate the result again.

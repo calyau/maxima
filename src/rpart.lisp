@@ -464,11 +464,20 @@
       (destructuring-bind (r . theta) (absarg1 (add (car sp) (mul '$%i (cdr sp))))
         (risplit-expt-general-form r theta pow 0)))))
 
+;; IMPLICIT-REAL takes E to be nonnegative. While *RISPLIT-NOTING*, note that
+;; as an assumption unless csign shows it. RISPLIT calls within the check do
+;; not count.
+(defun risplit-note-nonneg (e)
+  (when (and *risplit-noting* (not *risplit-assumed*))
+    (let ((*risplit-noting* nil) (sign-imag-errp t) ($errormsg nil))
+      (unless (member (car (errcatch ($csign e))) '($pos $pz $zero))
+        (setq *risplit-assumed* t)))))
+
 ;; Split BASE^POWER into real and imaginary parts. We assume that BASE is real
 ;; and that POWER is a rational number.
 (defun risplit-expt-real^rat (base power)
   (case (cond ((mnegp base) '$neg)
-              (implicit-real '$pos)
+              (implicit-real (risplit-note-nonneg base) '$pos)
               ;; BASE is real, but can contain %i, as %i*erf(%i) does.
               ;; Use $sign not asksign.
               (t (let ((sign-imag-errp nil))
@@ -542,7 +551,7 @@
 		(not (eq (csign arg1) t)))
 	   (setq arg arg1)
 	   (if implicit-real
-	       (cons arg 0)
+	       (progn (risplit-note-nonneg arg) (cons arg 0))
 	       (let ((fact (assume `(($notequal) ,arg 0))))
 	       (unwind-protect
 			(absarg arg)
@@ -696,7 +705,9 @@
 ;;;  Perhaps the best compromise is to return 'realpart/'imagpart
 ;;;   under the control of a switch set by the integrators.  First
 ;;;   all such dependencies must be found in the integ
-	  ((and rp-polylogp (mqapplyp l) (eq (subfunname l) '$li)) (cons l 0))
+	  ((and rp-polylogp (mqapplyp l) (eq (subfunname l) '$li))
+	   (when *risplit-noting* (setq *risplit-assumed* t))
+	   (cons l 0))
 	  ((prog2 (setq op (if (eq (caar l) 'mqapply) (caaadr l) (caar l)))
 	       (decl-complexp op))
 	   (risplit-noun l))

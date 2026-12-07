@@ -1284,6 +1284,11 @@
 (defvar derivflag nil)
 (defvar *zexptsimp? nil)
 
+;; T while TRIGIN1 splits with RISPLIT. RISPLIT then sets *RISPLIT-ASSUMED* to T
+;; when it takes a part to be real, or an expression to be nonnegative, without proof.
+(defvar *risplit-noting* nil)
+(defvar *risplit-assumed* nil)
+
 ;; This is initialized in initialize-runtime-globals
 (defvar %e-val)
 ;;------------------------------------------------------------------------

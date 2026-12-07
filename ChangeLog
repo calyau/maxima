@@ -410,6 +410,7 @@ Bug fixes for numbered bugs:
 * \#5913 In itensor, idiff returns some unsimplified results, gets confused about derivative indices vs. independent variables
 * \#5914 solve() returns non-solutions and unsolved equations for roots
 * \#5916 taylor() wrong for acosh() and asech(), fails for atanh() and acoth() at 1
+* \#5919 integrate(sin(f*x+e)^3/sqrt(b*tan(f*x+e)^2+a), x) is wrong
 
 Bug fixes for unnumbered bugs:
 ------------------------------
