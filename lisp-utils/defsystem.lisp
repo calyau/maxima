@@ -176,20 +176,23 @@ the directory of *BINARY* without a device."
   (and a b (equal (namestring (pathname a)) (namestring (pathname b)))))
 
 (defun load-or-recompile (loader component binary args)
-  "Load BINARY with LOADER. If that fails, recompile COMPONENT and
-load again once."
-  (handler-case (apply loader binary args)
-    (error (condition)
-      (let ((*print-pretty* nil))
-        (format *error-output* "~&MK:DEFSYSTEM: Error loading ~A: ~A~%~
-                                ; Deleting binary and recompiling...~%"
-                binary condition))
-      (handler-case (delete-file binary)
-        (error (condition)
-          (format *error-output* "~&MK:DEFSYSTEM: Could not delete ~A: ~A~%"
-                  binary condition)))
-      (mk::compile-file-operation component t)
-      (apply loader binary args))))
+  "Load BINARY with LOADER. If BINARY does not exist or loading fails,
+delete any existing BINARY, recompile COMPONENT, and load again once."
+  (when (probe-file binary)
+    (handler-case (return-from load-or-recompile
+                    (apply loader binary args))
+      (error (condition)
+        (let ((*print-pretty* nil))
+          (format *error-output* "~&MK: Error loading ~A: ~A~%~
+                                  ; Deleting binary and recompiling...~%"
+                  binary condition))
+        (when (probe-file binary)
+          (handler-case (delete-file binary)
+            (error (condition)
+              (format *error-output* "~&MK: Could not delete ~A: ~A~%"
+                      binary condition)))))))
+  (mk::compile-file-operation component t)
+  (apply loader binary args))
 
 ;;; Installation.
 
