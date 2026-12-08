@@ -3113,7 +3113,7 @@
 
     ;; pull in required packages
     (format cmdstorage "~a~%~a~%~%~a~%~a~%~%~a~%~%"
-      "#!/usr/bin/env python"
+      "#!/usr/bin/env python3"
       "# -*- coding: UTF-8 -*-"
       "import vtk"
       "import sys"
@@ -3133,8 +3133,6 @@
     #+(or windows win32 win64)
     ($system "vtkpython " gfn)
     #-(or windows win32 win64)
-    (if (member $draw_renderer '($vtk $vtk6))
-      ($system (format nil "(python \"~a\")&" gfn))
-      ($system (format nil "(python3 \"~a\")&" gfn)))
+    ($system (format nil "(python3 \"~a\")&" gfn))
 
     '$done))
