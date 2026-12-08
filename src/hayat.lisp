@@ -2426,6 +2426,23 @@
 					     (if (eq (exp-pt temp) '$minf)
 						 (rcmone)
 					       (rcone))))))))
+	   ((and (not (signp e (exp-pt temp))) (null (switch '$asymp temp))
+		 (not dont-truncate?) (constants-beyond-trunc?)
+		 (eq mainvar-datum
+		     (if (switch 'multi temp)
+		       (get-datum (car (switch 'multi temp)))
+		       temp)))
+	    ;; Expanded at a point other than 0, VAR2^EXP starts with the
+	    ;; constant EXP-PT^EXP, so nothing of it is left where constants
+	    ;; lie beyond the truncation. The code below would drop only that
+	    ;; constant and return a power of VAR2-EXP-PT, and TSTIMES would
+	    ;; take its order for the order of VAR2^EXP, which is 0. This is
+	    ;; done only where VAR2 is truncated at the main level, the one
+	    ;; at which TAYLOR2 drops constants. At the level of another
+	    ;; variable a constant can survive, and a 0 for VAR2 would turn
+	    ;; VAR2-1 into -1.
+	    (level-rule-used)
+	    (rczero))
 	   ;; multivar expansion does not work at infinity, so
 	   ;; expansion at infinity is handled by above clause even if doing multivar.
 	   ((switch 'multi temp)	;; multivar expansion
@@ -3164,7 +3181,15 @@
 	    (when (or ;; When 1 > s we need more terms since -le*(s-1) > 0.
 		   (e> (rcone) s)
 		   (and (e> (rczero) pw) (e> s (rcone))))
-	      (setq tb (get-lexp b () 't)))
+	      (setq tb (get-lexp b () 't))
+	      ;; PW was a guess as long as TB had no variable. With kernels
+	      ;; it stays one: TB can be a series in a kernel whose level
+	      ;; is not negative while the main level is.
+	      (when (and (psp tb) (no-kernels?))
+		(let ((pw-tb (t-o-var (gvar tb))))
+		  (unless (e= pw pw-tb)
+		    (level-rule-used)
+		    (setq pw pw-tb)))))
 	    ;; The base starts with a constant after all, one that is really
 	    ;; there or a 0 that is not seen to vanish. Go on as before.
 	    (when (and tb0 (starts-with-constant? tb))
@@ -3215,7 +3240,14 @@
 
 (defun tslog (arg)
   (let ((psarg (taylor2 arg)) datum)
-   (when (rczerop psarg) (setq psarg (get-lexp arg () 't)))
+   ;; PSARG can lie beyond the truncation altogether: a variable other than
+   ;; the main one, expanded at a point other than 0 to a negative level,
+   ;; comes from VAR-EXPAND as the series w-2, say, whose only term lies
+   ;; beyond that level. Taken as it is, log(w+2) at w = 2 would become
+   ;; log(w-2). With kernels such a series is kept.
+   (when (or (rczerop psarg)
+	     (and (no-kernels?) (rczerop (pstrunc psarg)) (level-rule-used)))
+     (setq psarg (get-lexp arg () 't)))
    ;; We must ensure that the lc is non-zero since it will be inverted in pslog
    (setq psarg (strip-zeroes psarg 't))
    (do ((ps psarg (ps-lc ps)) (shift (rcone) (e* shift (rctwo))))
@@ -3224,7 +3256,14 @@
 	   (when (rczerop (setq psarg (taylor2 arg)))
 	      (setq psarg (get-lexp arg () 't)))
 	   (mapc #'(lambda (data) (pop-pw data)) datum))
-	(pslog psarg))
+	;; A log that comes out constant is the constant term of a series in
+	;; the variable of PSARG, so a negative level of that variable
+	;; drops it, unless there are kernels.
+	(let ((ans (pslog psarg)))
+	  (if (and (pscoefp ans) (not (rczerop ans)) (psp psarg) (no-kernels?)
+		   (e> (rczero) (t-o-var (gvar psarg))) (level-rule-used))
+	    (rczero)
+	    ans)))
       (push (get-datum (get-key-var (gvar ps))) datum)
       (if (and (e> (ps-le ps) (rczero))
 	       (e> (current-trunc (car datum)) (rczero)))

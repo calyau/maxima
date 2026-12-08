@@ -1149,6 +1149,36 @@ ratdisrep(taylor(1/((sec(2+z^2)-sec(2))*log(sin(z))), z, 0, -3));
 0$
 
 
+/* Bug #5881: "taylor(s/(s-1),s,1,-1) gives 0 instead of 1/(s-1)" */
+
+map('ratdisrep, [taylor(s/(s-1), s, 1, -1), taylor(s/(s^2-a^2), s, a, -1),
+                 taylor(s*exp(s)/(s-1)^2, s, 1, -1), taylor(s/(s^2+1), s, %i, -1),
+                 taylor(s/(s-1), [s], 1, -1), taylor(y*s/(s-1), s, 1, -1, y, 0, 1)]);
+[1/(s-1), 1/(2*(s-a)), %e/(s-1)^2+2*%e/(s-1), 1/(2*(s-%i)), 1/(s-1), y/(s-1)]$
+
+ratsimp(ratdisrep(taylor(x*y/((x-1)*(y-2)), [x, y], [1, 2], -1)) - (2/((x-1)*(y-2))+1/(x-1)+2/(y-2)));
+0$
+
+ratsimp(map('ratdisrep, [taylor(1/((z-1)*(w-1)), z, 1, -1, w, 1, -1), taylor(5+1/(w-1), z, 1, 0, w, 1, -1),
+                         taylor(z/((z-1)*(w-1)), z, 1, -1, w, 1, 1)])
+        - [1/((z-1)*(w-1)), 1/(w-1), 1/((z-1)*(w-1))]);
+[0, 0, 0]$
+
+ratdisrep(taylor(z/((z+sqrt(2))*(z-sqrt(2))+2)+z^2*(1+z), z, 0, 2));
+1/z+z^2$
+
+ratsimp(map('ratdisrep, [taylor(log(4+z)/(z-1)*(w+2)/(w-2), z, 1, -1, w, 2, -1),
+                         taylor(log(z+4)*log(w+4)/((z-1)*(w-2)), z, 1, -1, w, 2, -1),
+                         taylor(z^2*w*log(2+w)/((w+3)*(w-2)*sin(z-2)), z, 2, -1, w, 2, -2),
+                         taylor(log(4+w), z, 1, 0, w, 2, -1)])
+        - [4*log(5)/((z-1)*(w-2)), log(5)*log(6)/((z-1)*(w-2)), 0, 0]);
+[0, 0, 0, 0]$
+
+[ratdisrep(taylor(((1-cos(z))/z)/(2+sin(exp(-1/z^2))), z, 0, 0)),
+ tlimit((sqrt(x+1)-sqrt(x))/(1+(exp(-x)*x^10)^2)+x*exp(-x), x, inf)];
+[0, 0]$
+
+
 /* clean up & checks */
 (remvalue(m, mi, ts, old, qq, foo),0);
 0$
