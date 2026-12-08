@@ -398,6 +398,7 @@ Bug fixes for numbered bugs:
 * \#5878 Translated block variables with an assignment check behave differently from interpreted ones
 * \#5879 Translated code ignores the setter of inchar, outchar and linechar
 * \#5881 taylor(s/(s-1),s,1,-1) gives 0 instead of 1/(s-1)
+* \#5882 taylor(x^2,[x,a,0,'asymp]) misses the term a^2
 * \#5883 taylor() signals 'PSLOG: internal error' for log(x^2+x) at inf
 * \#5889 integrate(t^3*%e^(2*t^3)*%pi^(t^3), t) is wrong for t > 0
 * \#5890 Definite integral of %e^(x-1)*(x-1)^(7/3) is off by a cube root of unity
