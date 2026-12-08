@@ -3629,6 +3629,73 @@ if build_info()@lisp_name # "ECL" then
 [3, 0]$
 
 
+/* Bug #5879: "Translated code ignores the setter of inchar, outchar and linechar" */
+
+block([translate : false, old : inchar, e1, e2],
+  local(f, g, h),
+  f(v) := (inchar : v, inchar),
+  g(v) := block([inchar : v], inchar),
+  h(inchar) := inchar,
+  e1 : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  translate_or_lose(f, g, h),
+  e2 : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  [e1, is(e1 = e2), is(inchar = old)]);
+[[j, k, l, [], [], j], true, true]$
+
+block([translate : false, old : inchar, e1, e2],
+  local(f, g, h),
+  f(v) := (inchar : v, inchar),
+  g(v) := block([inchar : v], inchar),
+  h(inchar) := inchar,
+  e1 : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  compile_or_lose(f, g, h),
+  e2 : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  [e1, is(e1 = e2), is(inchar = old)]);
+[[j, k, l, [], [], j], true, true]$
+
+/* skip these tests (and fail) if Lisp = ECL because stream i/o causes "stack smashing" error
+ * see: https://sourceforge.net/p/maxima/bugs/3291/
+ */
+if build_info()@lisp_name # "ECL" then
+block([translate : false,
+       old : inchar,
+       mac_file : tempfile("rtest_translator-5879", "mac"),
+       lisp_file : tempfile("rtest_translator-5879", "lisp"),
+       s, r],
+  s : openw(mac_file),
+  printf(s, "f(v) := (inchar : v, inchar);~%g(v) := block([inchar : v], inchar);~%h(inchar) := inchar;~%"),
+  close(s),
+  translate_file(mac_file, lisp_file),
+  load(lisp_file),
+  r : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  kill(f, g, h),
+  [r, is(inchar = old)]);
+[[j, k, l, [], [], j], true]$
+
+if build_info()@lisp_name # "ECL" then
+block([translate : false,
+       old : inchar,
+       mac_file : tempfile("rtest_translator-5879", "mac"),
+       fasl_file : tempfile("rtest_translator-5879", "fasl"),
+       lisp_file : tempfile("rtest_translator-5879", "lisp"),
+       s, r],
+  s : openw(mac_file),
+  printf(s, "f(v) := (inchar : v, inchar);~%g(v) := block([inchar : v], inchar);~%h(inchar) := inchar;~%"),
+  close(s),
+  compile_file(mac_file, fasl_file, lisp_file),
+  load(fasl_file),
+  r : [f("j"), g("k"), h("l"), errcatch(f(5)), errcatch(g(5)), inchar],
+  inchar : old,
+  kill(f, g, h),
+  [r, is(inchar = old)]);
+[[j, k, l, [], [], j], true]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;

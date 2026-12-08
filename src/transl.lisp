@@ -930,6 +930,13 @@ APPLY means like APPLY.")
   (mapc #'tbind arglist)
   (destructuring-let* (((mode . nbody) (apply tr-body (cddr form) tr-body-argl))
 		       (local-declares (make-declares arglist t))
+		       ;; Let a SETTER-METHOD set each variable that has one
+		       ;; to the value bound to it, as MSET does.
+		       (setters (mapcan #'(lambda (var)
+					    (if (get var 'setter-method)
+						(list `(funcall (get ',var 'setter-method)
+								',var ,(teval var)))))
+					arglist))
 		       (body (if *local*
 				 `((let ((mlocp t))
 				     (push nil loclist)
@@ -953,6 +960,7 @@ APPLY means like APPLY.")
 	`(,mode . (lambda ,(tunbinds arglist)
 		    ,local-declares
 		    ,@easy-assigns
+		    ,@setters
 		    ,@body))
 	;; Case with arbitrary ASSIGN's.  An ASSIGN property that is not a
 	;; symbol is called through ASSIGN-CHECK, which looks it up at run
@@ -966,6 +974,7 @@ APPLY means like APPLY.")
 			      ;; [2] Check after binding, as MBIND does, so that
 			      ;; unbinding undoes side effects on the variable.
 			      ,@(mapcan #'tr-assign-check arglist temps)
+			      ,@setters
 			      ,@body)
 			    ,@temps)
 			;; [3] check when unbinding too.
@@ -1302,6 +1311,7 @@ APPLY means like APPLY.")
   (let ((var (cadr form))
 	(val (caddr form))
 	assign
+	setter
 	mode)
     (cond ((atom var)
 	   (setq mode (value-mode var) val (translate val))
@@ -1309,15 +1319,21 @@ APPLY means like APPLY.")
 	   (if (eq '$any mode)
 	       (setq mode (car val) val (cdr val))
 	       (setq val (dconv val mode)))
-	   (cons mode
-		 (if (setq assign (get var 'assign))
+	   (setq setter (get var 'setter-method))
+	   ;; With a SETTER-METHOD, the value is what it returns, as in MSET.
+	   (cons (if setter '$any mode)
+		 (if (or (setq assign (get var 'assign)) setter)
 		     ;; As in TR-LAMBDA, ASSIGN-CHECK calls a non-symbol ASSIGN.
 		     (let ((tn (tr-gensym))
 		           (assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
 		       (lambda-wrap1 tn val `(let nil
 					      (declare (special ,var ,(teval var)))
-					      (funcall ,assign-fn ',var ,tn)
-					      (setq ,(teval var) ,tn))))
+					      ,@(if assign
+						    `((funcall ,assign-fn ',var ,tn)))
+					      ,(if setter
+						 `(funcall (get ',var 'setter-method)
+							   ',var ,tn)
+						 `(setq ,(teval var) ,tn)))))
                      `(let nil (declare (special ,(teval var)))
                         (if (not (boundp ',(teval var)))
                             (add2lnc ',(teval var) $values))
