@@ -960,30 +960,35 @@ APPLY means like APPLY.")
 	(let ((temps (mapcar #'(lambda (ign) ign (tr-gensym)) arglist)))
 	  `(,mode . (lambda ,temps
 		      (unwind-protect
-			   (progn
-			     ;; [1] Check before binding.
-			     ,@(mapcan #'(lambda (var val)
-					   (let ((assign (get var 'assign)))
-					     (if assign
-					       (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
-						 (list `(funcall ,assign-fn ',var ,val))))))
-				       arglist temps)
-			     ;; [2] do the binding.
-			     ((lambda ,(tunbinds arglist)
-				,local-declares
-				,@body)
-			      ,@temps))
-			;; [2] check when unbinding too.
-			,@(mapcan #'(lambda (var)
-				      (let ((assign (get var 'assign)))
-					(if assign
-					  (let ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check)))
-					    (list `(funcall ,assign-fn ',var
-						    ;; use DTRANSLATE to
-						    ;; catch global
-						    ;; scoping if any.
-						    ,(dtranslate var)))))))
-				  arglist))))))))
+			   ;; [1] do the binding.
+			   ((lambda ,(tunbinds arglist)
+			      ,local-declares
+			      ;; [2] Check after binding, as MBIND does, so that
+			      ;; unbinding undoes side effects on the variable.
+			      ,@(mapcan #'tr-assign-check arglist temps)
+			      ,@body)
+			    ,@temps)
+			;; [3] check when unbinding too.
+			,@(mapcan #'(lambda (var val)
+				      (if (get var 'assign)
+					  ;; use DTRANSLATE to catch global
+					  ;; scoping if any.
+					  `((let ((,val ,(dtranslate var)))
+					      ,@(tr-assign-check var val)))))
+				  arglist temps))))))))
+
+(defun tr-assign-check (var val)
+  "Returns a list of the form that runs the ASSIGN check of VAR, if it has
+  one, on the value of the variable VAL. Like MSET binding or unbinding a
+  variable, the form skips the check if the value is VAR itself, unless the
+  check is NEVERSET."
+  (let ((assign (get var 'assign)))
+    (when assign
+      (let* ((assign-fn (if (symbolp assign) `(quote ,assign) ''assign-check))
+             (check `(funcall ,assign-fn ',var ,val)))
+        (list (if (eq assign 'neverset)
+                check
+                `(unless (eq ,val ',var) ,check)))))))
 
 
 (defun make-declares (varlist localp &aux (dl) (fx) (fl) specs)

@@ -392,6 +392,7 @@ Bug fixes for numbered bugs:
 * \#5873 Mode declared inside a translated function leaks into later translations
 * \#5876 translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables
 * \#5877 translate_file gives a wrong value to a top-level chained assignment like x1 : x2 : 5
+* \#5878 Translated block variables with an assignment check behave differently from interpreted ones
 * \#5883 taylor() signals 'PSLOG: internal error' for log(x^2+x) at inf
 * \#5889 integrate(t^3*%e^(2*t^3)*%pi^(t^3), t) is wrong for t > 0
 * \#5890 Definite integral of %e^(x-1)*(x-1)^(7/3) is off by a cube root of unity

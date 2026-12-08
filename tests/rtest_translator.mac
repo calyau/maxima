@@ -3585,6 +3585,50 @@ block([translate : false, r],
 [3, 5, 7, 1.5, fixnum, fixnum]$
 
 
+/* Bug #5878: "Translated block variables with an assignment check behave differently from interpreted ones" */
+
+block([translate : false, ratvars : [], e1, e2],
+  local(f, g, h, p, q),
+  f() := block([listconstvars], listconstvars : true, listconstvars),
+  g(n) := block([expop], expop : n, expop),
+  h() := block([listconstvars], [block([listconstvars : true], listconstvars), listconstvars]),
+  p(l) := block([ratvars : l], ratvars),
+  q() := block([ratwtlvl : false, ratfac : true], ratfac),
+  e1 : [f(), g(3), expop, h(), [p([b, a]), ratvars], block([ratwtlvl : 2], q())],
+  translate_or_lose(f, g, h, p, q),
+  e2 : [f(), g(3), expop, h(), [p([b, a]), ratvars], block([ratwtlvl : 2], q())],
+  kill(f, g, h, p, q),
+  [e1, is(e1 = e2)]);
+[[true, 3, 0, [true, listconstvars], [[b, a], []], true], true]$
+
+block([translate : false, ratvars : [], e1, e2],
+  local(f, g, h, p, q),
+  f() := block([listconstvars], listconstvars : true, listconstvars),
+  g(n) := block([expop], expop : n, expop),
+  h() := block([listconstvars], [block([listconstvars : true], listconstvars), listconstvars]),
+  p(l) := block([ratvars : l], ratvars),
+  q() := block([ratwtlvl : false, ratfac : true], ratfac),
+  e1 : [f(), g(3), expop, h(), [p([b, a]), ratvars], block([ratwtlvl : 2], q())],
+  compile_or_lose(f, g, h, p, q),
+  e2 : [f(), g(3), expop, h(), [p([b, a]), ratvars], block([ratwtlvl : 2], q())],
+  kill(f, g, h, p, q),
+  [e1, is(e1 = e2)]);
+[[true, 3, 0, [true, listconstvars], [[b, a], []], true], true]$
+
+if build_info()@lisp_name # "ECL" then
+  block([m : tempfile("rtest_translator", "mac"),
+         l : tempfile("rtest_translator", "lisp"), s, r],
+    s : openw(m),
+    printf(s, "g(n) := block([expop], expop : n, expop);"),
+    close(s),
+    translate_file(m, l),
+    load(l),
+    r : [g(3), expop],
+    kill(g),
+    r);
+[3, 0]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;
