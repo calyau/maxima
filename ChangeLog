@@ -3,6 +3,7 @@ Maxima 5.50-post change log
 
 Bug fixes for numbered bugs:
 ----------------------------
+* \#288 another taylor bug
 * \#1084 deftaylor
 * \#2596 error in matrix exponentiation
 * \#3091 Antiderivative of sin(x^3) is wrong by a factor of -1/2
@@ -386,6 +387,7 @@ Bug fixes for numbered bugs:
 * \#5846 integrate(cos(sqrt(x)), x) returns an exponential form
 * \#5851 limit returns infinities of the wrong sign at inf and minf
 * \#5854 taytorat and listofvars give a Lisp error for a taylor series in %e^(-x^2) or log(x)
+* \#5856 taylor(z^2/((z+1)*(z-1)+1),z,0,1) gives 0 instead of 1
 * \#5857 limit(abs(x-10^9)/x, x, inf) returns -1
 * \#5858 taylor drops terms of a product when a factor has poles in log(x)
 * \#5860 A CRE or Taylor series written by save is corrupted when loaded

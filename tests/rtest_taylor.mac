@@ -1076,6 +1076,79 @@ map('ratdisrep,
 [y/x+y, y*log(y)/x+y*log(y)+1+x*(1-1/(2*y))]$
 
 
+/* Bug #5856: "taylor(z^2/((z+1)*(z-1)+1),z,0,1) gives 0 instead of 1" */
+
+block([c : (z+1)*(z-1)+1],
+  map('ratdisrep, [taylor(z^2/c, z, 0, 1), taylor(sin(c)/c, z, 0, 1),
+                   taylor(sin(c)/c, z, 0, 2), taylor(log(1+c)/c, z, 0, 1),
+                   taylor(1/c, z, 0, -2), taylor(z^2*exp(z)/c^2, z, 0, 1)]));
+[1, 1, 1, 1, 1/z^2, 1/z^2+1/z+1/2+z/6]$
+
+ratdisrep(taylor(z^2/((z+a)*(z-a)+a^2), z, 0, 1));
+1$
+
+block([d : z^3-z^2+(z-1)*(z+1)+1],
+  [ratdisrep(taylor(z^4/d, z, 0, 1)), residue(z^2*(1+z)/d, z, 0)]);
+[z, 1]$
+
+map('ratdisrep, [taylor(z/(log(2+z)-log(2)), z, 0, 0),
+                 taylor(1/(exp(1+z)-%e), z, 0, -1),
+                 taylor(1/(cos(1+z^5)-cos(1)), z, 0, -4)]);
+[2, %e^-1/z, -1/(sin(1)*z^5)]$
+
+block([e : -1/(tan(1)*z^3)-(tan(1)^2+1)/(tan(1)^2*z)],
+  ratsimp(map('ratdisrep, [taylor(cot((z+1)*(z-1))/z^3, z, 0, -1), taylor(cot(z^2-1)/z^3, z, 0, -1),
+                           taylor(gamma(z^2+2)/z^3, z, 0, -1)])
+          - [e, e, 1/z^3+(1-%gamma)/z]));
+[0, 0, 0]$
+
+ratsimp(map('ratdisrep, [taylor(gamma((z+1)*(z-1))/z^2, z, 0, -3),
+                         taylor(gamma((z+1)*(z-1))/z^3, z, 0, -3)])
+        - [-1/z^4, (%gamma-1)/z^3-1/z^5]);
+[0, 0]$
+
+/* The denominators hide a 0, like 1/sin(2)-csc(2). Right here is an error
+   or the leading term, but not 0: */
+map(lambda([c],
+      block([r : errcatch(taylor(c[1], z, 0, c[2]))],
+        is(r = [] or abs(float(subst(z = 1/2, ratdisrep(r[1]) - c[3]))) < 1e-9))),
+    [[1/(csc(2+z^3)-csc(2)), -2, -sin(2)^2/(cos(2)*z^3)],
+     [1/(cot(1/2+z^2)-cot(1/2)), -1, -sin(1/2)^2/z^2],
+     [1/(sec(2+z^2)-sec(2)), -2, cos(2)^2/(sin(2)*z^2)]]);
+[true, true, true]$
+
+ratsimp(map('ratdisrep, [taylor((w+2)/(z*(w-1)), z, 0, -1, w, 1, -1),
+                         taylor(1/((1-z)*(1-w)), z, 0, -1, w, 0, 0),
+                         taylor(1+z+log(1+w)/w^2, z, 0, -1, w, 0, -1),
+                         taylor(exp(z)*z^2*log(1+w)*log(2+w)/w, z, 1, -1, w, 0, 0)])
+        - [3/(z*(w-1)), 0, 0, 0]);
+[0, 0, 0, 0]$
+
+/* With a kernel like %e^-(1/z^2), a constant that comes back at a negative
+   order of z can be a leading term. Only the terms free of the kernel are checked: */
+block([nokernel : lambda([s],
+                    s : expand(ratdisrep(s)),
+                    if not mapatom(s) and op(s) = "+" then apply("+", sublist(args(s), lambda([u], freeof(%e, u))))
+                    else if freeof(%e, s) then s else 0)],
+  [map(nokernel, [taylor(exp(exp(-1/z^2)/z^4)*sin(z)/z, z, 0, 3), taylor((z/sin(z))/exp(exp(-1/z^2)/z^3), z, 0, 4),
+                  taylor(z*sin(1/z)/exp(z^10*exp(-z)), z, inf, 3)]),
+   tlimit(sin((exp(-1/(x-2)^2)/(x-2)^4)/(1+(exp(-1/(x-2)^2)/(x-2)^4)^2)), x, 2, plus)]);
+[[1-z^2/6, 1+z^2/6+7*z^4/360, 1-1/(6*z^2)], 0]$
+
+/* With a kernel like log(z), a constant that a cancelling denominator
+   leaves at a negative order is not inverted either: */
+block([c : (z+1)*(z-1)+1],
+  map('ratdisrep, [taylor(z^2*log(z)/c, z, 0, 1), taylor(z^2/c+log(z), z, 0, 1),
+                   taylor(log(z)*z/(log(2+z)-log(2)), z, 0, 0), taylor(log(z)*sin(c)/c, z, 0, 0),
+                   taylor(z^3/(exp(2+z^3)-exp(2))/log(z), z, 0, 1), taylor(log(z)/c, z, 0, -1)]));
+[log(z), log(z)+1, 2*log(z), log(z), %e^-2/log(z), log(z)/z^2]$
+
+/* A hidden zero next to a kernel: the leading term has order -2, so the
+   result at order -3 is 0: */
+ratdisrep(taylor(1/((sec(2+z^2)-sec(2))*log(sin(z))), z, 0, -3));
+0$
+
+
 /* clean up & checks */
 (remvalue(m, mi, ts, old, qq, foo),0);
 0$

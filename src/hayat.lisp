@@ -2017,9 +2017,27 @@
 (defmvar $taylor_order_coefficients t
  "When `true', coefficients of taylor series will be ordered canonically.")
 
+;; The rules that drop what lies beyond a negative main truncation level
+;; (see CONSTANTS-BEYOND-TRUNC?) hold only for an expansion that adjoins no
+;; kernel such as %e^-(1/x) or log(x) to TLIST. When a kernel turns up after
+;; such a rule has changed a result, TAYLOR1 expands once more, with
+;; *KERNELS-AHEAD?* true, which keeps those rules off from the start.
+(defvar *kernels-ahead?* ())
+(defvar *level-rule-used?* ())
+
 (defun taylor1 (e tlist)
-  (declare (special *within-srf?* ))
   (setq tlist (tlist-merge (nconc (find-tlists e) tlist)))
+  ;; TAYLOR1-1 changes the data of TLIST, so a second expansion gets a copy.
+  (let* ((tlist-copy (copy-tree tlist))
+         (ans (let ((*kernels-ahead?* ()) (*level-rule-used?* ()))
+                (taylor1-1 e tlist))))
+    (if (eq ans 'kernels-ahead)
+      (let ((*kernels-ahead?* 't) (*level-rule-used?* ()))
+        (taylor1-1 e tlist-copy))
+      ans)))
+
+(defun taylor1-1 (e tlist)
+  (declare (special *within-srf?* ))
   (prog ($zerobern $simp $algebraic genpairs varlist tvars sing-tvars
 	 log-1 log%i ivars key-vars ans full-log last-exp
 	 mainvar-datum zerolist taylor_simplifier least_term? tvar-limits 
@@ -2078,6 +2096,8 @@
 	(setq mainvar-datum (car (last tlist)))
 	(mapc #'(lambda (d) (adjoin-sing-datum d)) sing-tvars)
 	(setq ans (catch 'tay-err (taylor3 e)))
+	(when (and *level-rule-used?* (kernels-in-tlist?))
+	  (return 'kernels-ahead))
 	(return
 	 (if (atom (car ans)) (tay-error (car ans) (cadr ans)) ans))))
 
@@ -2230,9 +2250,31 @@
       (or (alike1 (exp-pt (get-datum (datum-var (car l)))) (exp-pt (car l)))
 	  (return () ))))
 
-(defun taylor2  (e)
+(defun taylor2 (e)
+  ;; A constant is a term of degree 0, so a negative truncation level drops
+  ;; it (see CONSTANTS-BEYOND-TRUNC?). TAYLOR2-1 does that for a constant E,
+  ;; and this does it for a constant result. Such a result can come from a
+  ;; series whose other terms cancelled or lie beyond its truncation, since
+  ;; PSCHECK makes that series a bare constant, which PSTRUNC cannot
+  ;; truncate. Kept, it would spoil sums: expanded to degree -1, (x-1)*(x+1)
+  ;; gives -1 but 1 gives 0, so 1+(x-1)*(x+1) would get the constant term
+  ;; -1, and TSEXPT1 would take that for the leading term of its base.
+  (let ((ans (taylor2-1 e)))
+    (if (and (pscoefp ans) (not (rczerop ans)) (constants-beyond-trunc?)
+             (level-rule-used))
+      (pszero (data-gvar-o mainvar-datum) (current-trunc mainvar-datum))
+      ans)))
+
+(defun taylor2-1 (e)
  (let ((last-exp e))	    ;; lexp-non0 should be bound here when needed
-  (cond ((assolike e tlist) (var-expand e 1 () ))
+  (cond ((and (constants-beyond-trunc?) (mfree e (main-tvars)))
+	 ;; E is free of the main variables, so it is a term of degree 0
+	 ;; in them and lies beyond the truncation like a constant. Its
+	 ;; own expansion would be wrong there, since the constants in
+	 ;; it are dropped: log(w+1) would become log(w).
+	 (unless (mfree e tvars) (level-rule-used))
+	 (pszero (data-gvar-o mainvar-datum) (current-trunc mainvar-datum)))
+	((assolike e tlist) (var-expand e 1 () ))
 	((or (mnump e) (atom e) (mfree e tvars))
 	 (if (or (e> (rczero) (current-trunc mainvar-datum))
 		 (lim-zerop e))
@@ -2278,8 +2320,37 @@
 	 (newsym e))
 	(t (let ((exact-poly () ))	; Taylor series aren't exact
           (let ((ee (diff-expand e tlist)))
-            (cond ((equal (sratsimp e) (sratsimp ee)) (return-from taylor2 (prep1 ee)))
+            (cond ((equal (sratsimp e) (sratsimp ee)) (return-from taylor2-1 (prep1 ee)))
                   (t (taylor2 ee)))))))))
+
+;; The variables truncated at the main level: the variable given first to
+;; taylor, or the variables of a list given first.
+(defun main-tvars ()
+  (let ((multivar (switch 'multivar mainvar-datum)))
+    (if multivar
+      (cadr multivar)
+      (ncons (datum-var mainvar-datum)))))
+
+;; Has a kernel such as %e^-(1/x) or log(x) been adjoined to TLIST?
+(defun kernels-in-tlist? ()
+  (notevery #'(lambda (d) (tvar? (datum-var d))) tlist))
+
+;; Is this an expansion without kernels, as far as is known (see TAYLOR1)?
+(defun no-kernels? ()
+  (not (or *kernels-ahead?* (kernels-in-tlist?))))
+
+;; Records for TAYLOR1 that a rule which asks NO-KERNELS? has changed a
+;; result. Returns true.
+(defun level-rule-used ()
+  (setq *level-rule-used?* 't))
+
+;; Does a constant lie beyond the truncation? It is a term of degree 0, so
+;; it does when the main truncation level is negative. That holds only
+;; without kernels. With one, TSTIMES can expand a factor like
+;; %e^(%e^-(1/x)/x^4) at a negative main level because of the powers of x
+;; in its kernel terms, and the constant 1 it gets is the leading term.
+(defun constants-beyond-trunc? ()
+  (and (e> (rczero) (current-trunc mainvar-datum)) (no-kernels?)))
 
 (defun compatvarlist (a b c d)
    (cond ((null a) t)
@@ -2451,7 +2522,14 @@
 			  (funcall (cdr temp) arg psarg func))
 			 ((rczerop funord) fun-lc)
 			 (t (rczero))))))
-     (when (pscoefp psarg) (setq psarg (taylor2 arg)))
+     ;; ARG expands to the constant PSARG. Expand it again for the terms the
+     ;; current truncation level adds, unless constants lie beyond that
+     ;; level: there TAYLOR2 gives 0, and FUNC would be taken at 0 instead
+     ;; of at PSARG.
+     (when (pscoefp psarg)
+       (if (constants-beyond-trunc?)
+         (level-rule-used)
+         (setq psarg (taylor2 arg))))
      (when (pscoefp psarg)
        (return
 	 (cond ((null (mfree (rdis psarg) tvars))
@@ -3050,7 +3128,7 @@
 ;; Taylor's b^e, where e is independent of tvars.
 
 (defun tsexpt1 (b e)
-  (prog (s le pw tb)
+  (prog (s le pw tb tb0)
      (setq e (let ((modulus () )) ; Don't mod exponents! See WGM's bug
 	       (prog2 (mapcar		;  of 3/6/83 for an example.
 		       #'(lambda (datum)
@@ -3061,6 +3139,18 @@
 		 (mapcar #'(lambda (datum) (pop-pw datum)) tlist)))
 	   s (psfind-s e)
 	   tb (taylor2 b)
+	   ;; With a kernel the level rules are off, so a constant TB at a
+	   ;; negative main level can be the constant term that a base like
+	   ;; (z+1)*(z-1)+1 keeps while its other constants are dropped. Then
+	   ;; look for the leading term of the base, as when TB is 0, and keep
+	   ;; TB in TB0 for the case that the base does start with a constant.
+	   tb0 (and (pscoefp tb) (not (rczerop tb)) (not (no-kernels?))
+		    (e> (rczero) (current-trunc mainvar-datum))
+		    ;; Only where the constants cancel: at level 0 the base
+		    ;; expands to 0.
+		    (rczerop (let-pw mainvar-datum (rczero) (taylor2 b)))
+		    tb)
+	   tb (if tb0 (rczero) tb)
 	   pw (if (psp tb) (current-trunc (get-datum
 					   (get-key-var (gvar tb))))
 		  ;; Constant problem kludge.
@@ -3075,6 +3165,10 @@
 		   (e> (rcone) s)
 		   (and (e> (rczero) pw) (e> s (rcone))))
 	      (setq tb (get-lexp b () 't)))
+	    ;; The base starts with a constant after all, one that is really
+	    ;; there or a 0 that is not seen to vanish. Go on as before.
+	    (when (and tb0 (starts-with-constant? tb))
+	      (return (rcexpt tb0 e)))
 	    (setq le (ps-le* tb)))
 	   ((psp tb) (setq le (ps-le tb)))
 	   (t (return (rcexpt tb e))))
@@ -3151,7 +3245,7 @@
 	  (rczero))
       (progn
 	(tlist-mapc d (push-pw d (or e-start (emax (orig-trunc d) (rcone)))))
-	(do ((psexp) (i (1+ $taylordepth) (1- i)))
+	(do ((psexp) (i (1+ $taylordepth) (1- i)) (zero?))
 	    ((signp e i)
 	     (tlist-mapc d (pop-pw d))
 	     (if zerocheck?
@@ -3168,13 +3262,30 @@
 		;; ((and lexp-non0 (rczerop (le (terms psexp)))
 		;;       (mono-term? (terms psexp))))
 		(t (tlist-mapc d (pop-pw d))
+		   ;; PSEXP is the first expansion that is not 0. If it starts
+		   ;; with a constant, the expansions before it, which came
+		   ;; out 0, should have had that constant too. So it may be
+		   ;; a 0 that was not seen to vanish, like 1/sin(2)-csc(2),
+		   ;; and the leading term is not known. Expansions with
+		   ;; kernels are left alone.
+		   (when (and zerocheck? zero? (not (rczerop psexp))
+			      (no-kernels?) (starts-with-constant? psexp))
+		     (level-rule-used)
+		     (zero-test-err))
 		   (return psexp)))
+	  (setq zero? 't)
 	  (cond ((and (= i 1) e-start)
 		 (setq e-start () i 2)
 		 (tlist-mapc d (push-pw d (prog1 (e* (orig-trunc d) (current-trunc d))
 					    (pop-pw d)))))
 		(t (tlist-mapc d (push-pw d (prog1 (e* (rctwo) (current-trunc d))
 					      (pop-pw d))))))))))
+
+;; Does the series PS start with a constant, a term of degree 0 in each of
+;; its variables?
+(defun starts-with-constant? (ps)
+  (or (pscoefp ps)
+      (and (ezerop (ps-le ps)) (starts-with-constant? (ps-lc ps)))))
 
 (defun 1p (x)
   (or (equal x 1) (equal x 1.0)))
@@ -3483,6 +3594,10 @@
 
 (defun tay-depth-err ()
        (tay-err (intl:gettext "'taylordepth' exceeded while expanding:")))
+
+(defun zero-test-err ()
+  (tay-err
+   (intl:gettext "unable to tell whether a coefficient vanishes in:")))
 
 ;;;		 Subtitle TAYLORINFO
 
