@@ -41,6 +41,11 @@
 (defvar *old-integer-info* nil)
 (defvar *limit-assumptions* nil)
 
+;; True while LHOSPITAL takes the limit of a quotient of derivatives in which
+;; it has only squared a reciprocal, see LHOSPITAL-SQUARED-P. LIMIT1 then gives
+;; up instead of going on to LIMIT2 with that quotient.
+(defvar *lhospital-squared* nil)
+
 (load-macsyma-macros rzmac)
 
 (defmvar simplimplus-problems ()
@@ -1014,6 +1019,8 @@ ignoring dummy variables and array indices."
   (prog ()
      (let ((lhprogress? lhp?)
            (lhp? ())
+           (squared? *lhospital-squared*)
+           (*lhospital-squared* ())
            (ans ()))
        (cond ((setq ans (and (not (atom exp)) (getlimval exp)))
 	      (return ans))
@@ -1027,6 +1034,7 @@ ignoring dummy variables and array indices."
                 (return (simplimit (m// (simplimit n var val) dn) var val)))
                ((not (among var n))
                 (return (simplimit (m* n (simplimexpt dn -1 (simplimit dn var val) -1)) var val)))
+               (squared? (throw 'lhospital nil))
                ((and lhprogress?
                    (/#alike n (car lhprogress?))
                    (/#alike dn (cdr lhprogress?)))
@@ -2001,7 +2009,7 @@ ignoring dummy variables and array indices."
     (setq d (m*l (mapcar #'(lambda (term) (lhsimp term var val)) (cdr d)))))
   (multiple-value-bind (n d)
       (lhop-numden n d)
-    (let (const nconst dconst)
+    (let ((n0 n) (d0 d) const nconst dconst)
       (setq lhp? (and (null ind) (cons n d)))
       (multiple-value-setq (nconst n) (var-or-const n))
       (multiple-value-setq (dconst d) (var-or-const d))
@@ -2022,12 +2030,42 @@ ignoring dummy variables and array indices."
       (setq const (m* const (m// nconst dconst)))
       (simpinf (let ((ans (if ind
                               (limit2 n d var val)
-                              (limit-numden n d val))))
+                              ;; When differentiating a reciprocal has only
+                              ;; squared it, the rule has made no progress.
+                              ;; This has to be found out here, before
+                              ;; LIMIT-NUMDEN expands the square.
+                              (let ((*lhospital-squared*
+                                      (lhospital-squared-p n d n0 d0)))
+                                (limit-numden n d val)))))
                  ;; When the limit function returns, it's possible that it will return NIL
                  ;; (gave up without finding a limit). It's also possible that it will
                  ;; return something containing UND. We treat that as a failure too.
                  (when (and ans (freeof '$und ans))
                    (sratsimp (m* const ans))))))))
+
+;; LHOSPITAL has differentiated N0 and D0, and N/D is the quotient of the
+;; derivatives. The derivative of a reciprocal 1/V is -V'/V^2, which puts V^2
+;; into N/D unless V' cancels some of it, as the derivative of an exponential
+;; does. Return true when D0 is a reciprocal P/V, V is the numerator of N0/D0
+;; but for factors free of VAR, and the numerator of N/D still has V^2 in it,
+;; or likewise for N0 and the denominators. The rule has then squared one
+;; side of the quotient that it started from, and each further step would
+;; square it again. Only explicit factors count: $XTHRU puts N/D over a
+;; common denominator without expanding anything.
+(defun lhospital-squared-p (n d n0 d0)
+  (with-default-quotient-dispflags
+    (multiple-value-bind (n0-num n0-den) (num-denom-split n0)
+      (multiple-value-bind (d0-num d0-den) (num-denom-split d0)
+        (flet ((squaredp (v e)
+                 ;; E is not zero and has the factors of V^2.
+                 (and (not (zerop1 e))
+                      (freeof var ($denom (m// e (m^ v 2)))))))
+          (or (and (among var d0-den)
+                   (freeof var n0-num)
+                   (squaredp d0-den ($num ($xthru (m// n d)))))
+              (and (among var n0-den)
+                   (freeof var d0-num)
+                   (squaredp n0-den ($denom ($xthru (m// n d)))))))))))
 
 ;; Try to compute the limit of a quotient NUM/DEN, trying to massage the input
 ;; into a convenient form for LIMIT on the way.

@@ -2157,6 +2157,35 @@ limit((abs(1/x - 10^-9) - 10^-9)*x, x, inf);
 -1$
 
 
+/* Bug #5845: "limit() takes minutes or never returns for some 0/0 forms that 5.49.0 finds at once" */
+
+[limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0),
+ limit((cosh(sin(x)) - (1 + sin(x)^2/2 + sin(x)^4/24))/x^6, x, 0),
+ limit((cosh(sinh(x)) - (1 + sinh(x)^2/2))/x^3 + (sinh(sin(2*x)) - sin(2*x))/x^3, x, 0),
+ limit(x^4/(cosh(sinh(x)) - (1 + sinh(x)^2/2)), x, 0)];
+[0, 1/720, 4/3, 24]$
+
+limit(1/(1 + (cos(x)^(1/x^2)*((exp(x) - 1 - x)/x^2))^2), x, 0);
+4*%e/(4*%e + 1)$
+
+/* What limit() takes for a denominator must not follow the display flags: */
+limit((cosh(sin(x)) - (1 + sin(x)^2/2))/x^3, x, 0), exptdispflag : false;
+0$
+
+/* tanh(x)^(2*x) has modulus 1 and phase 2*%pi*x at minf, so these have no limit: */
+map(lambda([l], not freeof(ind, und, l)),
+    [limit((tanh(x)^x)^2, x, minf),
+     limit(log(1 + (tanh(x)^x)^2), x, minf),
+     limit(exp(-((tanh(x)^x)*(tanh(x)^x))^2), x, minf)]);
+[true, true, true]$
+
+/* Where L'Hospital's rule gives up, the Gruntz code takes over.
+   For these two, it needs taylor() to expand a quotient whose constants cancel: */
+[limit(x^6/(exp(sinh(x)) - (1 + sinh(x) + sinh(x)^2/2 + sinh(x)^3/6 + sinh(x)^4/24 + sinh(x)^5/120)), x, 0),
+ limit(x^6/(exp(sinh(x)) - (1 + sinh(x) + sinh(x)^2/2))^2, x, 0)];
+[720, 36]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

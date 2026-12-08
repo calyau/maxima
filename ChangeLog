@@ -384,6 +384,7 @@ Bug fixes for numbered bugs:
 * \#5841 configure: --disable-<lisp> options are ignored or make configure fail
 * \#5842 Out-of-tree build with GCL writes its object files into the source tree
 * \#5843 configure: --without-<lisp> enables the Lisp with executable "no"
+* \#5845 limit() takes minutes or never returns for some 0/0 forms that 5.49.0 finds at once
 * \#5846 integrate(cos(sqrt(x)), x) returns an exponential form
 * \#5851 limit returns infinities of the wrong sign at inf and minf
 * \#5854 taytorat and listofvars give a Lisp error for a taylor series in %e^(-x^2) or log(x)
