@@ -1454,9 +1454,10 @@ APPLY means like APPLY.")
   ;; an alist telling second order info
   ;; about APPLY(VAR,[X]), ARRAYAPPLY(F,[X]) etc.
   special
-  ;; A copy of the slot as TBIND filled it in, which TUNBIND puts back
-  ;; on the property list. MODE, VAL-MODES and SPECIAL above belong to
-  ;; the binding, and declarations inside it change them.
+  ;; A copy of the slot as TBIND filled it in, which TUNBIND and
+  ;; TUNBIND-TO put back on the property list. MODE, VAL-MODES and
+  ;; SPECIAL above belong to the binding, and declarations inside it
+  ;; change them.
   saved)
 
 (defun tr-get-mode (a)
@@ -1563,6 +1564,17 @@ APPLY means like APPLY.")
 	     (putprop1 var (tstack-slot-tbind old) 'tbind)
 	     (putprop1 var (tstack-slot-val-modes old) 'val-modes)
 	     (putprop1 var (tstack-slot-special old) 'special))))))
+
+(defun tunbind-to (stack)
+  ;; Undo the TBINDs left on TSTACK above STACK by a nonlocal exit,
+  ;; restoring the properties as TBIND found them.
+  (loop until (tailp tstack stack)
+	do (destructuring-bind (var . slot) (pop tstack)
+	     (let ((saved (tstack-slot-saved slot)))
+	       (putprop1 var (tstack-slot-mode saved) 'mode)
+	       (putprop1 var (tstack-slot-tbind saved) 'tbind)
+	       (putprop1 var (tstack-slot-val-modes saved) 'val-modes)
+	       (putprop1 var (tstack-slot-special saved) 'special)))))
 
 (defun putprop1 (name value key)
   ;; leaves property list clean after unwinding, this

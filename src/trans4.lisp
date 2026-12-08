@@ -117,7 +117,7 @@
   ;; Fateman braindamage, (MEVAL '$A), (MEVAL '(($F) $X)).
   (if lisp->lisp-tr-lambda
       (catch 'lisp->lisp-tr-lambda
-	(tr-lisp->lisp l))
+	(tunbind-on-unwind (tr-lisp->lisp l)))
       ()))
 
 (defun tr-lisp->lisp (exp)

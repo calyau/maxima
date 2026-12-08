@@ -48,7 +48,8 @@
 		      *in-translate*
 		      *untranslated-functions-called*
 		      $tr_numer
-                      *local*))
+                      *local*
+		      tstack))
 
 (defmacro bind-transl-state (&rest forms)
   ;; this binds all transl state variables to NIL.
@@ -57,7 +58,8 @@
   ;; a file, yet will only affect that file.
   ;; Called in 3 places, for compactness maybe this should be a PROGV
   ;; which references a list of variables?
-  `(let (*warned-un-declared-vars*
+  `(tunbind-on-unwind
+    (let (*warned-un-declared-vars*
 	 *warned-fexprs*
 	 *warned-mode-vars*
 	 warned-undefined-variables
@@ -70,7 +72,15 @@
 	 ($tr_numer $tr_numer)
 	 defined_variables
 	 *local*)
-    ,@forms))
+    ,@forms)))
+
+(defmacro tunbind-on-unwind (&body forms)
+  ;; If FORMS exit nonlocally, undo the TBINDs they left on TSTACK.
+  (let ((stack (gensym)) (done (gensym)))
+    `(let ((,stack tstack) (,done nil))
+       (unwind-protect
+	    (multiple-value-prog1 (progn ,@forms) (setq ,done t))
+	 (unless ,done (tunbind-to ,stack))))))
 
 (defun tr-format (sstring &rest argl &aux strs)
   (if (consp *translation-msgs-files*)

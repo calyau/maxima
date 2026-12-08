@@ -3696,6 +3696,38 @@ block([translate : false,
 [[j, k, l, [], [], j], true]$
 
 
+/* Bug #5874: "An error during translate() breaks later translations of functions with free variables" */
+
+/* An error during translation left the local nn marked as bound,
+ * so a later translation took a free nn for a lexical variable: */
+block([translate : false, e1, e2],
+  local(m, f, h),
+  m(mm) ::= error("boom"),
+  f(u) := block([nn], mode_declare(nn, fixnum), m(nn)),
+  errcatch(translate(f)),
+  h(v) := [v, nn],
+  e1 : h(1),
+  translate_or_lose(h),
+  e2 : h(1),
+  kill(m, f, h),
+  [e1, is(e1 = e2)]);
+[[1, nn], true]$
+
+/* An aborted translation keeps the global mode of a variable bound in
+ * it, even when it was bound twice and declared locally: */
+block([translate : false, r],
+  local(m, f),
+  mode_declare(nn, flonum),
+  m(mm) ::= error("boom"),
+  f(nn) := block([nn], mode_declare(nn, fixnum), for nn : 1 thru 2 do m(nn)),
+  errcatch(translate(f)),
+  r : [?get('nn, '?mode), ?get('nn, '?tbind)],
+  ?remprop('nn, '?mode),
+  kill(m, f),
+  r);
+[float, false]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;
