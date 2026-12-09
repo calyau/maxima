@@ -8230,6 +8230,37 @@ integrate(1/sqrt(cos(x)^2-1), x);
 (%i*log(sin(x)^2+cos(x)^2+2*cos(x)+1)-%i*log(sin(x)^2+cos(x)^2-2*cos(x)+1))/2$
 
 
+/* Bug #5924: "integrate(atanh(tanh(a+b*x))^(1/2)/x^(3/2), x) returns a noun form" */
+
+/* Set triginverses : false because Maxima might one day simplify atanh(tanh(x)) to x by default: */
+block([gs, Gs, triginverses : false],
+  local(a, b),
+  assume(a > 0, b > 0),
+  gs : [atanh(tanh(a+b*x))^(1/2)/x^(3/2), asinh(sinh(a+b*x))^(3/2)/x^(5/2)],
+  Gs : map(lambda([g], integrate(g, x)), gs),
+  [map(lambda([G], freeof('integrate, G)), Gs), radcan(diff(Gs, x) - ev(gs, triginverses : all))]);
+[[true, true], [0, 0]]$
+
+/* These were right before and must stay right: */
+
+block([g, G, a, halfangles : true],
+  g : %e^(2*%i*atan(a*x))/sqrt(a^2*x^2+1),
+  G : integrate(g, x),
+  [freeof('integrate, G), map(lambda([p], ratsimp(trigexpand(rectform(subst(p, diff(G, x) - g))))), [[a=2, x=-3], [a=2, x=1/2], [a=-3/2, x=2]])]);
+[true, [0, 0, 0]]$
+
+block(local(a, b),
+  assume(a > 0, b > 0),
+  diff(integrate(sqrt(atanh(coth(a+b*x)))/x^(3/2), x), x));
+sqrt(atanh(coth(b*x+a)))/x^(3/2)$
+
+block([g, G],
+  g : %e^acsch(a*x^2)/x,
+  G : integrate(g, x),
+  [freeof('integrate, G), map(lambda([p], ratsimp(logarc(rectform(subst(p, diff(G, x) - g))))), [[a=13/10, x=2/5], [a=4/5, x=3/2]])]);
+[true, [0, 0]]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

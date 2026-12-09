@@ -22,6 +22,13 @@
 (defvar *changevp* t
   "When nil prevents changevar hack")
 
+(defvar *risch-partial* nil
+  "T lets RISCHEXPVAR return partial solutions, which can leave integrals for
+  HYPERTRIGINT1 to evaluate.")
+
+(defvar *risch-partial-count* 0
+  "The number of times RISCHEXPVAR could have returned a partial solution.")
+
 (defmacro pair (al bl) `(mapcar #'cons ,al ,bl))
 
 ;; internal representation of risch expressions: list with canonical rational
@@ -144,7 +151,20 @@
      (cond (risch-trigint
 	    (return (trigin1 exp risch-intvar)))
 	   (risch-hypertrigint
-	    (return (hypertrigint1 exp risch-intvar t)))
+	    (let* ((n *risch-partial-count*)
+		   (r (hypertrigint1 exp risch-intvar t)) p)
+	      ;; If that leaves an integral and RISCHEXPVAR could have used a
+	      ;; partial solution, try again with partial solutions, and take
+	      ;; that result if it leaves none. Otherwise the second try would
+	      ;; repeat the first, as it would inside another second try. Only
+	      ;; if EXP has a hyperbolic function, for which RISCHFORM sets
+	      ;; $EXPONENTIALIZE, not only inverse ones.
+	      (when (and (isinop r '%integrate) (> *risch-partial-count* n)
+			 $exponentialize (not *risch-partial*))
+		(setq p (let ((*risch-partial* t) ($errormsg nil))
+			  (car (errcatch
+				(hypertrigint1 exp risch-intvar t))))))
+	      (return (if (and p (not (isinop p '%integrate))) p r))))
 	   (risch-operator
 	    (go noun)))
      (multiple-value-setq (risch-y risch-operator)
@@ -903,6 +923,17 @@
 	    (go l2)))
      (multiple-value-setq (risch-y risch-m)
        (lsa wl))
+     ;; The top equation, the last row of WL, has no unknowns. If it is the
+     ;; only row that LSA finds inconsistent and the others have a solution,
+     ;; that is a partial one. RISCHEXPLOG, which calls this via
+     ;; EXPPOLYCONTROL, checks the remainder.
+     (when (and (null flag) (eq risch-y 'inconsistent)
+		(equal (cadr risch-m) (list (length wl))))
+       (multiple-value-bind (y m) (lsa (butlast wl))
+	 (unless (member y '(inconsistent singular))
+	   (incf *risch-partial-count*)
+	   (when *risch-partial*
+	     (setq risch-y y risch-m m)))))
      ;; LSA calls the system singular when it has more than one solution.
      ;; Here the antiderivatives those solutions give differ only by a
      ;; constant, so any one of them will do, and the DOWN2 walk finds one.
