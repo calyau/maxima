@@ -3513,6 +3513,16 @@ with_answers([sign((a/e-b/e^2)^2-a^2/e^2+2*a*b/e^3-b^2/e^4) = zero, sign(e) = po
 [zero, pos]$
 
 
+/* Bug #5247: "assume(x>2)$ sign(%e^x - %e^2); -> stack overflow"
+   (not testing the answer itself, because it is too unspecific) */
+
+block([x],
+  local(x),
+  assume(x > 2),
+  not emptyp(errcatch(sign(%e^x - %e^2))));
+true;
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

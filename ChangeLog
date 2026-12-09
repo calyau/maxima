@@ -106,6 +106,7 @@ Bug fixes for numbered bugs:
 * \#5242 rectform(acoth(0)) and acoth(0.0) cause division by zero error, but should be -%i*%pi/2
 * \#5244 logabs:true applies abs to a complex log argument, collapsing the antiderivative to zero
 * \#5245 integrate merges two even roots without a sign guard
+* \#5247 assume(x>2)$ sign(%e^x - %e^2); -> stack overflow
 * \#5249 integrate(%e^(2*x)*tan(%e^x)^2,x) is non-real
 * \#5254 limit(gamma_incomplete(-1,x), x, 0, plus) -> minf
 * \#5255 limit(1/x+%i/sqrt(x), x, 0, plus) -> inf
