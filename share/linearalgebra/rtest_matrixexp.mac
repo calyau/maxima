@@ -326,6 +326,21 @@ block([mat : matrix([1,2,3],[3,2,0],[1,2,1])],
    matrixfun(lambda([q],q^3), mat) - mat^^3);
 matrix([0,0,0],[0,0,0],[0,0,0])$
 
+
+/* Bug #5708: "matrixfun gives wrong results for matrices with %i (final simplification runs at domain: real)" */
+
+block([m : %i*matrix([1,2,3],[3,2,0],[1,2,1]), d],
+  d : float(rectform(matrixfun(lambda([x], exp(x)), m) - matrixexp(m))),
+  is(lmax(map(lambda([r], lmax(map(cabs, r))), args(d))) < 1.0e-10));
+true$
+
+block([m : %i*matrix([1,2,3],[3,2,0],[1,2,1]), d],
+  d : float(rectform(matrixfun(lambda([x], sin(x)), m)
+                     - (matrixexp(%i*m) - matrixexp(-%i*m))/(2*%i))),
+  is(lmax(map(lambda([r], lmax(map(cabs, r))), args(d))) < 1.0e-10));
+true$
+
+
 (kill(s,m,mat,xxx,zzz,rrr,xequal,check), 0);
 0$
 

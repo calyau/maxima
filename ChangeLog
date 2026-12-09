@@ -297,6 +297,7 @@ Bug fixes for numbered bugs:
 * \#5705 ((-1)^(1/6))^2 simplifies to -1
 * \#5706 (-2*%i)^(1/3) simplifies to the wrong cube root
 * \#5707 ratsimp treats sqrt(x) and x^(1/4) as unrelated
+* \#5708 matrixfun gives wrong results for matrices with %i (final simplification runs at domain: real)
 * \#5709 sign(sqrt(2*y)-y) exhausts the control stack with radexpand:false
 * \#5710 ((-2)^(1/6))^2 simplifies to the real root (-2)^(1/3) with radexpand : false
 * \#5711 integrate() reads c^3 as c+3 in (c-c*x)^3/((1-x)^3*sqrt(1-x^2))
