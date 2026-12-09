@@ -128,6 +128,7 @@ Bug fixes for numbered bugs:
 * \#5278 killcontext doesn't always refuse to kill an active context
 * \#5280 csch/sech/coth don't simplify at inverse hyperbolic arguments
 * \#5281 Float atan and acot take the other side of their branch cuts from bigfloat and exact evaluation
+* \#5282 integrate(tan(x)/sqrt(1+tan(x)^4),x) is complex and wrong for every real x
 * \#5283 bfloat(acos(%i)), bfloat(asec(%i)), bfloat(acosh(%i)) and bfloat(asech(%i)) don't evaluate
 * \#5284 logarc doesn't handle acoth(0) and (under %piargs : false) acot(0)
 * \#5286 Float atanh/acoth at +-1.0

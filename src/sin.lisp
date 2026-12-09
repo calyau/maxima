@@ -1914,7 +1914,7 @@
 ;; This appears to be the implementation of Method 6, pp.82 in Moses' thesis.
 
 (defun trigint (expr var2)
-  (prog (y repl y1 y2 *yy* z m n *yz*)
+  (prog (y repl y1 y2 *yy* z m n *yz* ans)
      (declare (special *yy* *yz*))
      ;; Transform trig(x) into trig* (for simplicity?)  Convert cot to
      ;; tan and csc to sin.
@@ -2077,7 +2077,7 @@
      ;; this allows Maxima to correctly compute many definite integrals involving
      ;; trigonometric functions, e.g., integrate((1-cos(x))^(3/2), x, 0, 2*%pi).
      (setq *risch-use-triginv-all* t)
-     (return
+     (setq ans
        ;; Do not integrate for the global variable VAR, but substitute it.
        ;; This way assumptions on VAR, like those of DEFINT, apply to NEWVAR
        ;; only through REPL, the expression it stands for. See Bug 3085498.
@@ -2086,7 +2086,24 @@
                    newvar
                    (integrator (maxima-substitute newvar 'x y) newvar)
                    var2
-                   expr)))))
+                   expr)))
+     ;; If the substitution z = sin(x) leaves an unevaluated integral,
+     ;; try z = cos(x).
+     ;; Case IV tries the z = sin(x) case first. Some integrands match
+     ;; both cases, but the sine substitution may leave an integral
+     ;; unevaluated. MONSTERTRIG then rejects the result, and the
+     ;; enclosing INTEGRATOR may fall back to RISCHINT on the original
+     ;; integrand, potentially producing incorrect or very complicated
+     ;; results. An example is tan(x)/sqrt(1+tan(x)^4).
+     (when (and (isinop ans '%integrate) (eq (caar repl) '%sin)
+                ;; Check whether the original integrand also matches the cosine
+                ;; case. M2 sets *YY* and *YZ*, which GET3 uses to construct the
+                ;; transformed integrand for this substitution.
+                (m2 y1 '((coeffpt) (c rat1 cos* sin* -1)
+                         ((mexpt) sin* (n odd1 -1)))))
+       (setq repl (list '(%cos) var2))
+       (go get3))
+     (return ans)))
 
 (defmvar $integration_constant_counter 0)
 (defmvar $integration_constant '$%c)

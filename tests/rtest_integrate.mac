@@ -8261,6 +8261,22 @@ block([g, G],
 [true, [0, 0]]$
 
 
+/* Bug #5282: "integrate(tan(x)/sqrt(1+tan(x)^4),x) is complex and wrong for every real x" */
+
+integrate(tan(x)/sqrt(1+tan(x)^4), x);
+-asinh((4*cos(x)^2-2)/2)/2^(3/2)$
+
+block([f : tan(x)/sqrt(1+tan(x)^4)],
+  is(abs(float(integrate(f, x, 1, 2)) - quad_qags(f, x, 1, 2)[1]) < 1e-16));
+true$
+
+block([f : tan(x)/sqrt(1+tan(x)^4), F, dF],
+  F : integrate(f, x),
+  dF : diff(F, x),
+  if freeof('integrate, F) then radcan(exponentialize(dF - f)) else 'fail);
+0$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/
