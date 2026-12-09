@@ -24,6 +24,11 @@ endif
 
 SUBDIRS = $(ES_DIR) $(PT_DIR) $(PT_BR_DIR) $(DE_DIR) $(JA_DIR) $(RU_DIR)
 
+# A translated manual takes the chapters it does not translate from the
+# .texi files that m4 makes here, and SUBDIRS are made before this
+# directory, so make those files first.
+BUILT_SOURCES = $(patsubst $(srcdir)/%.texi.m4,%.texi,$(wildcard $(srcdir)/*.texi.m4))
+
 info_TEXINFOS = #maxima.texi
 maxima_TEXINFOS = include-maxima.texi category-macros.texi Introduction.texi \
  Bugs.texi Help.texi Command.texi DataTypes.texi Constants.texi Lists.texi \
