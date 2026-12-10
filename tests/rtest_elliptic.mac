@@ -3790,3 +3790,17 @@ block([w : carlson_rj(bfloat(1/8 - 1/8*%i), bfloat(1/16 + 1/128*%i), bfloat(1), 
 
 (fpprec:oldfpprec, kill(oldfpprec, closeto_relerr), done);
 done;
+
+/* elliptic_pi with an imaginary phi past the pole of the integrand
+ * called BF-RJ with complex bigfloats of zero imaginary part, which
+ * its real-argument branch sorted with <, a Lisp error.  phi is on a
+ * branch cut there, so only the imaginary part, the same on both
+ * sides of the cut, is checked: i times the Cauchy principal value of
+ * integrate(1/((1-63/50*sinh(s)^2)*sqrt(1+2/5*sinh(s)^2)),s,0,427/500),
+ * negated, from quad_qawc.
+ */
+block([w : rectform(elliptic_pi(bfloat(-63/50), -bfloat(427/500)*%i,
+                                bfloat(2/5)))],
+  [bfloatp(imagpart(w)),
+   is(abs(imagpart(w) + 1.2274172877945866b0) < 1b-12)]);
+[true, true];

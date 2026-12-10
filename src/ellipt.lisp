@@ -1234,9 +1234,14 @@
            ;; Gcl Version_2_7_2pre15 has a buggy sort function that
            ;; doesn't actually sort the args here.  But 2.6.14 works.
            ;; Use stable-sort which works fine everywhere.
+           ;;
+           ;; The args can be complex numbers with a zero imaginary
+           ;; part, which < does not accept, so use their real parts.
 	   (destructuring-bind (xn yn zn)
-	       (stable-sort (list xn yn zn) #'<)
-	     (let* ((pn (+ yn (* (- zn yn) (/ (- yn xn) (+ yn qn)))))
+	       (stable-sort (list (realpart xn) (realpart yn) (realpart zn))
+			    #'<)
+	     (let* ((qn (realpart qn))
+		    (pn (+ yn (* (- zn yn) (/ (- yn xn) (+ yn qn)))))
 		    (s (- (* (- pn yn) (bf-rj1 xn yn zn pn))
 			  (* 3 (bf-rf xn yn zn)))))
 	       (setf s (+ s (* 3 (sqrt (/ (* xn yn zn)
