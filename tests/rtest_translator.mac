@@ -3617,7 +3617,7 @@ block([translate : false, ratvars : [], e1, e2],
 
 if build_info()@lisp_name # "ECL" then
   block([m : tempfile("rtest_translator", "mac"),
-         l : tempfile("rtest_translator", "lisp"), s, r],
+         l : tempfile("rtest_translator", "LISP"), s, r],
     s : openw(m),
     printf(s, "g(n) := block([expop], expop : n, expop);"),
     close(s),
@@ -3664,7 +3664,7 @@ if build_info()@lisp_name # "ECL" then
 block([translate : false,
        old : inchar,
        mac_file : tempfile("rtest_translator-5879", "mac"),
-       lisp_file : tempfile("rtest_translator-5879", "lisp"),
+       lisp_file : tempfile("rtest_translator-5879", "LISP"),
        s, r],
   s : openw(mac_file),
   printf(s, "f(v) := (inchar : v, inchar);~%g(v) := block([inchar : v], inchar);~%h(inchar) := inchar;~%"),
