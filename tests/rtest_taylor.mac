@@ -1192,6 +1192,34 @@ map('ratdisrep, [taylor(x^2+x+1, [x, 0, -1, 'asymp]), taylor(x^2+x+1, [x, 0, 0, 
 [x^2+x, x^2+x+1, x+1+1/x, x+1/(2*x)]$
 
 
+/* Bug #5849: "taylor() gives wrong results once log(x) is part of the series" */
+
+map('ratdisrep,
+    [taylor(x^6*(1/x+1/x^2)^3*log(x), x, 0, 2),
+     taylor(atan(1/(x*(1+x^6*(1/x+1/x^2)^3))), x, 0, 2),
+     taylor(atan(1/(x^2+x*(x^6*(1/x+1/x^2)^3)^2)), x, 0, 2),
+     taylor(log(x)*sqrt(x^6+x^7)/x^3, x, 0, 2)]);
+[log(x)+3*log(x)*x+3*log(x)*x^2, %pi/2-2*x-3*x^2, %pi/2-x-7*x^2, log(x)+log(x)*x/2-log(x)*x^2/8]$
+
+map('ratdisrep,
+    [taylor(x^6*(1/x+1/x^2)^3*y, [x, 0, 2], [y, 0, 5]),
+     taylor(x^8*(1/x+1/x^2)^3*y, [x, 0, 5], [y, 0, 2]),
+     taylor(y^8*(1/y+1/y^2)^3*x, [x, 0, 2], [y, 0, 5]),
+     taylor(y*sqrt(x^6+x^7)/x^3, [x, 0, 2], [y, 0, 5])]);
+[y+3*y*x+3*y*x^2, y*x^2+3*y*x^3+3*y*x^4+y*x^5, (y^2+3*y^3+3*y^4+y^5)*x, y+y*x/2-y*x^2/8]$
+
+map('ratdisrep,
+    [taylor(log(x)*gamma_incomplete_lower(2, x), x, 0, 3),
+     taylor(log(x)*gamma_incomplete(2, x), x, 0, 3)]);
+[log(x)*x^2/2-log(x)*x^3/3, log(x)-log(x)*x^2/2+log(x)*x^3/3]$
+
+[tlimit(atan(exp(x)/x^5), x, inf), tlimit(atan(exp(x)/x^6), x, inf), tlimit(atan(-exp(x)/x^5), x, inf)];
+[%pi/2, %pi/2, -%pi/2]$
+
+[tlimit(atan(exp(1/x)*x^5), x, 0, plus), tlimit(atan(-exp(1/x)*x^6), x, 0, plus)];
+[%pi/2, -%pi/2]$
+
+
 /* clean up & checks */
 (remvalue(m, mi, ts, old, qq, foo),0);
 0$

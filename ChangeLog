@@ -389,6 +389,7 @@ Bug fixes for numbered bugs:
 * \#5843 configure: --without-<lisp> enables the Lisp with executable "no"
 * \#5845 limit() takes minutes or never returns for some 0/0 forms that 5.49.0 finds at once
 * \#5846 integrate(cos(sqrt(x)), x) returns an exponential form
+* \#5849 taylor() gives wrong results once log(x) is part of the series
 * \#5851 limit returns infinities of the wrong sign at inf and minf
 * \#5854 taytorat and listofvars give a Lisp error for a taylor series in %e^(-x^2) or log(x)
 * \#5856 taylor(z^2/((z+1)*(z-1)+1),z,0,1) gives 0 instead of 1

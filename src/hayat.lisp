@@ -2581,7 +2581,12 @@
 		  (let ((ans (atrigh arg func)) (sgn nil) (c0 nil))
 		    (when (and (eq funame '%atan)
 				       (member (setq sgn (ps-lt-sign psarg)) '($pos $neg)))
-			  (setq c0 (rcdisrep (if (psp ans) (psterm (terms ans) (rczero)) ans)))
+			  (setq c0 (if (psp ans) (psterm (terms ans) (rczero)) ans))
+			  ;; A constant term that is a series in a weaker variable
+			  ;; like log(x) means that ATRIGH has not found the
+			  ;; expansion.
+			  (unless (pscoefp c0) (unfam-sing-err))
+			  (setq c0 (rcdisrep c0))
 			    ;; force the constant term to sgn * %pi/2
 			    (setq ans (psplus ans
 					              (taylor2 (m- (if (eq sgn '$neg)
@@ -2804,7 +2809,8 @@
     (if (and
 	 (eq ($sign s) '$pos)
 	 (let (($errormsg nil))
-	  (zerop1 (car (errcatch ($limit z (caar tlist) (exp-pt (car tlist))))))))
+	  (zerop1 (car (errcatch ($limit z (car tvars)
+					 (exp-pt (get-datum (car tvars)))))))))
 	(taylor2 `((mplus) ((%gamma) ,s)
 		   ((mtimes) -1 ((%gamma_incomplete_lower) ,s ,z))))
 	(taylor2 (diff-expand `((,func) . ,arg)
@@ -2822,7 +2828,7 @@
 (defun gamma-lower-trans (arg func)
   (let ((s (car arg))
 	(z (cadr arg)))
-    (if (zerop1 ($limit z (caar tlist) (exp-pt (car tlist))))
+    (if (zerop1 ($limit z (car tvars) (exp-pt (get-datum (car tvars)))))
 	(taylor2 `((mtimes)
 		   ((mexpt) ,z ,s)
 		   ((%sum)
@@ -3178,8 +3184,13 @@
 	   tb (if tb0 (rczero) tb)
 	   pw (if (psp tb) (current-trunc (get-datum
 					   (get-key-var (gvar tb))))
-		  ;; Constant problem kludge.
-		  (if (rczerop tb) (current-trunc (car tlist)) (rczero))))
+		  ;; Constant problem kludge. A zero series does not tell in
+		  ;; which variable it was truncated, so take the lowest
+		  ;; truncation level.
+		  (if (rczerop tb)
+		    (reduce #'emin tlist
+			    :key #'(lambda (d) (current-trunc d)))
+		    (rczero))))
      (if (floatp (car s))
 	 (setq s (maxima-rationalize (quot (car s) (cdr s)))))
      ;; We must ensure that the lc is non-zero since it will be inverted in
@@ -3197,7 +3208,11 @@
 		(let ((pw-tb (t-o-var (gvar tb))))
 		  (unless (e= pw pw-tb)
 		    (level-rule-used)
-		    (setq pw pw-tb)))))
+		    (setq pw pw-tb))))
+	      ;; A series in a variable that is no kernel has its own level.
+	      (when (and (psp tb) (not (no-kernels?))
+			 (tvar? (get-key-var (gvar tb))))
+		(setq pw (t-o-var (gvar tb)))))
 	    ;; The base starts with a constant after all, one that is really
 	    ;; there or a 0 that is not seen to vanish. Go on as before.
 	    (when (and tb0 (starts-with-constant? tb))
