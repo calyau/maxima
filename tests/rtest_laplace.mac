@@ -690,6 +690,17 @@ s^((-z)-1)*gamma(z+1);
 0;
 
 
+/* Bug #5944: "laplace() and specint() treat exp(-t^2-1/t^2) as exp(-2*t^2)" */
+
+[laplace(exp(-t^2-1/t^2), t, s), laplace(exp(-2*t^2+3*t^(1/3)), t, s)];
+['laplace(exp(-t^2-1/t^2), t, s), 'laplace(exp(-2*t^2+3*t^(1/3)), t, s)]$
+
+laplace(t^2*exp(-t^2-1/t), t, s);
+'diff('laplace(exp(-t^2-1/t), t, s), s, 2)$
+
+
+/* Clean up - leave this at the end of the file! */
+
 (remove (n, integer), killcontext (mycontext));
 done;
 

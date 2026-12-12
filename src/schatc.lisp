@@ -371,9 +371,35 @@
 		(restore))
 	       (ind (restore1))
 	       (t (restore2) q))))
+    (push-context)
     (cond ((null (m1 (cadr z) zz))	;THIS IS THE DO BODY
+	   (restore)
 	   (setq z (cdr z)))
-	  ((sav&del z)))))
+	  ((coeffpt-conflict-p (cadr p))
+	   ;; This term binds a variable differently from an earlier term,
+	   ;; so its coefficient can't be added to theirs. Undo the match
+	   ;; and leave the term for the rest of the pattern.
+	   (restore)
+	   (setq z (cdr z)))
+	  (t (restore2)
+	     (sav&del z)))))
+
+;; True if a binding in the innermost context disagrees with a binding of
+;; the same variable in the context below it. The coefficient variable of
+;; the COEFFPT pattern ALA is exempt: its values are summed.
+(defun coeffpt-conflict-p (ala)
+  (let ((name (if (eq (car ala) 'var*) (caddr ala) (car ala)))
+        (outer (cdr (member nil (cdr *schatc-ans*)))))
+    (do ((y (cdr *schatc-ans*) (cdr y)))
+        ((null (car y)) nil)
+      (let ((b (car y)))
+        (when (and (consp b) (symbolp (car b)) (not (eq (car b) name)))
+          (do ((w outer (cdr w)))
+              ((or (null w) (null (car w))))
+            (when (and (consp (car w)) (eq (caar w) (car b))
+                       (not (or (equal (cdar w) (cdr b))
+                                (alike1 (cdar w) (cdr b)))))
+              (return-from coeffpt-conflict-p t))))))))
 
 (defun zepow (e p fl)		    ;FL=NIL INDICATES A RECURSIVE CALL
     (and fl (push-context))		;SO ANS SHOULD NOT BE MARKED

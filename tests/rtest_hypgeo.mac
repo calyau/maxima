@@ -2389,6 +2389,24 @@ specint(exp(-x^2)*log(x^2+1), x);
 'specint(%e^-x^2*log(x^2+1),x)$
 
 
+/* Bug #5944: "laplace() and specint() treat exp(-t^2-1/t^2) as exp(-2*t^2)" */
+
+block([p],
+  local(p),
+  assume(p > 0),
+  [specint(exp(-p*t-t^2-sqrt(t)), t), specint(exp(-p*t)*unit_step(t+1)*exp(-t^2-sqrt(t)), t)]);
+['specint(exp(-p*t-t^2-sqrt(t)), t), 'specint(exp(-p*t)*unit_step(t+1)*exp(-t^2-sqrt(t)), t)]$
+
+/* Terms that differ only in their coefficients are still added up: */
+block([p],
+  local(p),
+  assume(p > 0),
+  ratsimp(specint(a*exp(-p*t-t^2)+b*exp(-p*t-t^2), t) - (a+b)*sqrt(%pi)*exp(p^2/4)*(1-erf(p/2))/2));
+0$
+
+
+/* Clean up - leave this at the end of the file! */
+
 kill(all);
 done;
  
