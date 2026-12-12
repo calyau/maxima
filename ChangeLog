@@ -425,6 +425,7 @@ Bug fixes for numbered bugs:
 * \#5919 integrate(sin(f*x+e)^3/sqrt(b*tan(f*x+e)^2+a), x) is wrong
 * \#5924 integrate(atanh(tanh(a+b*x))^(1/2)/x^(3/2), x) returns a noun form
 * \#5944 laplace() and specint() treat exp(-t^2-1/t^2) as exp(-2*t^2)
+* \#5949 integrate() fails on log-exp integrals with more than one constant factor
 
 Bug fixes for unnumbered bugs:
 ------------------------------
