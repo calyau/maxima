@@ -699,6 +699,28 @@ laplace(t^2*exp(-t^2-1/t), t, s);
 'diff('laplace(exp(-t^2-1/t), t, s), s, 2)$
 
 
+/* Bug #5950: "laplace() fails on atan, bessel_k and whittaker_w of c*t when c has several factors" */
+
+block([a, b],
+  local(a, b),
+  assume(a > 0, b > 0),
+  [laplace(bessel_k(0, 2*a*t), t, s), laplace(bessel_k(0, a*b*t), t, s)]);
+[acosh(s/(2*a))/sqrt(s^2-4*a^2), acosh(s/(a*b))/sqrt(s^2-a^2*b^2)]$
+
+block([a, b],
+  local(a, b),
+  assume(a > 0, b > 0),
+  [laplace(atan(2*a*t), t, s), laplace(atan(a*b*t), t, s)]);
+[(expintegral_ci(s/(2*a))*sin(s/(2*a))+cos(s/(2*a))*(%pi/2-expintegral_si(s/(2*a))))/s,
+ (expintegral_ci(s/(a*b))*sin(s/(a*b))+cos(s/(a*b))*(%pi/2-expintegral_si(s/(a*b))))/s]$
+
+block([a, b],
+  local(a),
+  assume(a > 0),
+  ratsimp(laplace(t*whittaker_w(0, 1/2, 2*a*t), t, s) - subst(a = 2*a, laplace(t*whittaker_w(0, 1/2, a*t), t, s))));
+0$
+
+
 /* Clean up - leave this at the end of the file! */
 
 (remove (n, integer), killcontext (mycontext));

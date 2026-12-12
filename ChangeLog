@@ -426,6 +426,7 @@ Bug fixes for numbered bugs:
 * \#5924 integrate(atanh(tanh(a+b*x))^(1/2)/x^(3/2), x) returns a noun form
 * \#5944 laplace() and specint() treat exp(-t^2-1/t^2) as exp(-2*t^2)
 * \#5949 integrate() fails on log-exp integrals with more than one constant factor
+* \#5950 laplace() fails on atan(2*a*t), bessel_k(0, 2*a*t) and similar
 
 Bug fixes for unnumbered bugs:
 ------------------------------

@@ -2658,7 +2658,7 @@
 (defun m2-a*t (expr var2)
   (m2 expr
    `((mplus)
-     ((mtimes) (u alike1 ,var2) (a free ,var2))
+     ((mtimes) (u alike1 ,var2) ((coefftt) (a free ,var2)))
      ((coeffpp) (c equal 0)))))
 
 ;; Recognize a*t+b with a, b free of t
