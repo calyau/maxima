@@ -10,11 +10,11 @@
 # If no further patches are needed, you should get a
 # updated setup-file automatically.
 
-set(TCLVERSION "9.0.4")
-set(TKVERSION  "9.0.4")
+set(TCLVERSION "9.0.5")
+set(TKVERSION  "9.0.5")
 
-set(TCL_MD5 "6c409d091c8f85f8601957bb6e77c8b3")
-set(TK_MD5  "1b133d4ddf3dec2c01340cdc68c87096")
+set(TCL_MD5 "756e8485ef3e9d72706eb7441ae95938")
+set(TK_MD5  "eec8f0a5156c9521713bcfb6a5e0c602")
 
 set(TCL_URL "https://prdownloads.sourceforge.net/tcl/tcl${TCLVERSION}-src.tar.gz")
 set(TK_URL  "https://prdownloads.sourceforge.net/tcl/tk${TKVERSION}-src.tar.gz")
