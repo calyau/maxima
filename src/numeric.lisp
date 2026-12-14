@@ -2064,6 +2064,21 @@
   (frob <=)
   (frob >=))
 
+;;; SQR, CUBE - External
+;;;
+;;;   Compute x^2 and x^3 by multiplication.  For CL numbers, EXPT may
+;;; use exp and log for a complex argument, which can give a result
+;;; with rounding noise in place of an exact or signed zero.  For
+;;; example, the imaginary part of (SQR #C(0d0 2d0)) is a zero with
+;;; the sign of 2d0.
+(defun sqr (x)
+  "Square of X, computed as (* X X)."
+  (* x x))
+
+(defun cube (x)
+  "Cube of X, computed as (* X X X)."
+  (* x x x))
+
 (defmethod integer-decode-float ((x cl:float))
   (cl:integer-decode-float x))
 

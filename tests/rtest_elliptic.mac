@@ -3804,3 +3804,34 @@ block([w : rectform(elliptic_pi(bfloat(-63/50), -bfloat(427/500)*%i,
   [bfloatp(imagpart(w)),
    is(abs(imagpart(w) + 1.2274172877945866b0) < 1b-12)]);
 [true, true];
+
+/* BIGFLOAT::SQR and BIGFLOAT::CUBE, used by the elliptic code,
+ * multiply.  For z = #C(0d0 b), the imaginary part of SQR(z) is a
+ * zero with the sign of b.
+ */
+block([sqr : ?intern("SQR", "BIGFLOAT"), cube : ?intern("CUBE", "BIGFLOAT"),
+       bf : ?intern("BIGFLOAT", "BIGFLOAT"), z, w],
+  z : ?funcall(sqr, ?complex(0.0, -2.0)),
+  w : ?funcall(cube, ?complex(0.0, -2.0)),
+  [?realpart(z), ?imagpart(z), ?float\-sign(?imagpart(z)),
+   ?float\-sign(?imagpart(?funcall(sqr, ?complex(0.0, 2.0)))),
+   ?realpart(w), ?imagpart(w),
+   ?funcall(sqr, 3), ?funcall(sqr, -1.5),
+   ?to(?funcall(sqr, ?funcall(bf, 3))),
+   ?to(?funcall(sqr, ?funcall(bf, 1, 2))),
+   ?to(?funcall(cube, ?funcall(bf, 1, 2)))]);
+[-4.0, 0.0, -1.0, 1.0, 0.0, 8.0, 9, 2.25, 9.0b0, 4.0b0*%i-3.0b0, -2.0b0*%i-1.1b1];
+
+/* SF bug #5927: for an imaginary phi on a branch cut, float elliptic_f
+ * and elliptic_pi took the side picked by the rounding noise of
+ * (EXPT Z 2), so they were not odd in phi.  The elliptic_f value is
+ * mpmath's ellipf(2j, -0.7).
+ */
+block([f1 : rectform(elliptic_f(2.0*%i, -0.7)),
+       f2 : rectform(elliptic_f(-2.0*%i, -0.7)),
+       p1 : rectform(elliptic_pi(-1.26, 0.854*%i, 0.4)),
+       p2 : rectform(elliptic_pi(-1.26, -0.854*%i, 0.4))],
+  [is(cabs(f1 + f2) < 1e-15),
+   is(cabs(f1 - (1.0379729396046013 + 1.485653983369019*%i)) < 1e-14),
+   is(cabs(p1 + p2) < 1e-15)]);
+[true, true, true];

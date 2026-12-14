@@ -1286,7 +1286,7 @@
 	   (expt (sin phi) 2))))
     (t
      (let ((y (- 1 (* m
-		      (expt (sin phi) 2)))))
+		      (sqr (sin phi))))))
        (cond
 	 ((> (abs y) limit)
 	  ;; For |y| > LIMIT, we don't need to do extra precision.
@@ -1999,12 +1999,12 @@
 			      (or (minusp p)
                                   (< n -1))))
 		    (- (* sin-phi
-                          (bf-rf (expt cos-phi 2)
+                          (bf-rf (sqr cos-phi)
                                  k2sin
                                  1.0))
 		       (* (/ nn 3)
-                          (expt sin-phi 3)
-			  (bf-rj (expt cos-phi 2)
+                          (cube sin-phi)
+			  (bf-rj (sqr cos-phi)
                                  k2sin
                                  1.0
                                  p))))
@@ -2022,23 +2022,23 @@
 			   (w (/ m n))
 			   (q (bf-1-m*sin^2 phi w)))
 		      (- (* sin-phi
-			    (bf-rc (* (expt cos-phi 2)
+			    (bf-rc (* (sqr cos-phi)
                                       k2sin)
                                    (* p q)))
 			 (* (/ w 3)
-                            (expt sin-phi 3)
-			    (bf-rj (expt cos-phi 2)
+                            (cube sin-phi)
+			    (bf-rj (sqr cos-phi)
                                    k2sin 1.0 q)))))
 		   (t
 		    (let* ((v (/ (- 1 m)
                                  (- 1 n)))
-			   (r (+ (expt cos-phi 2)
-                                 (* v (expt sin-phi 2)))))
+			   (r (+ (sqr cos-phi)
+                                 (* v (sqr sin-phi)))))
 		      (/ (- (* sin-phi
-                               (bf-rf (expt cos-phi 2) k2sin 1.0))
+                               (bf-rf (sqr cos-phi) k2sin 1.0))
 			    (* (/ (* n v) 3)
-                               (expt sin-phi 3)
-			       (bf-rj (expt cos-phi 2) k2sin 1.0 r))
+                               (cube sin-phi)
+			       (bf-rj (sqr cos-phi) k2sin 1.0 r))
 			    (* n sin-phi (abs cos-phi)
 			       (bf-rc k2sin (* p r))))
 			 (- 1 n))))))))
