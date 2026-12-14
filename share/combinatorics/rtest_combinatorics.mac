@@ -167,11 +167,56 @@ perm_decomp ([]);
 perm_decomp ([1]);
 [];
 
+perm_decomp ([1, 2, 3, 4, 5]);
+[];
+
+perm_decomp ([2, 1, 4, 3, 6, 5, 7, 10, 9, 8]);
+[[1, 2], [3, 4], [5, 6], [9, 10], [8, 9], [9, 10]];
+
+perm_decomp ([5, 4, 3, 2, 1]);
+[[4, 5], [3, 4], [2, 3], [1, 2], [4, 5], [3, 4], [2, 3], [4, 5], [3, 4], [4, 5]];
+
+perm_decomp ([1, 2, 3, 4, 5, 10, 9, 8, 7, 6]);
+[[9, 10], [8, 9], [7, 8], [6, 7], [9, 10], [8, 9], [7, 8], [9, 10], [8, 9], [9, 10]];
+
+perm_decomp ([5, 4, 3, 2, 1, 10, 9, 8, 7, 6]);
+[[4, 5], [3, 4], [2, 3], [1, 2], [4, 5], [3, 4], [2, 3], [4, 5], [3, 4], [4, 5], 
+ [9, 10], [8, 9], [7, 8], [6, 7], [9, 10], [8, 9], [7, 8], [9, 10], [8, 9], [9, 10]];
+
+perm_decomp ([1, 2, 3, 6, 5, 4, 7, 8, 9]);
+[[5, 6], [4, 5], [5, 6]];
+
+perm_decomp ([3, 2, 1, 6, 5, 4, 9, 8, 7]);
+[[2, 3], [1, 2], [2, 3],
+ [5, 6], [4, 5], [5, 6],
+ [8, 9], [7, 8], [8, 9]];
+
 perm_parity ([]);
 0;
 
 perm_parity ([1]);
 0;
+
+(cc: [[9, 10], [7, 8], [6, 7], [7, 8], [8, 9], [5, 6], [6, 7], [4, 5],
+      [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [3, 4], [4, 5], [2, 3], [3, 4]],
+ P: perm_undecomp (cc, 10),
+ perm_parity (P));
+''(mod (length (cc), 2));
+
+makelist (perm_parity (perm_undecomp (rest (cc, k), 10)), k, 1, length (cc));
+''(makelist (mod (length (cc) - k, 2), k, 1, length (cc)));
+
+map (perm_length, makelist (makelist (k, k, 1, n), n, 1, 10));
+[0, 0, 0, 0, 0,  0, 0, 0, 0, 0];
+
+perm_length (P);
+''(length (cc));
+
+makelist (perm_length (perm_undecomp (rest (cc, k), 10)), k, 1, length (cc));
+''(makelist (length (cc) - k, k, 1, length (cc)));
+
+makelist (perm_length (perm_undecomp (rest (cc, k), 15)), k, 1, length (cc));
+''(makelist (length (cc) - k, k, 1, length (cc)));
 
 /* perms_lex(0) triggers an invalid argument error; that seems OK. */
 errcatch (perms_lex (0));

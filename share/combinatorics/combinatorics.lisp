@@ -221,8 +221,6 @@
 
 #+nil (defmfun $permult (pm &rest lmpm) (apply '$permult_list pm lmpm))
 
-#-nil (defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
-  
 (defmfun $permult_via_permult_array (pm &rest lmpm)
   (let*
     ((n (1- (length pm)))
@@ -241,6 +239,8 @@
       (let ((lmpm-1 (car lmpm-list-tuples)))
         (mapcar (lambda (a x) (setf (aref a i) (1- x))) lmpm-arrays lmpm-1)))))
 
+#-nil (defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
+  
 (defmfun $permult_array (pm &rest lmpm)
   (if lmpm
     (let ((product-perm pm))
@@ -434,7 +434,8 @@
 
 ;;; $perm_length finds the minimum number of adjacent transpositions
 ;;; necessary to write permutation p as a product of adjacent transpositions.
-(defmfun $perm_length (pm)
+
+(defmfun $perm_length_list (pm)
   (check-perm pm "perm_length") 
   (let ((d 0) (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to n do
@@ -444,9 +445,35 @@
           (setf (nth i qm) (1- (nth i qm))))))
     d))
 
+(defmfun $perm_length_array (pm)
+  (check-perm-array pm "perm_length") 
+  (let ((d 0) (n (length pm)) (qm (copy-seq pm)))
+    (loop for j from 0 to (1- n) do
+         (incf d (* (aref qm j)))
+      (loop for i from (1+ j) to (1- n) do
+        (when (> (aref qm i) (aref qm j))
+          (setf (aref qm i) (1- (aref qm i))))))
+    d))
+
+;; probably want to call this anywhere an array permutation is needed
+(defun array-perm-from-list (pm)
+  (let ((pm-array (coerce (rest pm) 'vector)))
+    (dotimes (i (length pm-array))
+      (setf (aref pm-array i) (1- (aref pm-array i))))
+    pm-array))
+
+(defmfun $perm_length_via_perm_length_array (pm)
+  (let ((pm-array (array-perm-from-list pm)))
+    ($perm_length_array pm-array)))
+
+#+nil (defmfun $perm_length (pm) ($perm_length_list pm))
+
+#-nil (defmfun $perm_length (pm) ($perm_length_via_perm_length_array pm))
+
 ;;; $perm_decomp finds the minimum set of adjacent transpositions
 ;;; whose product equals permutation pm.
-(defmfun $perm_decomp (pm)
+
+(defmfun $perm_decomp_list (pm)
   (check-perm pm "perm_decomp") 
   (let (lcm (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to (1- n) do
@@ -458,14 +485,45 @@
                 (setf (nth k qm) (1- (nth k qm))))))
     (cons '(mlist simp) lcm)))
 
+(defmfun $perm_decomp_array (pm)
+  (check-perm-array pm "perm_decomp") 
+  (let (lcm (n (length pm)) (qm (copy-seq pm)))
+    (loop for j from 0 to (- n 2) do
+         (when (>= (aref qm j) 0)
+           (loop for i from (+ (1- (aref qm j)) j) downto j do
+                (push (list i (1+ i)) lcm)))
+         (loop for k from (1+ j) to (1- n) do
+              (when (> (aref qm k) (aref qm j))
+                (setf (aref qm k) (1- (aref qm k))))))
+    (let ((result-array (make-array (length lcm))) (i 0))
+      (dolist (pq (reverse lcm))
+        (setf (aref result-array i) (coerce pq 'vector))
+        (incf i))
+      result-array)))
+
+#+nil (defmfun $perm_decomp (pm) ($perm_decomp_list pm))
+
+(defmfun $perm_decomp_via_perm_decomp_array (pm)
+  (let*
+    ((pm-array (array-perm-from-list pm))
+     (result ($perm_decomp_array pm-array))
+     (result-list))
+    (dotimes (i (length result))
+      (push (coerce (aref result i) 'list) result-list))
+    (cons '(mlist) (mapcar (lambda (pq) (cons '(mlist) (mapcar '1+ pq))) (reverse result-list)))))
+
+#-nil (defmfun $perm_decomp (pm) ($perm_decomp_via_perm_decomp_array pm))
+
 ;;; $perm_parity finds the parity of permutation p (0 or 1).
-(defmfun $perm_parity (pm)
+
+(defmfun $perm_parity_list (pm)
   (check-perm pm "perm_parity") 
-  (perm-parity ($length pm) (rest pm)))
+  (perm-parity-list ($length pm) (rest pm)))
 
 ;;; perm-parity finds the parity of n first elements of p (lisp list)
 ;;; Algorithm 2.19 from Kreher & Stinson (1999). Combinatorial Algorithms.
-(defun perm-parity (n p)
+
+(defun perm-parity-list (n p)
   (let (i (c 0) (a (make-array n :element-type 'bit :initial-element 0)))
     (dotimes (j n)
       (when (= (bit a j) 0)
@@ -474,7 +532,31 @@
         (while (/= (1- (nth i p)) j)
           (setf i (1- (nth i p)) (bit a i) 1))))
     (mod (- n c) 2)))
+
+(defmfun $perm_parity_array (pm)
+  (check-perm-array pm "perm_parity")
+  (perm-parity-array (length pm) pm))
+
+(defun perm-parity-array (n p)
+  (let (i (c 0) (a (make-array n :element-type 'bit :initial-element 0)))
+    (dotimes (j n)
+      (when (= (bit a j) 0)
+        (incf c)
+        (setf (bit a j) 1 i j)
+        (while (/= (aref p i) j)
+          (setf i (aref p i) (bit a i) 1))))
+    (mod (- n c) 2)))
+
+#+nil (defmfun $perm_parity (pm) ($perm_parity_list pm))
           
+(defmfun $perm_parity_via_perm_parity_array (pm)
+  (let ((pm-array (coerce (rest pm) 'vector)))
+    (dotimes (i (length pm-array))
+      (setf (aref pm-array i) (1- (aref pm-array i))))
+    ($perm_parity_array pm-array)))
+
+#-nil (defmfun $perm_parity (pm) ($perm_parity_via_perm_parity_array pm))
+
 ;;; $perms_lex returns a list of permutations of degree n in lexicographic order
 (defmfun $perms_lex (n &optional r0 rf)
   (check-pos-integer n "perms_lex")
