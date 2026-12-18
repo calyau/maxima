@@ -1574,7 +1574,8 @@ variable ~:M" arg (car (last arg))))
                   (or ($evenp m) ($featurep m '$even)))
              (and (nonneg-arg-p (add 1 x)) (nonneg-arg-p (sub 1 x)))))))
 
-;; spherical_harmonic(n, m, theta, phi) has the factor exp(%i*m*phi).
+;; spherical_harmonic(n, m, theta, phi) has the factor exp(%i*m*phi). It is
+;; real where m or phi is 0, and taken to be real nowhere else.
 (defun real-spherical-harmonic (e)
   (destructuring-bind (n m theta phi) (cdr e)
     (declare (ignore n theta))

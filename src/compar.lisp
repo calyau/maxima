@@ -1667,7 +1667,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (cond ((mnump x) (setq sign (rgrp x 0) minus nil odds nil evens nil))
 	((and *complexsign* (symbolp x) (eq x '$%i))
 	 ;; In Complex Mode the sign of %i is $imaginary.
-	 (setq sign '$imaginary))
+	 (setq sign '$imaginary minus nil odds nil evens nil))
 	((symbolp x) (if (eq x '$%i) (imag-err x)) (sign-any x))
 	((atom x)
 	 ;; Numbers and symbols are the only atoms for which sign is defined.
@@ -1697,12 +1697,12 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (cond ((eq complex-kind '$imaginary)
           ;; A symbol or a (subscripted) function that's declared imaginary.
           (if *complexsign*
-            (setq sign '$imaginary)
+            (setq sign '$imaginary minus nil evens nil odds (ncons x))
             ;; In non-complex mode, imaginary -> error.
             (imag-err x)))
         ((and *complexsign* (eq complex-kind '$complex))
           ;; A symbol or a (subscripted) function that's declared complex.
-          (setq sign '$complex))
+          (setq sign '$complex minus nil evens nil odds (ncons x)))
 	(t
 	 (dcompare x 0)
 	 (cond ((and *complexsign*
@@ -1725,10 +1725,11 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
 			       (ncons x)))))))))
 
-;; While REAL-CALL-P runs, a table of the signs COMPLEX-MODE-SIGN has found,
-;; keyed by EQ, so that a subexpression shared by the arguments of several
-;; calls is signed once.
+;; While REAL-CALL-P runs, tables of what COMPLEX-MODE-SIGN and REAL-ARG-P
+;; have found, keyed by EQ, so that a subexpression shared by the arguments of
+;; several calls is looked at once.
 (defvar *sign-memo* nil)
+(defvar *real-memo* nil)
 
 ;; The sign of E in Complex Mode, which tells whether E is real. An error, as
 ;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
@@ -1745,21 +1746,56 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
-;; left to the function.
+;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
+;; SIGN-ANY decides it, without the work of taking its sign.
 (defun real-arg-p (a)
-  (or (and (atom a) (not (symbolp a)) (not (numberp a)))
-      (member a '($und $ind))
-      (not (member (complex-mode-sign a) '($complex $imaginary)))))
+  (cond ((atom a)
+         (or (not (symbolp a))
+             (member a '($und $ind))
+             (not (member (complex-mode-sign a) '($complex $imaginary)))))
+        ((sign-any-call-p a)
+         (multiple-value-bind (memo found)
+             (if *real-memo* (gethash a *real-memo*) (values nil nil))
+           (if found
+               memo
+               (let ((real (real-sign-any-call-p a)))
+                 (when *real-memo*
+                   (setf (gethash a *real-memo*) real))
+                 real))))
+        (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
 
+;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
+(defun sign-any-call-p (x)
+  (and (not (mnump x))
+       (not (specrepp x))
+       (symbolp (caar x))
+       (not (get (caar x) 'sign-function))
+       (not (and ($subvarp (mop x)) (get (mop (mop x)) 'sign-function)))
+       (not (kind-any-of (caar x) '($posfun $oddfun)))))
+
+;; Whether the call X, which SIGN-ANY signs, is real in Complex Mode. A
+;; declaration decides first, then REAL-CALL-P, then the facts. A constant call
+;; that a REAL-VALUED-TEST does not find real is not taken to be real on the
+;; strength of a numerical value, which can be wrong.
+(defun real-sign-any-call-p (x)
+  (let ((op (if (mqapplyp x) (subfunname x) (caar x))))
+    (cond ((decl-complex-kind op) nil)
+          ((real-call-p-1 x) t)
+          ((and (symbolp op) (get op 'real-valued-test) ($constantp x)) nil)
+          (t (not (member (complex-mode-sign x) '($complex $imaginary)))))))
+
+;; POS-ARG-P and NONNEG-ARG-P ask REAL-ARG-P first, which does not take every
+;; numerical value of a constant at its word. A sign of zero counts only for an
+;; argument that is zero: SIGN1 can round a tiny constant to zero, and with it
+;; a product that has such a factor.
 (defun pos-arg-p (a)
-  (eq (complex-mode-sign a) '$pos))
+  (and (real-arg-p a) (eq (complex-mode-sign a) '$pos)))
 
-;; A sign of zero counts only for an argument that is zero or not constant:
-;; SIGN1 can round a tiny constant to zero.
 (defun nonneg-arg-p (a)
-  (case (complex-mode-sign a)
-    (($pos $pz) t)
-    ($zero (or (zerop1 a) (not ($constantp a))))))
+  (and (real-arg-p a)
+       (case (complex-mode-sign a)
+         (($pos $pz) t)
+         ($zero (zerop1 a)))))
 
 (defun pos-integer-arg-p (a)
   (and (maxima-integerp a) (pos-arg-p a)))
@@ -1770,12 +1806,15 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; one with the REAL-VALUED-TEST property where its test says so, for a call
 ;; that is not subscripted. Any other function is taken to be real for real
 ;; arguments, as undeclared functions are, but not for others. A subscripted
-;; variable is real. CSIGN, RECTFORM and CONJUGATE all decide by this.
-;; The outermost call binds *SIGN-MEMO* for COMPLEX-MODE-SIGN.
+;; variable is real. A call that binds a variable, such as
+;; 'integrate(f(x), x, a, b), is decided by REAL-DUMMY-CALL-P. CSIGN,
+;; RECTFORM and CONJUGATE all decide by this. The outermost call binds
+;; *SIGN-MEMO* and *REAL-MEMO*.
 (defun real-call-p (x)
   (if *sign-memo*
       (real-call-p-1 x)
-      (let ((*sign-memo* (make-hash-table :test 'eq)))
+      (let ((*sign-memo* (make-hash-table :test 'eq))
+            (*real-memo* (make-hash-table :test 'eq)))
         (real-call-p-1 x))))
 
 (defun real-call-p-1 (x)
@@ -1788,11 +1827,32 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
            t)
           ((and (symbolp op) (decl-complexp op))
            nil)
+          ((member op dummy-variable-operators)
+           (real-dummy-call-p x))
           (test (funcall test x))
           (t (every #'real-arg-p
                     (if subfunp
                         (append (subfunsubs x) (subfunargs x))
                         (cdr x)))))))
+
+;; Whether the call X of an operator that binds a variable, such as
+;; 'integrate(f(x), x, a, b) or 'at(f(x), x = a), is real: whether its
+;; arguments are real for any real value of the variable. Facts about a
+;; variable of the same name say nothing about the values it takes inside X,
+;; so the test replaces it with a new variable first.
+(defun real-dummy-call-p (x)
+  (let* ((args (cdr x))
+         (vars (if (eq (caar x) '%at)
+                   (let ((eqs (cadr args)))
+                     (mapcar #'(lambda (e) (and (mequalp e) (cadr e)))
+                             (if ($listp eqs) (cdr eqs) (list eqs))))
+                   (list (cadr args))))
+         (body (car args)))
+    (and (every #'(lambda (v) (and v (symbolp v))) vars)
+         (progn
+           (dolist (v vars)
+             (setq body (maxima-substitute (gensym) v body)))
+           (every #'real-arg-p (cons body (cdr args)))))))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
@@ -2326,6 +2386,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun sign-mexpt (x)
   (let* ((expt (caddr x)) (base1 (cadr x))
 	 (sign-expt (sign1 expt)) (sign-base (sign1 base1))
+	 (base-odds odds) (base-evens evens)
 	 (evod (evod expt))
 	 (expt-num expt)
 	 even-root)
@@ -2351,6 +2412,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
     ;; The variable sign is now equal to sign-base. This is used below
     ;; in some places to avoid an assignment operation for sign.
+    (prog1
     (cond ((and (eq sign-base '$zero)
 		(member sign-expt '($zero $neg $nz)))
 	   (dbzs-err x))
@@ -2364,7 +2426,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	   ;; The sign is $complex.
 	   (when *debug-compar*
 	     (format t "~&in SIGN-MEXPT for ~A, sign is complex.~%" x))
-	   (setq sign '$complex))
+	   (setq sign '$complex minus nil evens nil odds (ncons x)))
 
 	  ((and *complexsign*
 		(member sign-base '($neg $nz))
@@ -2373,7 +2435,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	   ;; Result is imaginary.
 	   (when *debug-compar*
 	     (format t "~&in SIGN-MEXPT for ~A, sign is $imaginary.~%" x))
-	   (setq sign '$imaginary))
+	   (setq sign '$imaginary minus nil evens nil odds (ncons x)))
 
 	  ((and *complexsign*
 		(eq sign-base '$imaginary))
@@ -2390,9 +2452,12 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	          (setq minus nil odds (ncons x) evens nil)
 	          (setq minus (eq sign '$nz) odds nil evens (ncons base1)))))
 	     ((eq evod '$odd)
+	      ;; base^(2*k+1) = base*(base^2)^k with base^2 < 0.
 	      (setq sign '$imaginary
-	            minus (eq (evod ($expand (div (sub expt 1) 2))) '$odd)))
-	     (t (setq sign '$complex))))
+	            minus (eq (evod ($expand (div (sub expt 1) 2))) '$odd)
+	            odds (ncons base1)
+	            evens nil))
+	     (t (setq sign '$complex minus nil evens nil odds (ncons x)))))
 
 	  ((and *complexsign*
 		(eq $domain '$complex)
@@ -2404,7 +2469,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	   ;; instead, as (-8)^(1/3) simplifies to -2, and the clauses below apply.
 	   (when *debug-compar*
 	     (format t "~&in SIGN-MEXPT for ~A, branch is complex.~%" x))
-	   (setq sign '$complex))
+	   (setq sign '$complex minus nil evens nil odds (ncons x)))
 
 	  ((and *complexsign*
 		(not evod)
@@ -2412,7 +2477,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		(not (member sign-base '($pos $pz $zero))))
 	   (when *debug-compar*
 	     (format t "~&in SIGN-MEXPT for ~A, base is not $pos, $pz or $zero.~%" x))
-	   (setq sign (if (maxima-integerp expt-num) '$pnz '$complex)))
+	   (setq sign (if (maxima-integerp expt-num) '$pnz '$complex)
+		 minus nil evens nil odds (ncons x)))
 
 	  (even-root
 	   ;; Real mode (complex mode was handled above): An even root of a
@@ -2488,7 +2554,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		  (cond (*complexsign*
 			 (when (not (member sign-base '($pos $pz)))
 			   ;; In Complex Mode the sign is $complex.
-			   (setq sign-base (setq sign-expt '$complex))))
+			   (setq sign-base (setq sign-expt '$complex)
+				 minus nil evens nil odds (ncons x))))
 			(complexsign
 			 ;; The only place the variable complexsign
 			 ;; is used. Unfortunately, one routine in
@@ -2516,10 +2583,20 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	  ((member sign-base '($neg $nz))
 	   (cond ((eq evod '$odd))
 		 (*complexsign*
-		  (setq sign '$complex))
+		  (setq sign '$complex minus nil evens nil odds (ncons x)))
 		 ((eq sign-base '$neg)
 		  (setq sign '$pn odds (ncons x) evens nil minus nil))
-		 (t (setq sign '$pnz odds (ncons x) evens nil minus nil)))))))
+		 (t (setq sign '$pnz odds (ncons x) evens nil minus nil)))))
+      ;; A clause that leaves SIGN at SIGN-BASE also leaves ODDS and EVENS
+      ;; describing the base. Unless the power is odd, or a rational power
+      ;; that the RATNUMP clause has handled, base^expt need not have the
+      ;; sign of the base, so let $ASKSIGN ask about X itself.
+      (when (and (eq odds base-odds)
+                 (eq evens base-evens)
+                 (not (eq evod '$odd))
+                 (not (ratnump expt))
+                 (member sign '($pn $pnz)))
+        (setq minus nil evens nil odds (ncons x))))))
 
 ;;; Determine the sign of log(expr). This function changes the special variable sign.
 
@@ -2562,8 +2639,9 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   "The arguments of abs() that SIGN-MABS is testing with MNQP.")
 
 (defun sign-mabs (x)
-  (let ((*complexsign* t))
+  (let ((*complexsign* t) arg-sign)
     (sign (cadr x))
+    (setq arg-sign sign)
     (cond ((member sign '($pos $zero) :test #'eq))
 	  ((member sign '($neg $pn) :test #'eq) (setq sign '$pos))
 	  ;; abs(nonzero) > 0. If SIGN found nothing ('$PNZ), pass NIL as the third
@@ -2574,6 +2652,10 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		(eq t (let ((*sign-mabs-args* (cons (cadr x) *sign-mabs-args*)))
 			(mnqp 0 (cadr x) (not (eq sign '$pnz))))))
 	   (setq sign '$pos))
+	  ;; A non-real argument leaves no factors in ODDS and EVENS that
+	  ;; $ASKSIGN could ask about, so let it ask about abs() itself.
+	  ((member arg-sign '($complex $imaginary))
+	   (setq sign '$pz minus nil evens (ncons x) odds nil))
 	  (t (setq sign '$pz minus nil evens (nconc odds evens) odds nil)))))
 
 (defun sign-asin/acos/atanh (x)
@@ -2810,7 +2892,10 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 (defun sign-minmax (op args)
   (do ((sgn (minmaxforms op '$pos)	;identity element for min
-	    (sminmax op sgn (sign* (car l))))
+	    ;; max and min are defined only for real arguments, so a nonreal
+	    ;; sign of an argument says nothing about the sign of the call.
+	    (sminmax op sgn (let ((s (sign* (car l))))
+			      (if (member s '($complex $imaginary)) '$pnz s))))
        (end (minmaxforms op '$neg))
        (l args (cdr l)))
       ((or (null l) (eq sgn end))

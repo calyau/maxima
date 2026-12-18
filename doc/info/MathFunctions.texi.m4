@@ -1129,15 +1129,19 @@ Returns an expression @code{a + b %i} equivalent to @var{expr},
 such that @var{a} and @var{b} are purely real. To retrieve @var{a} and @var{b}
 directly, use @mrefdot{real_imag_part}
 
-A function call counts as real where @mref{csign} finds it real. A
-function declared real is real for every argument. Any other function is
-taken to be real for real arguments, unless it is declared complex or
-known not to be real there, as @code{log_gamma(x)} is for a negative
-@var{x}. So @code{rectform(f(x))} returns @code{f(x)}, but
-@code{rectform(f(%i))} returns @code{realpart(f(%i)) + %i imagpart(f(%i))}.
-@code{max} and @code{min} count as real for any arguments, since they are
-defined only for real ones. @mrefcomma{realpart} @mref{imagpart} and
-@mref{conjugate} decide in the same way.
+A function call counts as real where @mref{csign} finds it real from
+the function and its arguments. A function declared real is real for every
+argument. Any other function is taken to be real for real arguments, unless
+it is declared complex or known not to be real there, as
+@code{log_gamma(x)} is for a negative @var{x}. So @code{rectform(f(x))}
+returns @code{f(x)}, but @code{rectform(f(%i))} returns
+@code{realpart(f(%i)) + %i imagpart(f(%i))}. @code{max} and @code{min}
+count as real for any arguments, since they are defined only for real
+ones. @mrefcomma{realpart} @mref{imagpart} and @mref{conjugate} decide in
+the same way. Unlike @mrefcomma{csign} they don't consult facts from
+@mref{assume} about the call itself: after @code{assume(f(z) > 0)}, for a
+@var{z} declared complex, @code{csign(f(z))} returns @code{pos}, but
+@code{rectform(f(z))} returns a noun form.
 
 Example:
 

@@ -6,7 +6,7 @@
 
 After handover 2, `csign(f(x))` is `pnz` and `csign(f(%i))` is `complex`, but rectform and conjugate still treated every unknown function call as possibly complex, so `rectform(f(x))` gave realpart and imagpart noun forms. Now all of them decide by `REAL-CALL-P`, and a function declared complex is complex for every argument in all of them.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order. Handover 1 applies to master as of `ec96b05`, and each later one applies on top of the one before. Apply this one on top of handover 2. Land handover 5 (orthopoly) together with this one, or soon after: until then, `rectform(legendre_q(n, x))` with `x > 1` returns `legendre_q(n, x)`, which is complex there.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 2. Land handover 5 (orthopoly) together with this one, or soon after: until then, `rectform(legendre_q(n, x))` with `x > 1` returns `legendre_q(n, x)`, which is complex there.
 
 ## 2. Reproducer/Demo
 
@@ -46,7 +46,7 @@ Master gives the same, except that `%o6` is `pnz` there. Handover 2 fixed that.
 (%o7) 'realpart(f(z))+%i*'imagpart(f(z))
 ```
 
-Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real.
+Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real.
 
 ## 3. Bug report
 
@@ -107,14 +107,18 @@ directly, use @mrefdot{real_imag_part}
 Insert:
 
 ```
-A function call counts as real where @mref{csign} finds it real. A
-function declared real is real for every argument. Any other function is
-taken to be real for real arguments, unless it is declared complex or
-known not to be real there, as @code{log_gamma(x)} is for a negative
-@var{x}. So @code{rectform(f(x))} returns @code{f(x)}, but
-@code{rectform(f(%i))} returns @code{realpart(f(%i)) + %i imagpart(f(%i))}.
-@mrefcomma{realpart} @mref{imagpart} and @mref{conjugate} decide in the
-same way.
+A function call counts as real where @mref{csign} finds it real from
+the function and its arguments. A function declared real is real for every
+argument. Any other function is taken to be real for real arguments, unless
+it is declared complex or known not to be real there, as
+@code{log_gamma(x)} is for a negative @var{x}. So @code{rectform(f(x))}
+returns @code{f(x)}, but @code{rectform(f(%i))} returns
+@code{realpart(f(%i)) + %i imagpart(f(%i))}. @mrefcomma{realpart}
+@mref{imagpart} and @mref{conjugate} decide in the same way. Unlike
+@mrefcomma{csign} they don't consult facts from @mref{assume} about the
+call itself: after @code{assume(f(z) > 0)}, for a @var{z} declared
+complex, @code{csign(f(z))} returns @code{pos}, but @code{rectform(f(z))}
+returns a noun form.
 ```
 
 ### 4.3 `src/compar.lisp`, in or after `(defun pos-integer-arg-p (a)`
@@ -125,7 +129,9 @@ same way.
 ;; property, is real for every argument, one with the REAL-VALUED-TEST
 ;; property where its test says so, for a call that is not subscripted. Any
 ;; other function is taken to be real for real arguments, as undeclared
-;; functions are, but not for others. A subscripted variable is real.
+;; functions are, but not for others. A subscripted variable is real. A call
+;; that binds a variable, such as 'integrate(f(x), x, a, b), is decided by
+;; REAL-DUMMY-CALL-P. The outermost call binds *SIGN-MEMO* and *REAL-MEMO*.
 ```
 
 with:
@@ -135,7 +141,10 @@ with:
 ;; one with the REAL-VALUED-TEST property where its test says so, for a call
 ;; that is not subscripted. Any other function is taken to be real for real
 ;; arguments, as undeclared functions are, but not for others. A subscripted
-;; variable is real. CSIGN, RECTFORM and CONJUGATE all decide by this.
+;; variable is real. A call that binds a variable, such as
+;; 'integrate(f(x), x, a, b), is decided by REAL-DUMMY-CALL-P. CSIGN,
+;; RECTFORM and CONJUGATE all decide by this. The outermost call binds
+;; *SIGN-MEMO* and *REAL-MEMO*.
 ```
 
 ### 4.4 `src/compar.lisp`, in or after `(defun real-call-p-1 (x)`
@@ -154,7 +163,7 @@ Insert:
            nil)
 ```
 
-### 4.5 `src/compar.lisp`, in or after `(defun real-call-p-1 (x)`
+### 4.5 `src/compar.lisp`, in or after `(defun real-dummy-call-p (x)`
 
 **Replace** this block:
 
@@ -267,6 +276,14 @@ block([z],
    csign(f(z)), is(rectform(f(z)) = f(z)), is(conjugate(f(z)) = f(z)),
    is(rectform(f(%i)) = f(%i))]);
 [pnz, f(x), f(x), 0, f(x), complex, false, false, false]$
+
+/* A variable bound in a held call is not the variable of the same name outside it */
+block(
+  assume(x > 0),
+  [is(imagpart('limit(log(x), x, -1)) = 0), is(imagpart('at(sqrt(x), x = -1)) = 0),
+   is(conjugate('integrate(sqrt(x), x, -2, -1)) = 'integrate(sqrt(x), x, -2, -1))],
+  [%%, forget(x > 0)][1]);
+[false, false, false]$
 ```
 
 **Modified**, `tests/rtestconjugate.mac`: undeclared functions of a real argument are now real, so their conjugate is the call itself.
@@ -320,7 +337,7 @@ true$
 
 **Now passing**: `tests/rtest_limit_gruntz.mac` problem 30, `limit(psi[0](psi[0](psi[0](x))), x, inf)`, gives the expected `inf`. Hunk 4.10 removes it from the known failures.
 
-Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz` and `rtest_maxmin` gave no unexpected errors (2,501 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,901 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz` and `rtest_maxmin` gave no unexpected errors (2,515 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,915 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 

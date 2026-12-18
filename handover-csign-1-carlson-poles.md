@@ -6,11 +6,11 @@
 
 `bfloat(carlson_rc(1, 0))` never returned, `float(carlson_rf(0, 0, 2))` failed with a Lisp arithmetic error, and `csign(carlson_rf(0, 0, 2))` hung, since csign evaluates a constant numerically. Each Carlson simplifier now checks for its poles before it evaluates numerically: `carlson_rc(x, y)` at `y = 0`, `carlson_rd(x, y, z)` at `z = 0` or `x = y = 0`, `carlson_rf(x, y, z)` where two arguments are 0, and `carlson_rj(x, y, z, p)` at `p = 0` or where two of `x`, `y`, `z` are 0. At each of these the integral diverges.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order. Handover 1 applies to master as of `ec96b05`, and each later one applies on top of the one before. This one comes first because the csign changes of handover 2 take the sign of arguments such as `carlson_rf(0, 0, 2)`, and one of its tests would hang without this fix.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. This one comes first because the csign changes of handover 2 take the sign of arguments such as `carlson_rf(0, 0, 2)`, and one of its tests would hang without this fix.
 
 ## 2. Reproducer/Demo
 
-**Old** (master, `ec96b05`, executed):
+**Old** (master `ec96b05` with the SIGN-ANY handover applied, executed on a build of that state, the same as on master):
 
 ```
 (%i1) display2d:false
@@ -29,7 +29,7 @@ To enable the Lisp debugger set *debugger-hook* to nil.
 (%i4) bfloat(carlson_rc(1,0))
 ```
 
-`%i4` did not return. I killed it after 30 seconds.
+`%i4` did not return.
 
 **New** (with this patch, executed on a build of exactly this state):
 
@@ -78,10 +78,10 @@ Operation was (/ -0.0 0.0).
 Automatically continuing.
 To enable the Lisp debugger set *debugger-hook* to nil.
 (%i4) bfloat(carlson_rc(1,0))
-<no answer, killed after 30 seconds>
+<no answer, killed after 60 seconds>
 ```
 
-`bfloat` also hangs for `carlson_rd(1, 2, 0)`, `carlson_rd(0, 0, 2)`, `carlson_rf(0, 0, 2)`, `carlson_rj(1, 2, 3, 0)` and `carlson_rj(0, 0, 2, 1)`, and so does `csign(carlson_rf(0, 0, 2))`, which evaluates the constant numerically. At each of these points the integral diverges, so an error saying that the value is undefined would be the right answer.
+`bfloat` also hangs for `carlson_rd(0, 0, 2)`, `carlson_rf(0, 0, 2)`, `carlson_rj(1, 2, 3, 0)` and `carlson_rj(0, 0, 2, 1)`, and so does `csign(carlson_rf(0, 0, 2))`, which evaluates the constant numerically. `bfloat(carlson_rd(1, 2, 0))` fails with `pquotient: attempted quotient by zero.` At each of these points the integral diverges, so an error saying that the value is undefined would be the right answer.
 ````
 
 (The transcript is the executed run above.)
@@ -179,7 +179,7 @@ Insert:
 [[], [], [], [], [], [], [], []]$
 ```
 
-Run on a build of exactly this state: `rtest_elliptic` passed 684 of 684, and the new test fails on master (it hangs). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,901 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_elliptic` passed 684 of 684, and the new test fails on master (it hangs). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,915 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 

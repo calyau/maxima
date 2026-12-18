@@ -414,8 +414,9 @@ block ([maxmin_effort : 0, l : [z, y, x, minf]], lmax (l), l);
 block([z],
   local(z),
   declare(z, complex),
-  [csign(max(z, 1)), rectform(max(z, 1)), imagpart(min(z, -1)), conjugate(max(z, 1))]);
-[pos, max(1, z), 0, max(1, z)]$
+  [csign(max(z, 1)), rectform(max(z, 1)), imagpart(min(z, -1)), conjugate(max(z, 1)),
+   csign(min(1, z)), csign(min(1, %i)), csign(max(-1, %i)), imagpart(min(1, %i))]);
+[pos, max(1, z), 0, max(1, z), pnz, pnz, pnz, 0]$
 
 values;
 []$

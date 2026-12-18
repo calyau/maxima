@@ -2681,7 +2681,8 @@ ignoring dummy variables and array indices."
 
   (let ((prod 1) (num 1) (denom 1)
         (zf nil) (ind-flag nil) (inf-type nil)
-        (constant-zero nil) (constant-infty nil) (ind-prod 1))
+        (constant-zero nil) (constant-infty nil) (ind-prod 1)
+        (prod-varies nil))
     (dolist (term exp)
       (let* ((loginprod? (involve term '(%log)))
              (y (catch 'lip? (limit term var val 'think))))
@@ -2709,7 +2710,8 @@ ignoring dummy variables and array indices."
           ;; If the limit is not some form of infinity or
           ;; undefined/indeterminate.
           ((not (member y '($inf $minf $infinity $ind $und) :test #'eq))
-           (setq prod (m* prod y)))
+           (setq prod (m* prod y)
+                 prod-varies (or prod-varies (among var term))))
 
           ((eq y '$und) (return-from simplimtimes '$und))
           ((eq y '$ind)
@@ -2796,15 +2798,18 @@ ignoring dummy variables and array indices."
             ;; nothing about zero either: %i*a vanishes for a = 0. Declining
             ;; can leave such a limit unevaluated, so on the second try of
             ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
-            ;; vanishes, and decline only if it does.
+            ;; vanishes. If it does, and all its factors are free of VAR, the
+            ;; whole product vanishes, else decline.
             (let ((sgn (csign prod)))
-              (if (and (member sgn '($pnz $pz $nz t))
-                       (not (eq t (mnqp 0 ($imagpart prod))))
-                       (or (not (eq sgn t))
-                           (not *getsignl-asksign-ok*)
-                           (eq ($asksign (take '(mabs) prod)) '$zero)))
-                (throw 'limit t)
-                '$infinity)))
+              (cond ((not (and (member sgn '($pnz $pz $nz t))
+                               (not (eq t (mnqp 0 ($imagpart prod))))))
+                     '$infinity)
+                    ((or (not (eq sgn t)) (not *getsignl-asksign-ok*))
+                     (throw 'limit t))
+                    ((not (eq ($asksign (take '(mabs) prod)) '$zero))
+                     '$infinity)
+                    (prod-varies (throw 'limit t))
+                    (t 0))))
            ; sign is '$zero, $pnz, $pz, etc
            (t (throw 'limit t)))))
       ;; Both zeros and infinities

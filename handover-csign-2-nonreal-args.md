@@ -6,9 +6,11 @@
 
 csign() took any function call without a sign rule to be real, so `zeta(%i)-zeta(-%i)`, `psi[0](%i)` and `expintegral_e1(-1)` came out `pnz`, and `exp(expintegral_e1(-1))`, a negative number, `pos`. Now an undeclared function counts as real only for real arguments, special functions that are complex for some real arguments carry a test for where they are real, and a few without a simple test are declared complex. rectform() and conjugate() use the same tests for those special functions. Handover 3 makes them follow csign() for all functions.
 
-`limit(x*%i*a, x, inf)` was `infinity`, which is wrong for `a = 0`. It now asks whether `a` is zero, as `limit(x*a, x, inf)` asks for the sign of `a`.
+`limit(x*%i*a, x, inf)` was `infinity`, which is wrong for `a = 0`. It now asks whether `a` is zero, as `limit(x*a, x, inf)` asks for the sign of `a`, and returns 0 or `infinity`.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order. Handover 1 applies to master as of `ec96b05`, and each later one applies on top of the one before. Apply this one on top of handover 1.
+A held call that binds a variable, such as `'limit(log(x), x, -1)` or `'integrate(f(x), x, a, b)`, is real if its arguments are real for every real value of that variable. Facts about a variable of the same name outside the call don't count.
+
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 1.
 
 ## 2. Reproducer/Demo
 
@@ -68,7 +70,7 @@ Landing order: handovers `handover-csign-1` to `-5` are meant to land in that or
 
 `%o9` shows that `exp(expintegral_e1(-1))` is negative (the imaginary part is rounding noise), so the old `pos` in `%o8` was wrong, and so was the old `%o10`, which relied on it.
 
-The limit, **old** (master, `ec96b05`) and **new** (this patch), each answered from standard input:
+The limit, **old** (the SIGN-ANY base, the same as on master) and **new** (this patch), each answered from standard input:
 
 ```
 (%i1) display2d:false
@@ -82,7 +84,6 @@ New, answering `zero`, then in a second run `nonzero` (standard input is not ech
 (%i1) display2d:false
 (%i2) limit(x*%i*a,x,inf)
 Is a zero or nonzero?
-
 (%o2) 0
 ```
 
@@ -90,22 +91,21 @@ Is a zero or nonzero?
 (%i1) display2d:false
 (%i2) limit(x*%i*a,x,inf)
 Is a zero or nonzero?
-
 (%o2) infinity
 ```
 
 Internals:
 
 - `SIGN-ANY` falls back on the fact database, which leaves an unknown function call at `pnz`. In complex mode it now asks the new predicate `REAL-CALL-P` whether the call is known to be real, and answers `complex` if not, with the call in `ODDS` so that `asksign` asks about the call.
-- `REAL-CALL-P` takes a call to be real if the function is declared real or has the `REAL-VALUED` property, if its `REAL-VALUED-TEST` property says so for these arguments, or else if every argument is real (`REAL-ARG-P`). Points where a function is undefined, such as poles, count as real, as for `tan`.
-- `COMPLEX-MODE-SIGN` takes the sign of an argument in complex mode. An error there, as from the numerical evaluation of a constant at a pole, gives `complex`. While the outermost `REAL-CALL-P` runs, it keeps its results in an `EQ` hash table, `*SIGN-MEMO*`, since nested calls such as `f(f(f(x)+1)+1)` would otherwise take the sign of the same subexpression exponentially often.
-- `NONNEG-ARG-P` ignores a sign of zero for a nonzero constant, since `SIGN1` can round a tiny constant to zero.
-- In `SIMPLIMTIMES`, csign answers `T` for any product with `%i` outside `abs`, which says nothing about zero. On `$limit`'s second try, the one that may ask, it now asks whether the product vanishes. Asking on the first try made other limits ask needless questions, such as problem 809 of `rtest16`, which master answers with `-w`.
+- `REAL-CALL-P` takes a call to be real if the function is declared real or has the `REAL-VALUED` property, if its `REAL-VALUED-TEST` property says so for these arguments, or else if every argument is real (`REAL-ARG-P`). Points where a function is undefined, such as poles, count as real, as for `tan`. A call of an operator in `DUMMY-VARIABLE-OPERATORS` (`'integrate`, `'sum`, `'limit`, `'at`, ...) goes to `REAL-DUMMY-CALL-P`, which first replaces the bound variable with a new symbol, so that no fact about it applies.
+- `COMPLEX-MODE-SIGN` takes the sign of an argument in complex mode. An error there, as from the numerical evaluation of a constant at a pole, gives `complex`. `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY`, such as a call with no sign rule, by `REAL-SIGN-ANY-CALL-P` directly, without taking its sign. While the outermost `REAL-CALL-P` runs, both keep their results in `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`, since nested calls such as `f(f(f(x)+1)+1)` would otherwise look at the same subexpression exponentially often. Timed on 300 `csign` calls each of `f` nested 100 deep, of `g(k, ..., x)` nested 100 deep, and of a sum of both with two more calls around them: master took 1.5 to 3.1, 2.6 to 5.1 and 33 to 65 ms, the final state 7.1 to 9.1, 7.9 to 12.8 and 60 to 70 ms, over six runs each.
+- `NONNEG-ARG-P` takes a sign of zero only for an argument that is zero (`ZEROP1`), since `SIGN1` can round a tiny constant to zero, and with it a product such as `(log(2) - 69314718055994531/10^17)*x^2`. For the same reason `REAL-SIGN-ANY-CALL-P` does not take a constant call that has a `REAL-VALUED-TEST` to be real because of its numerical value.
+- In `SIMPLIMTIMES`, csign answers `T` for any product with `%i` outside `abs`, which says nothing about zero. On `$limit`'s second try, the one that may ask, it now asks whether `abs` of the product is zero. If it is, and every factor is free of the limit variable, the limit is 0. If the factors depend on the variable, it declines as before. Asking on the first try made other limits ask needless questions, such as problem 809 of `rtest16`, which master answers with `-w`.
 - `RISPLIT` (rectform) and `SIMP-CONJUGATE` read `REAL-VALUED-TEST` too, unless the function is declared complex. A declaration overrides what Maxima knows about a function, as in csign.
 
 ## 3. Bug report
 
-No new ticket is needed. This fixes the rest of bug #5226 (on master, `gamma`, `tan`, `erfc` and `lambert_w` of a complex `z` already give `complex`, while `zeta`, `psi[0]`, `bessel_j`, `expintegral_e1`, `z!` and `f(z)` did not) and bug #5863, apart from its `max(x, %i)` case. Handover 4 explains why `csign(max(x, %i))` stays `pos`: `max` is defined only for real arguments. Neither ticket shows the special-function cases, so the text below could go to #5863 as a comment.
+No new ticket is needed. This fixes the rest of bug #5226 (on master, `gamma`, `tan`, `erfc` and `lambert_w` of a complex `z` already give `complex`, while `zeta`, `psi[0]`, `bessel_j`, `expintegral_e1`, `z!` and `f(z)` did not) and bug #5863, apart from its `max(x, %i)` case. Handover 4 explains why `csign(max(x, %i))` stays `pnz`: `max` is defined only for real arguments. Neither ticket shows the special-function cases, so the text below could go to #5863 as a comment.
 
 **Title:**
 
@@ -206,10 +206,11 @@ with:
 		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
 			       (ncons x)))))))))
 
-;; While REAL-CALL-P runs, a table of the signs COMPLEX-MODE-SIGN has found,
-;; keyed by EQ, so that a subexpression shared by the arguments of several
-;; calls is signed once.
+;; While REAL-CALL-P runs, tables of what COMPLEX-MODE-SIGN and REAL-ARG-P
+;; have found, keyed by EQ, so that a subexpression shared by the arguments of
+;; several calls is looked at once.
 (defvar *sign-memo* nil)
+(defvar *real-memo* nil)
 
 ;; The sign of E in Complex Mode, which tells whether E is real. An error, as
 ;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
@@ -226,21 +227,56 @@ with:
 
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
-;; left to the function.
+;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
+;; SIGN-ANY decides it, without the work of taking its sign.
 (defun real-arg-p (a)
-  (or (and (atom a) (not (symbolp a)) (not (numberp a)))
-      (member a '($und $ind))
-      (not (member (complex-mode-sign a) '($complex $imaginary)))))
+  (cond ((atom a)
+         (or (not (symbolp a))
+             (member a '($und $ind))
+             (not (member (complex-mode-sign a) '($complex $imaginary)))))
+        ((sign-any-call-p a)
+         (multiple-value-bind (memo found)
+             (if *real-memo* (gethash a *real-memo*) (values nil nil))
+           (if found
+               memo
+               (let ((real (real-sign-any-call-p a)))
+                 (when *real-memo*
+                   (setf (gethash a *real-memo*) real))
+                 real))))
+        (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
 
+;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
+(defun sign-any-call-p (x)
+  (and (not (mnump x))
+       (not (specrepp x))
+       (symbolp (caar x))
+       (not (get (caar x) 'sign-function))
+       (not (and ($subvarp (mop x)) (get (mop (mop x)) 'sign-function)))
+       (not (kind-any-of (caar x) '($posfun $oddfun)))))
+
+;; Whether the call X, which SIGN-ANY signs, is real in Complex Mode. A
+;; declaration decides first, then REAL-CALL-P, then the facts. A constant call
+;; that a REAL-VALUED-TEST does not find real is not taken to be real on the
+;; strength of a numerical value, which can be wrong.
+(defun real-sign-any-call-p (x)
+  (let ((op (if (mqapplyp x) (subfunname x) (caar x))))
+    (cond ((decl-complex-kind op) nil)
+          ((real-call-p-1 x) t)
+          ((and (symbolp op) (get op 'real-valued-test) ($constantp x)) nil)
+          (t (not (member (complex-mode-sign x) '($complex $imaginary)))))))
+
+;; POS-ARG-P and NONNEG-ARG-P ask REAL-ARG-P first, which does not take every
+;; numerical value of a constant at its word. A sign of zero counts only for an
+;; argument that is zero: SIGN1 can round a tiny constant to zero, and with it
+;; a product that has such a factor.
 (defun pos-arg-p (a)
-  (eq (complex-mode-sign a) '$pos))
+  (and (real-arg-p a) (eq (complex-mode-sign a) '$pos)))
 
-;; A sign of zero counts only for an argument that is zero or not constant:
-;; SIGN1 can round a tiny constant to zero.
 (defun nonneg-arg-p (a)
-  (case (complex-mode-sign a)
-    (($pos $pz) t)
-    ($zero (or (zerop1 a) (not ($constantp a))))))
+  (and (real-arg-p a)
+       (case (complex-mode-sign a)
+         (($pos $pz) t)
+         ($zero (zerop1 a)))))
 
 (defun pos-integer-arg-p (a)
   (and (maxima-integerp a) (pos-arg-p a)))
@@ -250,12 +286,14 @@ with:
 ;; property, is real for every argument, one with the REAL-VALUED-TEST
 ;; property where its test says so, for a call that is not subscripted. Any
 ;; other function is taken to be real for real arguments, as undeclared
-;; functions are, but not for others. A subscripted variable is real.
-;; The outermost call binds *SIGN-MEMO* for COMPLEX-MODE-SIGN.
+;; functions are, but not for others. A subscripted variable is real. A call
+;; that binds a variable, such as 'integrate(f(x), x, a, b), is decided by
+;; REAL-DUMMY-CALL-P. The outermost call binds *SIGN-MEMO* and *REAL-MEMO*.
 (defun real-call-p (x)
   (if *sign-memo*
       (real-call-p-1 x)
-      (let ((*sign-memo* (make-hash-table :test 'eq)))
+      (let ((*sign-memo* (make-hash-table :test 'eq))
+            (*real-memo* (make-hash-table :test 'eq)))
         (real-call-p-1 x))))
 
 (defun real-call-p-1 (x)
@@ -266,11 +304,32 @@ with:
                (safe-get op 'real-valued)
                (and (symbolp op) (decl-realp op)))
            t)
+          ((member op dummy-variable-operators)
+           (real-dummy-call-p x))
           (test (funcall test x))
           (t (every #'real-arg-p
                     (if subfunp
                         (append (subfunsubs x) (subfunargs x))
                         (cdr x)))))))
+
+;; Whether the call X of an operator that binds a variable, such as
+;; 'integrate(f(x), x, a, b) or 'at(f(x), x = a), is real: whether its
+;; arguments are real for any real value of the variable. Facts about a
+;; variable of the same name say nothing about the values it takes inside X,
+;; so the test replaces it with a new variable first.
+(defun real-dummy-call-p (x)
+  (let* ((args (cdr x))
+         (vars (if (eq (caar x) '%at)
+                   (let ((eqs (cadr args)))
+                     (mapcar #'(lambda (e) (and (mequalp e) (cadr e)))
+                             (if ($listp eqs) (cdr eqs) (list eqs))))
+                   (list (cadr args))))
+         (body (car args)))
+    (and (every #'(lambda (v) (and v (symbolp v))) vars)
+         (progn
+           (dolist (v vars)
+             (setq body (maxima-substitute (gensym) v body)))
+           (every #'real-arg-p (cons body (cdr args)))))))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
@@ -425,6 +484,36 @@ Insert:
 **Replace** this block:
 
 ```lisp
+        (constant-zero nil) (constant-infty nil) (ind-prod 1))
+```
+
+with:
+
+```lisp
+        (constant-zero nil) (constant-infty nil) (ind-prod 1)
+        (prod-varies nil))
+```
+
+### 4.6 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+
+**Replace** this block:
+
+```lisp
+           (setq prod (m* prod y)))
+```
+
+with:
+
+```lisp
+           (setq prod (m* prod y)
+                 prod-varies (or prod-varies (among var term))))
+```
+
+### 4.7 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+
+**Replace** this block:
+
+```lisp
             (if (and (member (csign prod) '($pnz $pz $nz))
                      (not (eq t (mnqp 0 ($imagpart prod)))))
               (throw 'limit t)
@@ -438,18 +527,21 @@ with:
             ;; nothing about zero either: %i*a vanishes for a = 0. Declining
             ;; can leave such a limit unevaluated, so on the second try of
             ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
-            ;; vanishes, and decline only if it does.
+            ;; vanishes. If it does, and all its factors are free of VAR, the
+            ;; whole product vanishes, else decline.
             (let ((sgn (csign prod)))
-              (if (and (member sgn '($pnz $pz $nz t))
-                       (not (eq t (mnqp 0 ($imagpart prod))))
-                       (or (not (eq sgn t))
-                           (not *getsignl-asksign-ok*)
-                           (eq ($asksign (take '(mabs) prod)) '$zero)))
-                (throw 'limit t)
-                '$infinity)))
+              (cond ((not (and (member sgn '($pnz $pz $nz t))
+                               (not (eq t (mnqp 0 ($imagpart prod))))))
+                     '$infinity)
+                    ((or (not (eq sgn t)) (not *getsignl-asksign-ok*))
+                     (throw 'limit t))
+                    ((not (eq ($asksign (take '(mabs) prod)) '$zero))
+                     '$infinity)
+                    (prod-varies (throw 'limit t))
+                    (t 0))))
 ```
 
-### 4.6 `src/rpart.lisp`, in or after `(defun risplit (l)`
+### 4.8 `src/rpart.lisp`, in or after `(defun risplit (l)`
 
 **Insert** the code below right after this block:
 
@@ -558,17 +650,49 @@ block([r],
  length(errcatch(rectform(f(carlson_rf(0, 0, 2)))))];
 [1, 1, 1]$
 
-/* The question is about f(%i) */
-with_answers([zero(f(%i)) = nonzero], asksign(abs(f(%i)^2)));
+/* The question is about abs(f(%i)), not about 1 */
+with_answers([zero(abs(f(%i))) = nonzero], asksign(abs(f(%i)^2)));
 pos$
 
 /* f(%i)^2 and %i*a may be zero */
-[with_answers([zero(f(%i)) = nonzero], limit(x*f(%i)^2, x, inf)),
+[with_answers([zero(abs(f(%i))) = nonzero], limit(x*f(%i)^2, x, inf)),
  with_answers([zero(a) = zero], limit(x*%i*a, x, inf))];
 [infinity, 0]$
 
 [with_answers([zero(a) = nonzero], limit(x*%i*a, x, inf)), limit(x*(1 + %i), x, inf)];
 [infinity, infinity]$
+
+/* When the factor that may vanish does, a product with factors free of x vanishes */
+[with_answers([zero(abs(f(%i))) = zero], limit(x*f(%i)^2, x, inf)),
+ with_answers([zero(abs(b + %i*a)) = zero], limit(x*(b + %i*a), x, inf))];
+[0, 0]$
+
+with_answers([zero(abs(b + %i*a)) = nonzero], limit(x*(b + %i*a), x, inf));
+infinity$
+
+/* A sum that need not be real: the question is about abs() of it */
+with_answers([zero(abs(log_gamma(a) - log(2))) = nonzero], asksign(abs(log_gamma(a) - log(2))));
+pos$
+
+/* A constant that SIGN1 rounds to zero makes no product with it nonnegative */
+block([a : log(2) - 69314718055994531/10^17],
+  [is(imagpart(struve_h(-4/3, a*x^2)) = 0), is(imagpart(beta_incomplete(1/10, 1/2, a*x^2)) = 0)]);
+[false, false]$
+
+/* A numerical value does not make a call real where its domain test fails:
+   gamma_incomplete_generalized(-1, -2, 4/3) has imaginary part %pi */
+block([g : gamma_incomplete_generalized(-1, -2, 4/3)],
+  [is(imagpart(struve_h(1, g)) = 0), is(imagpart(elliptic_e(g, 1/2)) = 0)]);
+[false, false]$
+
+/* The variable that a call binds is not the variable the facts are about */
+block([r],
+  assume(x > 0),
+  r : [csign('limit(log(x), x, -1)), csign('at(sqrt(x), x = -1)), csign('integrate(sqrt(x), x, -2, -1)),
+       csign('sum(f(k), k, 1, n))],
+  forget(x > 0),
+  r);
+[complex, complex, complex, pnz]$
 ```
 
 **Modified**, `tests/rtest_abs.mac`, the two tests under `/* SF bug #2549: "function sqrt gives incorrect result" */`. There `z` is declared complex, so `f(z)` is not known to be real, and neither is `z(q)` or its derivative. Both old expectations simplify as if they were real, and both are wrong. With `f(z) = %i`, `sqrt(f(z)^2*conjugate(f(z))^2)` is `1`, but `abs(f(z))*sqrt(conjugate(f(z))^2)` is `%i`. With `z(q) = %i*q`, the derivative is `%i`, and the same happens. The expressions are now left alone. The comment saying "at least this result is not incorrect" holds for the new result.
@@ -607,7 +731,7 @@ New:
                              - jacobi_epsilon(subst(vals, u), subst(vals, m)))))],
 ```
 
-Run on a build of exactly this state: `rtest_sign`, `rtest_abs`, `rtest_elliptic`, `rtestconjugate`, `rtest_limit`, `rtest_limit_extra` and `rtest16` gave no unexpected errors (4,175 tests). Before the declaration check in `RISPLIT` and its test were added, this state also passed the full suite, share tests included, apart from `share/stringproc/rtestprintf.mac` problem 38, which fails on master too. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,901 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtest_abs`, `rtest_elliptic`, `rtestconjugate`, `rtest_limit`, `rtest_limit_extra`, `rtest16`, `rtest_integrate`, `rtest_gamma`, `rtest_expintegral`, `rtest_limit_gruntz` and `rtest_maxmin` gave no unexpected errors (6,709 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,915 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -621,7 +745,9 @@ csign(z!) and csign(f(z)) for a z declared complex. Special functions
 that are complex for some real arguments counted as real everywhere.
 csign(expintegral_e1(-1)) was pnz, and csign(exp(expintegral_e1(-1))),
 a negative number, was pos. abs() and sqrt() simplified on that basis,
-as in abs(expintegral_e1(-1)^2) = expintegral_e1(-1)^2.
+as in abs(expintegral_e1(-1)^2) = expintegral_e1(-1)^2. A held call
+such as 'limit(log(x), x, -1) counted as real when facts said x > 0,
+though they say nothing about the x inside it.
 
 Now csign() returns complex for such a call unless it can show that
 the call is real. A function is still taken to be real for real
@@ -633,7 +759,8 @@ declared complex. rectform() and conjugate() use the same rules, so
 for m < 1, rectform(elliptic_kc(m)) is now elliptic_kc(m).
 
 limit(x*%i*a, x, inf) was infinity, which is wrong for a = 0. Now it
-asks whether a is zero, as limit(x*a, x, inf) asks for the sign of a.
+asks whether a is zero, as limit(x*a, x, inf) asks for the sign of a,
+and returns 0 or infinity.
 
 Two tests for bug #2549 in rtest_abs, where z is declared complex,
 expected sqrt(f(z)^2*conjugate(f(z))^2) and the same expression for
@@ -641,7 +768,8 @@ the derivative of z(q) to simplify as if f(z) and the derivative were
 real. Both are now left alone. A test in rtest_elliptic now applies
 float() before cabs(), so that it still compares numbers.
 
-This fixes bugs #5226 and #5863.
+This fixes bug #5226, and bug #5863 apart from csign(max(x, %i)),
+which stays pnz because max() is defined only for real arguments.
 
 AI-Assisted-By: Claude Opus 5.5
 ```

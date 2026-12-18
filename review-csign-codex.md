@@ -11,6 +11,12 @@ Report findings. Don't fix, commit or push anything unless asked.
   top of `ec96b05`, which was master when the work started. Its tip is the
   final state. Its history is a first draft plus fixup commits, so don't
   review it commit by commit.
+- The series sits on the SIGN-ANY handover, `handover-sign-any-complex.md`
+  (also at the root of the branch), whose three commits are on branch
+  `claude/sign-any-complex-1797620996` on top of `ec96b05`. They make
+  `SIGN-ANY`, `SIGN-MABS` and `SIGN-MEXPT` set `SIGN`, `MINUS`, `ODDS` and
+  `EVENS` together, so that `asksign` asks about the right expression. It
+  is in scope too.
 - Five handover documents at the repo root, `handover-csign-1-*.md` to
   `handover-csign-5-*.md`, split the work into five commits, in the intended
   landing order:
@@ -19,21 +25,31 @@ Report findings. Don't fix, commit or push anything unless asked.
      functions (bugs #5226 and #5863)
   3. rectform, realpart, imagpart and conjugate follow csign on unknown
      functions (bug #5612)
-  4. rectform and conjugate take max and min to be real (no ticket yet)
+  4. max and min are real wherever they are defined, in csign, rectform
+     and conjugate alike (no ticket yet)
   5. orthopoly says where its functions are real (no ticket yet)
   Each has a reproducer, hand-applicable patch instructions, tests and a
-  commit message. Applied in order to `ec96b05`, they should give the
-  branch tip exactly. Review each intermediate state too.
-- This is the second round. The first round's findings were fixed or
-  answered, and the handover documents say how.
+  commit message. Applied in order on top of the SIGN-ANY commits, they
+  should give the branch tip exactly. Review each intermediate state too.
+- This is the third round. The second round's findings and what became of
+  them are listed at the end.
 
 ## The design, in brief
 
 - `REAL-CALL-P` in `src/compar.lisp` decides whether a function call is real.
   In order: a subscripted variable, a function with the `REAL-VALUED` property
-  or declared real is real. A function declared complex is not. A function with
-  a `REAL-VALUED-TEST` property is real where its test says so. Any other
-  function is real if and only if all its arguments are real by `REAL-ARG-P`.
+  or declared real is real. A function declared complex is not. An operator
+  that binds a variable (`DUMMY-VARIABLE-OPERATORS`: `'integrate`, `'sum`,
+  `'product`, `'limit`, `'at`, `'laplace`) goes to `REAL-DUMMY-CALL-P`, which
+  replaces the bound variable with a new symbol, so that no fact about a
+  variable of that name applies. A function with a `REAL-VALUED-TEST`
+  property is real where its test says so. Any other function is real if and
+  only if all its arguments are real by `REAL-ARG-P`.
+- `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY` by
+  `REAL-SIGN-ANY-CALL-P`, without taking its sign. The outermost
+  `REAL-CALL-P` binds two `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`.
+  `NONNEG-ARG-P` takes a sign of zero only for an argument that is zero
+  (`ZEROP1`), because `SIGN1` rounds tiny constants to zero.
 - csign uses it in the fallback at the end of `SIGN-ANY`, and only in complex
   mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE`
   (`src/conjugate.lisp`) use it as their last clause before noun forms.
@@ -53,9 +69,12 @@ Report findings. Don't fix, commit or push anything unless asked.
   functions, and in handover 5 `spherical_hankel1` and `spherical_hankel2`.
 - `max` and `min` have the `REAL-VALUED` property: they are defined only for
   real arguments, so they count as real wherever they are defined.
-  `SIGN-MINMAX` is unchanged.
+  `SIGN-MINMAX` takes the sign of a non-real argument to be `pnz`, so
+  `csign(min(1, z))` and `csign(min(1, %i))` are `pnz`.
 - `limit(x*%i*a, x, inf)` asks whether `a` is zero, on `$limit`'s second
-  try only (`SIMPLIMTIMES`).
+  try only (`SIMPLIMTIMES`), and gives 0 or `infinity`. It asks about
+  `abs` of the product, and answers 0 only if every factor is free of the
+  limit variable.
 - Each Carlson simplifier signals an error at a pole before it evaluates
   numerically. `COMPLEX-MODE-SIGN` turns such an error into `complex`.
 - orthopoly (`share/orthopoly/orthopoly.lisp`) is maintained by Barton Willis.
@@ -69,8 +88,16 @@ Report findings. Don't fix, commit or push anything unless asked.
   simplifications such as `sqrt(f(x)^2)` = `abs(f(x))` and
   `abs(f(x))^2` = `f(x)^2`.
 - max and min are real wherever they are defined. `csign(max(z, 1))` stays
-  `pos` for a `z` declared complex, as on master. csign can't return a noun
-  form, and an error would spread into `is`, `compare` and `abs`.
+  `pos` for a `z` declared complex, as on master, and `csign(max(x, %i))`
+  stays `pnz`. csign can't return a noun form, and an error would spread
+  into `is`, `compare` and `abs`.
+- `REAL-VALUED-TEST`s are sufficient conditions. Where one says not real at
+  a point where the value is real (the generalized incomplete gamma and
+  beta functions with both limits on one side, `spherical_harmonic` at
+  `phi = %pi`), csign says `complex`, which means "not known to be real".
+  That loses precision but gives no wrong result.
+- `limit(x*%i*gamma(a), x, inf)` asks whether `gamma(a)` is zero. Maxima
+  can't prove `gamma(a)` nonzero, and asking is safe.
 - Points where a function is undefined, such as poles, count as real.
 - The float heuristic in `SIGN1` that mistakes rounding noise for a sign
   (`csign(bessel_j(1/2, %pi))` is `pos`, the value is 0) is older and a
@@ -111,8 +138,13 @@ Report findings. Don't fix, commit or push anything unless asked.
    of a call. Time deeply nested calls (`f(g(h(...)))` 30 to 100 levels deep,
    functions of several arguments, sums of such calls), and the full suite as
    `AGENTS.md` section 5 describes. The author measured the core suite
-   without `rtest_elliptic`, interleaved, at 57 to 67 s for `ec96b05` and 65
-   to 66 s for the final state, which is within the noise of that machine.
+   without `rtest_elliptic`, interleaved, at 58.9 to 61.6 s for `ec96b05`
+   and 58.8 to 62.7 s for the final state, and 300 `csign` calls on
+   `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)` 100 deep and a sum
+   of both at 1.5 to 3.1, 2.6 to 5.1 and 33 to 65 ms for `ec96b05`, 7.1 to
+   9.1, 7.9 to 12.8 and 60 to 70 ms for the final state. The round 2 review
+   measured 82 to 119, 170 to 220 and 564 to 646 ms on its machine before
+   the fix.
 6. **Arguments that are not numbers.** Lists, sets, matrices, equations,
    strings: `f([%i])`, `f(matrix([%i]))`, `f(a = %i)`, `f("x")`. What do csign,
    rectform and conjugate say, is it defensible, and does anything error?
@@ -137,11 +169,13 @@ Report findings. Don't fix, commit or push anything unless asked.
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,901 tests, only
-  `rtestprintf` problem 38 fails.
+- Full suite with share tests on the final state: 22,915 tests, only
+  `rtestprintf` problem 38 fails. Each intermediate state passed the suites
+  its handover names.
 - Numeric fuzz of 1,850 constant expressions: 692 wrong csign claims on
-  `ec96b05`, 1 afterwards (the rounding-noise case above).
-- Symbolic A/B of 80 inputs: 3 changes, all corrections.
+  `ec96b05`. On a second set of 1,216, the final state makes 1 (the
+  rounding-noise case above).
+- Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections.
 
 Use your own inputs. Repeating the author's would not test anything new.
 
@@ -157,3 +191,33 @@ For each finding:
 
 Keep bugs that already exist on `ec96b05` apart from those the commits add or
 expose. End with a short list of what you checked and found fine.
+
+## Round 2 findings and what became of them
+
+- 1.1 `elliptic_pi` just beyond its pole: not changed. The sign comes from
+  `SIGN1`'s numerical heuristic (master gives `pos` for -2e-18), the
+  rounding topic settled above.
+- 1.2 a rounded zero times a symbol counted as real: fixed in handover 2
+  (`NONNEG-ARG-P`, `REAL-SIGN-ANY-CALL-P`).
+- 1.3 numerical `gamma_incomplete_generalized`: its imagparts are now noun
+  forms. `csign(struve_h(1, g))` still errors with `gamma(-1.0b0) is
+  undefined`, as on master.
+- 1.4 bound variables in held calls: fixed in handover 2
+  (`REAL-DUMMY-CALL-P`), with tests for csign there and for rectform,
+  imagpart and conjugate in handover 3.
+- 1.5 `asksign` asked "Is 1 zero?": fixed by the SIGN-ANY handover, which
+  makes `SIGN-MABS` ask about `abs` of a complex argument itself.
+- 1.6 limit questions and a zero answer: fixed in handover 2.
+- 2 `min(1, z)` and `min(1, %i)`: fixed in handover 4.
+- 3.1 lost precision for the generalized incomplete gamma and beta
+  functions: accepted, see "Settled".
+- 3.2 `spherical_harmonic` wording: fixed in handover 5's summary, comment
+  and commit message.
+- 4 speed: see "What to check", item 5.
+- 5.1 Carlson principal values and 5.2 `beta_incomplete` at zero: exist on
+  `ec96b05`, left for separate reports.
+- 5.3 `assume(f(z) > 0)` and rectform: the `rectform` documentation now says
+  that rectform, realpart, imagpart and conjugate don't consult facts about
+  the call.
+- 6 the Carlson bug report and the #5863 wording: fixed.
+
