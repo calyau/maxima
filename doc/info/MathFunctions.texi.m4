@@ -1135,8 +1135,9 @@ taken to be real for real arguments, unless it is declared complex or
 known not to be real there, as @code{log_gamma(x)} is for a negative
 @var{x}. So @code{rectform(f(x))} returns @code{f(x)}, but
 @code{rectform(f(%i))} returns @code{realpart(f(%i)) + %i imagpart(f(%i))}.
-@mrefcomma{realpart} @mref{imagpart} and @mref{conjugate} decide in the
-same way.
+@code{max} and @code{min} count as real for any arguments, since they are
+defined only for real ones. @mrefcomma{realpart} @mref{imagpart} and
+@mref{conjugate} decide in the same way.
 
 Example:
 
