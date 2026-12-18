@@ -3790,3 +3790,10 @@ block([w : carlson_rj(bfloat(1/8 - 1/8*%i), bfloat(1/16 + 1/128*%i), bfloat(1), 
 
 (fpprec:oldfpprec, kill(oldfpprec, closeto_relerr), done);
 done;
+
+/* At a pole the Carlson functions signal an error instead of hanging */
+[errcatch(float(carlson_rc(1, 0))), errcatch(bfloat(carlson_rc(1, 0))),
+ errcatch(bfloat(carlson_rd(1, 2, 0))), errcatch(bfloat(carlson_rd(0, 0, 2))),
+ errcatch(bfloat(carlson_rf(0, 0, 2))), errcatch(bfloat(carlson_rj(1, 2, 3, 0))),
+ errcatch(bfloat(carlson_rj(0, 0, 2, 1))), errcatch(csign(carlson_rf(0, 0, 2)))];
+[[], [], [], [], [], [], [], []]$

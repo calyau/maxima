@@ -4207,6 +4207,11 @@ first kind:
 (def-simplifier carlson_rc (x y)
   (let (args)
     (flet ((calc (x y)
+	     ;; At a pole the numerical algorithm fails or does not stop.
+	     (when (zerop1 y)
+	       (merror
+		(intl:gettext "carlson_rc: carlson_rc(~:M, ~:M) is undefined.")
+		x y))
 	     (flet ((floatify (z)
 		      ;; If z is a complex rational, convert to a
 		      ;; complex double-float.  Otherwise, leave it as
@@ -4294,6 +4299,11 @@ first kind:
 (def-simplifier carlson_rd (x y z)
   (let (args)
     (flet ((calc (x y z)
+	     ;; At a pole the numerical algorithm fails or does not stop.
+	     (when (or (zerop1 z) (and (zerop1 x) (zerop1 y)))
+	       (merror
+		(intl:gettext "carlson_rd: carlson_rd(~:M, ~:M, ~:M) is undefined.")
+		x y z))
 	     (to (bigfloat::bf-rd (bigfloat:to x)
 				  (bigfloat:to y)
 				  (bigfloat:to z)))))
@@ -4388,6 +4398,11 @@ first kind:
 (def-simplifier carlson_rf (x y z)
   (let (args)
     (flet ((calc (x y z)
+	     ;; At a pole the numerical algorithm fails or does not stop.
+	     (when (<= 2 (count-if #'zerop1 (list x y z)))
+	       (merror
+		(intl:gettext "carlson_rf: carlson_rf(~:M, ~:M, ~:M) is undefined.")
+		x y z))
 	     (to (bigfloat::bf-rf (bigfloat:to x)
 				  (bigfloat:to y)
 				  (bigfloat:to z)))))
@@ -4500,6 +4515,11 @@ first kind:
 (def-simplifier carlson_rj (x y z p)
   (let (args)
     (flet ((calc (x y z p)
+	     ;; At a pole the numerical algorithm fails or does not stop.
+	     (when (or (zerop1 p) (<= 2 (count-if #'zerop1 (list x y z))))
+	       (merror
+		(intl:gettext "carlson_rj: carlson_rj(~:M, ~:M, ~:M, ~:M) is undefined.")
+		x y z p))
 	     (to (bigfloat::bf-rj (bigfloat:to x)
 				  (bigfloat:to y)
 				  (bigfloat:to z)
