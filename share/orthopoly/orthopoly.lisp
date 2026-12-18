@@ -1562,21 +1562,24 @@ variable ~:M" arg (car (last arg))))
          (pos-arg-p (add 1 x))
          (pos-arg-p (sub 1 x)))))
 
-;; assoc_legendre_p(n, m, x) has the factor (1 - x^2)^(m/2), which is real
-;; for -1 <= x <= 1 or an even m.
+;; assoc_legendre_p(n, m, x) is real for real n and m and -1 <= x <= 1. For an
+;; integer n it is (1 - x^2)^(m/2) times a polynomial, which is real for any
+;; real x when m is even.
 (defun real-assoc-legendre-p (e)
   (destructuring-bind (n m x) (cdr e)
     (and (real-arg-p n)
          (real-arg-p m)
          (real-arg-p x)
-         (or ($evenp m)
-             ($featurep m '$even)
+         (or (and (maxima-integerp n)
+                  (or ($evenp m) ($featurep m '$even)))
              (and (nonneg-arg-p (add 1 x)) (nonneg-arg-p (sub 1 x)))))))
 
 ;; spherical_harmonic(n, m, theta, phi) has the factor exp(%i*m*phi).
 (defun real-spherical-harmonic (e)
-  (and (every #'real-arg-p (cdr e))
-       (eql (third e) 0)))
+  (destructuring-bind (n m theta phi) (cdr e)
+    (declare (ignore n theta))
+    (and (every #'real-arg-p (cdr e))
+         (or (eql m 0) (zerop1 phi)))))
 
 (putprop '$legendre_q 'real-legendre-q 'real-valued-test)
 (putprop '$assoc_legendre_q 'real-legendre-q 'real-valued-test)

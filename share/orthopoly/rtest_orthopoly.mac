@@ -1997,7 +1997,7 @@ map(csign, [legendre_q(n, y), legendre_q(n, x), assoc_legendre_q(n, m, y),
   assoc_legendre_p(n, m, x), assoc_legendre_p(n, 2, x),
   spherical_harmonic(n, 0, y, x), spherical_harmonic(n, m, y, x),
   spherical_hankel1(n, x), spherical_hankel2(n, x)]);
-[pnz, complex, pnz, complex, pnz, complex, pnz, pnz, complex, complex, complex];
+[pnz, complex, pnz, complex, pnz, complex, complex, pnz, complex, complex, complex];
 
 [rectform(legendre_q(n, y)), conjugate(legendre_q(n, y)),
   imagpart(assoc_legendre_p(n, m, y))];
@@ -2007,6 +2007,13 @@ map(csign, [legendre_q(n, y), legendre_q(n, x), assoc_legendre_q(n, m, y),
   is(conjugate(legendre_q(n, x)) = legendre_q(n, x)),
   is(conjugate(spherical_hankel1(n, x)) = spherical_hankel1(n, x))];
 [false, false, false];
+
+block([k],
+  local(k),
+  declare(k, integer),
+  [csign(assoc_legendre_p(k, 2, x)), csign(assoc_legendre_p(1/2, 2, x)),
+   csign(spherical_harmonic(n, m, y, 0)), csign(spherical_harmonic(n, m, y, 1))]);
+[pnz, complex, pnz, complex];
 
 (forget(-1 < y, y < 1, x > 1), 0);
 0;
