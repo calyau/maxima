@@ -2793,11 +2793,18 @@ ignoring dummy variables and array indices."
             ;; it has. The exclusion of '$PN matters, because CSIGN answers '$PN
             ;; for (-1)^a, whose imaginary part is not provably nonzero.
             ;; CSIGN answers T for any PROD with %i outside abs(), which says
-            ;; nothing about zero either: f(%i)^2 may vanish.
-            (if (and (member (csign prod) '($pnz $pz $nz t))
-                     (not (eq t (mnqp 0 ($imagpart prod)))))
-              (throw 'limit t)
-              '$infinity))
+            ;; nothing about zero either: %i*a vanishes for a = 0. Declining
+            ;; can leave such a limit unevaluated, so on the second try of
+            ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
+            ;; vanishes, and decline only if it does.
+            (let ((sgn (csign prod)))
+              (if (and (member sgn '($pnz $pz $nz t))
+                       (not (eq t (mnqp 0 ($imagpart prod))))
+                       (or (not (eq sgn t))
+                           (not *getsignl-asksign-ok*)
+                           (eq ($asksign (take '(mabs) prod)) '$zero)))
+                (throw 'limit t)
+                '$infinity)))
            ; sign is '$zero, $pnz, $pz, etc
            (t (throw 'limit t)))))
       ;; Both zeros and infinities

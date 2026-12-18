@@ -3622,9 +3622,13 @@ block([r],
 with_answers([zero(f(%i)) = nonzero], asksign(abs(f(%i)^2)));
 pos$
 
-/* f(%i)^2 may be zero */
-[limit(x*f(%i)^2, x, inf), limit(x*(1 + %i), x, inf)];
-[f(%i)^2*'limit(x, x, inf), infinity]$
+/* f(%i)^2 and %i*a may be zero */
+[with_answers([zero(f(%i)) = nonzero], limit(x*f(%i)^2, x, inf)),
+ with_answers([zero(a) = zero], limit(x*%i*a, x, inf))];
+[infinity, 0]$
+
+[with_answers([zero(a) = nonzero], limit(x*%i*a, x, inf)), limit(x*(1 + %i), x, inf)];
+[infinity, infinity]$
 
 
 /**************************************/
