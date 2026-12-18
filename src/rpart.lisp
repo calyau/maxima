@@ -555,10 +555,7 @@
                        (bound-result
                         #'risplit (cadr l) v
                         (and (eq (caar l) '%sum)
-                             (apparently-integer (car others)))
-                        #'(lambda (a b)
-                            (and (alike1 (car a) (car b))
-                                 (alike1 (cdr a) (cdr b)))))))))
+                             (apparently-integer (car others))))))))
     (and ris
          (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
                (simplify (list* (ncons (caar l)) (cdr ris) (cddr l)))))))

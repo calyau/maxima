@@ -1468,6 +1468,10 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
          (t (imag-err x)))) ;throw error for sign of complex
       (t nil)))) ;x isn't a float or a complex float, return nil
 
+(defvar *exact-signs* nil
+  "When true, SIGN1 and SIGNDIFF never evaluate a constant numerically. Its
+  sign comes from its form only.")
+
 (defun sign1 (x)
  ;; RISPLIT binds $DOMAIN to '$COMPLEX for its simplifications, but the signs
  ;; asked for there are those of real values, under the domain outside of it.
@@ -1489,6 +1493,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (prog (dum exp)
      (setq dum (constp x) exp x)
      (cond ((or (numberp x) (ratnump x)))
+	   (*exact-signs*)
 	   ((eq dum 'bigfloat)
 	    (if (prog2 (setq dum ($bfloat x)) ($bfloatp dum))
 		(setq exp dum)))
@@ -1731,22 +1736,18 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defvar *sign-memo* nil)
 (defvar *real-memo* nil)
 
-;; The sign of E in Complex Mode, which tells whether E is real. An error, as
-;; from the numerical evaluation of a constant at a pole, gives $COMPLEX. A
-;; constant whose numerical value is within 1e-6 of zero gets $PNZ, as with
-;; $SIGNBFLOAT false: a bigfloat value can round it to zero or to the wrong
-;; sign, and with it a product such as %i*(log(2) - 69314718055994531/10^17)*x,
-;; and that would decide whether E is real or in a function's real domain.
+;; The sign of E in Complex Mode, which tells whether E is real. An error gives
+;; $COMPLEX. The sign of a constant comes from its form only, by *EXACT-SIGNS*.
+;; A numerical value can have the wrong sign, after cancellation, or be rounded
+;; to zero or to a real value, and that would decide whether E is real or in a
+;; function's real domain.
 (defun complex-mode-sign (e)
   (multiple-value-bind (memo found)
       (if *sign-memo* (gethash e *sign-memo*) (values nil nil))
     (if found
         memo
         (let ((sgn (let ((*complexsign* t) ($errormsg nil)
-                         ;; Remove when $SIGNBFLOAT gets fixed (see USOLVE and
-                         ;; ROOT-VALUE-P in solve.lisp for other cases where
-                         ;; this is done).
-                         ($signbfloat nil))
+                         (*exact-signs* t))
                      (or (car (errcatch (sign* e))) '$complex))))
           (when *sign-memo*
             (setf (gethash e *sign-memo*) sgn))
@@ -1756,9 +1757,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
 ;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
 ;; SIGN-ANY decides it, without the work of taking its sign. Any other
-;; expression is real if the calls in it are, by SUBCALLS-REAL-P, and its sign
-;; says so. A sign of zero counts only for an expression that is zero, in case
-;; a numerical value was rounded to zero.
+;; expression is real if its sign says so.
 (defun real-arg-p (a)
   (cond ((atom a)
          (or (not (symbolp a))
@@ -1773,26 +1772,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                  (when *real-memo*
                    (setf (gethash a *real-memo*) real))
                  real))))
-        (t (and (subcalls-real-p a)
-                (case (complex-mode-sign a)
-                  (($complex $imaginary) nil)
-                  ($zero (zerop1 a))
-                  (t t))))))
-
-;; Whether each constant call in the expression A that SIGN hands to SIGN-ANY
-;; is real by REAL-ARG-P. SIGN takes the sign of a constant from its numerical
-;; value, which can be wrong, so such a call that REAL-ARG-P does not find real
-;; must not be taken to be real because the sign of an expression around it is
-;; known. The sign of a call that is not constant comes from SIGN-ANY, which
-;; asks REAL-ARG-P. The search ends at an operator that is real for every
-;; argument, such as abs.
-(defun subcalls-real-p (a)
-  (cond ((or (atom a) (mnump a) (specrepp a)) t)
-        ((sign-any-call-p a) (or (not ($constantp a)) (real-arg-p a)))
-        ((or (member (caar a) '(mabs %realpart %imagpart))
-             (safe-get (caar a) 'real-valued))
-         t)
-        (t (every #'subcalls-real-p (cdr a)))))
+        (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
 
 ;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
 (defun sign-any-call-p (x)
@@ -1812,18 +1792,11 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
           ((real-call-p-1 x) t)
           (t (member (dcomp x 0) '($pos $neg $zero $pz $nz))))))
 
-;; POS-ARG-P and NONNEG-ARG-P ask REAL-ARG-P first, which does not take every
-;; numerical value of a constant at its word, and take the sign from
-;; COMPLEX-MODE-SIGN. A sign of zero counts only for an argument that is zero,
-;; as in REAL-ARG-P.
 (defun pos-arg-p (a)
-  (and (real-arg-p a) (eq (complex-mode-sign a) '$pos)))
+  (eq (complex-mode-sign a) '$pos))
 
 (defun nonneg-arg-p (a)
-  (and (real-arg-p a)
-       (case (complex-mode-sign a)
-         (($pos $pz) t)
-         ($zero (zerop1 a)))))
+  (member (complex-mode-sign a) '($pos $pz $zero)))
 
 (defun pos-integer-arg-p (a)
   (and (maxima-integerp a) (pos-arg-p a)))
@@ -1910,19 +1883,23 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
              (funcall fn (maxima-substitute g v body))))))
 
 ;; FN of BODY as CALL-WITH-BOUND-VARIABLE finds it, for a result that goes back
-;; into an expression, or NIL if V is not a variable that can be bound or the
-;; result might not stand. Simplifying the expression later sees V again, with
-;; whatever facts, declarations and properties it has, and can undo what the
-;; new variable gave. So unless V has none of these, the result stands only if
-;; FN of BODY as it is gives the same, by SAME.
-(defun bound-result (fn body v integerp same)
+;; into an expression, or NIL. Simplifying the expression later sees V again,
+;; with whatever facts, declarations and properties it has, and could undo
+;; what the new variable gave. So there is a result only for a variable V that
+;; can be bound and has no properties, and that no fact mentions.
+(defun bound-result (fn body v integerp)
   (and (symbolp v)
        v
        (not (get v 'sysconst))
-       (let ((r (call-with-bound-variable fn body v integerp)))
-         (and (or (and (null (get v 'data)) (null (get v 'mprops)))
-                  (funcall same r (funcall fn body)))
-              r))))
+       (null (get v 'mprops))
+       (not (fact-mentions-p v))
+       (call-with-bound-variable fn body v integerp)))
+
+;; Whether the fact database has a fact about the symbol V, or about an
+;; expression in which V occurs, in any context.
+(defun fact-mentions-p (v)
+  (or (get v 'data)
+      (some #'(lambda (node) (not (freeof v (car node)))) dobjects)))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
@@ -2125,6 +2102,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
           (cond ((or (equal rhs 0) (mplusp lhs)) nil)
                 ((and (not (mnump rhs))
                       (member (constp rhs) '(numer symbol) :test #'eq)
+                      (not *exact-signs*)
                       (numberp (setq dum (numer rhs)))
                       (prog2 (setq rhs dum) nil)))
                 ((mplusp rhs) nil)

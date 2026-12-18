@@ -288,7 +288,7 @@
   (and ($featurep (third e) '$real)
        ($featurep (fourth e) '$real)
        (bound-result #'(lambda (b) (take '($conjugate) b)) (first e) (second e)
-                     (apparently-integer (third e)) #'alike1)))
+                     (apparently-integer (third e)))))
 
 (defun conjugate-asin (x)
   (setq x (car x))

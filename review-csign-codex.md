@@ -48,9 +48,9 @@ The bundle holds:
   Applied by hand in order on top of patches 0001 to 0004, they should
   give the same source as the patches. The ChangeLog lines in the patches
   are left out of the handovers.
-- This is the fifth round. The fourth round's findings and what became of
+- This is the sixth round. The fifth round's findings and what became of
   them are listed at the end. Patches 0006 and 0007 changed, and so did
-  their tests.
+  their tests. Patch 0009 changed in its commit message only.
 
 ## The design, in brief
 
@@ -71,28 +71,27 @@ The bundle holds:
   function is real if and only if all its arguments are real by `REAL-ARG-P`.
 - `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY` by
   `REAL-SIGN-ANY-CALL-P`, without taking its sign. That falls back on the fact
-  database (`DCOMP`) only. Any other argument is real if its sign is real and
-  every constant such call inside it is real (`SUBCALLS-REAL-P`), because
-  `SIGN1` takes the sign of a constant such as `g + 1` from its numerical
-  value, which can be wrong. `COMPLEX-MODE-SIGN`, which takes the signs for
-  `REAL-ARG-P` and the domain tests, binds `$SIGNBFLOAT` to false, as `USOLVE`
-  and `ROOT-VALUE-P` in `solve.lisp` do, so that a constant within 1e-6 of zero
-  gets `pnz`, not a sign from a rounded bigfloat. The outermost `REAL-CALL-P`
-  binds two `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`. `REAL-ARG-P` and
-  `NONNEG-ARG-P` take a sign of zero only for an argument that is zero
-  (`ZEROP1`), because `SIGN1` rounds tiny constants to zero.
+  database (`DCOMP`) only. Any other argument is real if its sign in complex
+  mode is real. `COMPLEX-MODE-SIGN`, which takes the signs for `REAL-ARG-P` and
+  the domain tests (`POS-ARG-P`, `NONNEG-ARG-P` and the tests' own calls of
+  it), binds `*EXACT-SIGNS*`. Then `SIGN1` and `SIGNDIFF` never evaluate a
+  constant numerically, and its sign comes from its form, the fact database and
+  exact comparisons of numbers only. So no numerical value decides whether
+  anything is real or in a function's real domain. The outermost `REAL-CALL-P`
+  binds two `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`.
 - csign uses it in the fallback at the end of `SIGN-ANY`, and only in complex
   mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE`
   (`src/conjugate.lisp`) use it as their last clause before noun forms.
   `RISPLIT` on a held sum, definite integral or Laplace transform
   (`RISPLIT-HELD`), and the conjugate of a held sum or product
-  (`CONJUGATE-BOUND`), split only where the limits or the parameter are
-  real, and find the split by `BOUND-RESULT`. That binds the variable by
-  `CALL-WITH-BOUND-VARIABLE`. Where the outer variable has facts,
-  declarations or properties, which a later simplification of the result
-  would see again, it also splits with the variable itself and keeps the
-  split only if both agree. Otherwise `RISPLIT` goes on to its later clauses
-  and conjugate keeps a noun form.
+  (`CONJUGATE-BOUND`), split only where the limits or the parameter are real,
+  and find the split by `BOUND-RESULT`. That binds the variable by
+  `CALL-WITH-BOUND-VARIABLE`, and only for a variable with no `mprops` that no
+  fact mentions (`FACT-MENTIONS-P`: a fact on the symbol, or on an expression
+  in `DOBJECTS` that contains it, in any context), because a later
+  simplification of the result would apply those to the variable inside it.
+  Otherwise `RISPLIT` goes on to its later clauses, where `REAL-CALL-P` can
+  still find the whole call real, and conjugate keeps a noun form.
 - csign's `complex` means "not known to be real", not "known to be non-real":
   `csign(z)` is `complex` for a `z` declared complex, which may still be real.
 - `REAL-VALUED-TEST` properties (the `mapc` over `putprop` after
@@ -119,18 +118,31 @@ The bundle holds:
   and another method finds the limit: `limit(%i*(a + x)/x, x, 0, plus)`
   with `a` zero is `%i`.
 - Each Carlson simplifier signals an error at a pole before it evaluates
-  numerically. `COMPLEX-MODE-SIGN` turns such an error into `complex`.
+  numerically, where the algorithm would fail or not stop. Patch 0005 stands
+  on its own: no realness decision of the series evaluates anything
+  numerically.
 - orthopoly (`share/orthopoly/orthopoly.lisp`) is maintained by Barton Willis.
   Review handover 5 for correctness, and mark anything beyond that as his
   call.
 
 ## Settled, don't relitigate
 
+- The requester ruled out numerical evaluation in any decision of the series
+  about whether something is real or in a function's real domain: no float or
+  bigfloat value, at any precision or with any agreement test. Exact means
+  only (form, fact database, exact arithmetic on numbers). Where they don't
+  decide, the answer is "not known to be real". So `csign(f(bessel_y(0, %pi
+  - 3)))` is `complex` and `elliptic_kc(1 - sin(10^-7))` is not split by
+  rectform, though both are real. Report such cases only where Maxima has an
+  exact method that the series fails to use.
+
 - An unknown function is real for real arguments. The alternative, complex
   unless known real, was tried and rejected because it lost everyday
   simplifications such as `sqrt(f(x)^2)` = `abs(f(x))` and
   `abs(f(x))^2` = `f(x)^2`.
-- max and min are real wherever they are defined. `csign(max(z, 1))` stays
+- max and min are real wherever they are defined. The requester chose this
+  after the original bug report, which suggested `complex` for
+  `csign(max(1, %i))`. `csign(max(z, 1))` stays
   `pos` for a `z` declared complex, as on master, and `csign(max(x, %i))`
   stays `pnz`. csign can't return a noun form, and an error would spread
   into `is`, `compare` and `abs`.
@@ -144,9 +156,9 @@ The bundle holds:
 - Points where a function is undefined, such as poles, count as real.
 - The float heuristic in `SIGN1` that mistakes rounding noise for a sign
   (`csign(bessel_j(1/2, %pi))` is `pos`, the value is 0) is older and a
-  separate topic. The series keeps it out of its own decisions about
-  realness and real domains (the `$SIGNBFLOAT` binding above), not out of
-  the signs csign returns.
+  separate topic. It still decides the signs csign returns for constants, as on
+  `ec96b05`, but none of the series' decisions about realness and real domains
+  (`*EXACT-SIGNS*` above).
 - The simplifier doesn't know which variables a held call binds. On
   `ec96b05`, after `assume(x > 0)`, `'integrate(f(abs(x)), x, -2, -1)`
   simplifies to `'integrate(f(x), x, -2, -1)`. The series makes sure that
@@ -160,6 +172,9 @@ The bundle holds:
   as on `ec96b05`. So two `with_answers` asking the same question in one
   statement use only the first answer.
 - `share/stringproc/rtestprintf.mac` problem 38 also fails on `ec96b05`.
+- "This fixes bug #NNNN." in the commit messages of patches 0005, 0008 and
+  0009 stands for the ticket to be filed from the bug report in the
+  handover.
 
 ## What to check, most important first
 
@@ -206,19 +221,18 @@ The bundle holds:
    `rtest_elliptic`, and `rtest_limit_gruntz` problem 30, removed from the
    known failures: does it pass for a sound reason? New tests should assert
    only documented or settled behavior.
-8. **Code.** The code new in this round first: `BOUND-RESULT` and its two
-   callers `RISPLIT-HELD` and `CONJUGATE-BOUND` (is the agreement test enough
-   to keep a later simplification from undoing a split? which properties of a
-   symbol can change a simplification but are neither facts (`data`) nor
-   `mprops`?), `CALL-WITH-BOUND-VARIABLE` with `MKIND` (does anything leak,
-   also on an error or a throw?), the `$SIGNBFLOAT` binding in
-   `COMPLEX-MODE-SIGN` (what precision does it cost?), and `SUBCALLS-REAL-P`.
-   Then `AGENTS.md` conventions (tabs kept, minimal diff, comments that
-   describe current code). `SIGN`, `MINUS`, `ODDS` and `EVENS` set on every
-   path of `SIGN-ANY` and `SIGN-MINMAX`. Recursion: can `REAL-ARG-P` re-enter
-   sign through limits or the database and loop? Operators that are not symbols
-   (`mqapply`, lambda forms). In orthopoly, the global-context kind
-   declarations and their guard against loading twice.
+8. **Code.** The code new in this round first: `*EXACT-SIGNS*` in `SIGN1`,
+   `SIGNDIFF` and `COMPLEX-MODE-SIGN` (does any path in a realness or domain
+   decision still evaluate a constant numerically, through `SIGN` or anything
+   it calls, such as `RISPLIT` in `SIGN-SIN`?), and `BOUND-RESULT` with
+   `FACT-MENTIONS-P` (is there a fact, declaration or property that a later
+   simplification applies to a variable and that neither `data`, `mprops` nor
+   `DOBJECTS` shows?). Then `AGENTS.md` conventions (tabs kept, minimal diff,
+   comments that describe current code). `SIGN`, `MINUS`, `ODDS` and `EVENS`
+   set on every path of `SIGN-ANY` and `SIGN-MINMAX`. Recursion: can
+   `REAL-ARG-P` re-enter sign through limits or the database and loop?
+   Operators that are not symbols (`mqapply`, lambda forms). In orthopoly, the
+   global-context kind declarations and their guard against loading twice.
 9. **Docs.** The addition to the csign entry in `doc/info/Database.texi`. Do
    the rectform, realpart and conjugate entries need a matching sentence?
 10. **Handover documents.** Apply them by hand in order on top of patches
@@ -228,26 +242,26 @@ The bundle holds:
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,942 tests, only
+- Full suite with share tests on the final state: 22,947 tests, only
   `rtestprintf` problem 38 fails. Each intermediate state passed the suites
   its handover names.
 - Numeric fuzz of 1,216 constant expressions: 1,113 right, 17 imprecise,
-  1 wrong (the rounding-noise case under "Settled"), 79 skipped, as in
-  round 4.
+  1 wrong (the rounding-noise case under "Settled"), 79 skipped, the same
+  results, line for line, as in round 5.
 - Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections,
-  as in round 4.
+  the same as in round 5.
 - Timing, each interleaved with `ec96b05` as `AGENTS.md` section 5
-  describes. The core suite without `rtest_elliptic`: `ec96b05` 55.6 to
-  55.9 s, the final state 56.4 to 57.3 s, three runs each after a discarded
+  describes. The core suite without `rtest_elliptic`: `ec96b05` 57.4 to
+  58.0 s, the final state 58.2 to 61.1 s, three runs each after a discarded
   first.
   300 `csign` calls on `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)`
-  100 deep and a sum of both: `ec96b05` 1.5 to 2.0, 2.4 to 3.2 and 33 to
-  44 ms, the final state 6.0 to 7.6, 7.3 to 9.3 and 53 to 68 ms, six runs
+  100 deep and a sum of both: `ec96b05` 1.9 to 2.2, 3.1 to 3.4 and 43 to
+  44 ms, the final state 7.5 to 8.4, 9.2 to 10.0 and 67 to 72 ms, six runs
   each.
   1000 `csign` calls on `f` nested 100 deep around `x`, `%i` and
   `log_gamma(x)`, and on `g(g(...), x, %i)` 100 deep, in ms per 100 calls:
-  `ec96b05` 0.7 to 0.8, 0.7, 0.7 and 1.1, the final state 2.1 to 2.7, 2.2
-  to 2.8, 2.2 to 2.8 and 2.5 to 3.3, four runs each.
+  `ec96b05` 0.7, 0.7, 0.7 and 1.1, the final state 2.6 to 2.8, 2.7 to 2.9,
+  2.7 to 2.8 and 3.2 to 3.6, four runs each.
 
 Use your own inputs. Repeating the author's would not test anything new.
 
@@ -264,28 +278,26 @@ For each finding:
 Keep bugs that already exist on `ec96b05` apart from those the commits add or
 expose. End with a short list of what you checked and found fine.
 
-## Round 4 findings and what became of them
+## Round 5 findings and what became of them
 
-- 1.1 a sum or product index taken to be an integer from a noninteger lower
-  limit: the index is an integer only where the lower limit is one by
-  `APPARENTLY-INTEGER`, in csign, `RISPLIT` and conjugate.
-- 1.2 complex limits: `RISPLIT` splits a held sum or definite integral only
-  where its limits are real, and a Laplace transform only where its
-  parameter is real. csign and conjugate checked this already.
-- 1.3 `scalar` and `mainvar` bound variables: csign always binds the
-  variable. `RISPLIT` and conjugate keep a split only where the variable
-  itself gives the same (`BOUND-RESULT`).
-- 1.4 a later `expand` or `ratsimp` undoing the conjugate: fixed the same
-  way. `conjugate('sum(elliptic_kc(1 - k), k, -2, -1))` with `k > 0` stays a
-  noun form, and so does its `expand`.
-- 2 the `props` leak and its slowdown: `CALL-WITH-BOUND-VARIABLE` makes the
-  integer by `MKIND` in its own context, not by `declare`.
-- 3.1 `1 + %i*a*x` with a rounded `a`, and 3.2 `elliptic_pi` just beyond its
-  pole: `COMPLEX-MODE-SIGN` binds `$SIGNBFLOAT` to false. Both imagparts
-  stay noun forms, whatever `fpprec` is.
-- 4 `csign(f(h(x)^2))` for an `h` declared imaginary: `SUBCALLS-REAL-P`
-  checks only constant calls, so it is `pnz` again. `f(z*conjugate(z))`
-  stays `complex`, since `csign(z*conjugate(z))` is `complex` on `ec96b05`.
-- 7 the two test comments: corrected, and noninteger lower limits have
-  tests.
-- `csign(max(1, %i))`: settled as "real where defined", see "Settled".
+- 1.1 a constant with no float value, 1.2 one whose float value is rounded to
+  zero or to a real value, and 1.3 one whose float value has the wrong sign
+  after cancellation: no numerical value decides realness or a real domain any
+  more (`*EXACT-SIGNS*`). The `$SIGNBFLOAT` binding, `SUBCALLS-REAL-P` and the
+  `ZEROP1` guards on a sign of zero are gone, since they only made up for
+  numerical signs. All the reproducers give noun forms or `complex`, and
+  `csign(f(asin(exp(1000))))` is `complex` too.
+- 1.4 compound facts about the bound variable: `BOUND-RESULT` splits only where
+  no fact mentions the variable, on the symbol or in any expression, and the
+  variable has no `mprops`. It no longer compares with a split on the variable
+  itself.
+- 2.1 exponential time on nested sums: gone with that comparison. Depth 40
+  takes about 50 ms for imagpart and csign, declared indices or not.
+- 3.1 small positive constants: `log_gamma(log(1 + 10^-8))` is real again, by
+  `SIGN-LOG`, while `elliptic_kc(1 - sin(10^-7))` stays not known real, by the
+  ruling under "Settled".
+- 4 max and min: the requester's decision, see "Settled".
+- 5.1 to 5.3: older bugs, left alone.
+- 6.1 the spherical Hankel functions: the commit message and handover say they
+  are complex for real arguments in general, and real at some points.
+- 6.2 the #NNNN placeholders: see "Settled".

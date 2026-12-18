@@ -4,7 +4,7 @@
 
 **orthopoly tells csign(), rectform() and conjugate() where its functions are real. Needs the agreement of Barton Willis, orthopoly's maintainer.**
 
-`legendre_q` and `assoc_legendre_q` are complex outside [-1, 1], and so is `assoc_legendre_p` unless its degree is an integer and its order even. `spherical_hankel1` and `spherical_hankel2` are complex for any real argument, and `spherical_harmonic` is complex in general. It now counts as real where its order or its angle phi is 0, which is sufficient but not necessary: `spherical_harmonic(n, 1, a, %pi)` is real too, and csign still says `complex` for it. csign() took all of them to be real for real arguments, so `abs(spherical_hankel1(n, x)^2)` simplified to `spherical_hankel1(n, x)^2`. After handover 3, `rectform(legendre_q(n, x))` with `x > 1` also returns `legendre_q(n, x)`.
+`legendre_q` and `assoc_legendre_q` are complex outside [-1, 1], and so is `assoc_legendre_p` unless its degree is an integer and its order even. `spherical_hankel1` and `spherical_hankel2` are complex for real arguments in general, and are declared complex, though they are real at some points, such as `spherical_hankel1(0, %pi/2)` = `2/%pi`. `spherical_harmonic` is complex in general. It now counts as real where its order or its angle phi is 0, which is sufficient but not necessary: `spherical_harmonic(n, 1, a, %pi)` is real too, and csign still says `complex` for it. csign() took all of them to be real for real arguments, so `abs(spherical_hankel1(n, x)^2)` simplified to `spherical_hankel1(n, x)^2`. After handover 3, `rectform(legendre_q(n, x))` with `x > 1` also returns `legendre_q(n, x)`.
 
 Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 4, ideally together with handover 3.
 
@@ -185,25 +185,25 @@ block([k],
 0;
 ```
 
-Run on a build of exactly this state: `rtest_orthopoly` passed 216 of 216. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,942 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_orthopoly` passed 216 of 216. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,947 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
 ```
 orthopoly: tell csign() where functions are real
 
-csign(), rectform() and conjugate() take a function to be real for
-real arguments unless told otherwise. But legendre_q and
-assoc_legendre_q are complex outside [-1, 1], and so is
-assoc_legendre_p unless its degree is an integer and its order even.
-legendre_q(0, 2.0) has imaginary part %pi/2. spherical_hankel1 and
-spherical_hankel2 are complex for every real argument, and
-spherical_harmonic is complex in general. So csign(legendre_q(n, x))
-for x > 1 was pnz, and abs(spherical_hankel1(n, x)^2) simplified to
-spherical_hankel1(n, x)^2. Now csign(), rectform() and conjugate() know
-where these functions are real. spherical_harmonic counts as real where
-its order or its angle phi is 0, though it is also real at some other
-points, such as phi = %pi.
+csign(), rectform() and conjugate() take a function to be real for real
+arguments unless told otherwise. But legendre_q and assoc_legendre_q are
+complex outside [-1, 1], and so is assoc_legendre_p unless its degree is
+an integer and its order even. legendre_q(0, 2.0) has imaginary part
+%pi/2. spherical_hankel1 and spherical_hankel2 are complex for real
+arguments in general, though real at some points, such as
+spherical_hankel1(0, %pi/2) = 2/%pi, and spherical_harmonic is complex
+in general. So csign(legendre_q(n, x)) for x > 1 was pnz, and
+abs(spherical_hankel1(n, x)^2) simplified to spherical_hankel1(n, x)^2.
+Now csign(), rectform() and conjugate() know where these functions are
+real. spherical_harmonic counts as real where its order or its angle phi
+is 0, though it is also real at some other points, such as phi = %pi.
 
 The polynomial families, spherical_bessel_j and spherical_bessel_y are
 defined only for an integer degree, where they are real for real
