@@ -506,6 +506,11 @@
 
 	((and (symbolp (mop e)) (get (mop e) 'real-valued)) e)
 
+	((let ((test (safe-get (mop e) 'real-valued-test)))
+	   (and test (funcall test e)))
+	 ;; A function that is real for these arguments, as csign finds.
+	 e)
+
 	((and (symbolp (mop e)) (get (mop e) 'commutes-with-conjugate))
 	 (simplify (cons (list (mop e)) (mapcar #'(lambda (s) (take '($conjugate) s)) (margs e)))))
 

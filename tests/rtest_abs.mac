@@ -432,10 +432,10 @@ foo:diff(z(q),q)^2*conjugate(diff(z(q),q))^2;
 
 sqrt(foo);
 /* a better result would be abs('diff(z(q),q,1))^2 but at least this result is not incorrect */
-abs('diff(z(q),q,1))*sqrt(conjugate('diff(z(q),q,1))^2);
+sqrt(('diff(z(q),q,1))^2*conjugate('diff(z(q),q,1))^2);
 
 sqrt(f(z)^2*conjugate(f(z))^2);
-abs(f(z))*sqrt(conjugate(f(z))^2);
+sqrt(f(z)^2*conjugate(f(z))^2);
 
 /* SF bug #2480: "function abs has bug"
  */

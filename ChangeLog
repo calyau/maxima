@@ -91,6 +91,7 @@ Bug fixes for numbered bugs:
 * \#5223 The sign of x has two normal forms, x/abs(x) and abs(x)/x, and their difference does not simplify
 * \#5224 limit(abs(a+%i)*x, x, inf) gives infinity
 * \#5225 abs(x)^(2/3) becomes x^(2/3) with domain : complex
+* \#5226 csign(gamma(z)) is pnz for a z declared complex
 * \#5228 rectform doesn't check "real" declaration on subscripted functions
 * \#5229 Variables a and z leak into derivative of gamma_incomplete
 * \#5230 csign of asec, acsc, asech, acoth reported real when complex
@@ -396,6 +397,7 @@ Bug fixes for numbered bugs:
 * \#5857 limit(abs(x-10^9)/x, x, inf) returns -1
 * \#5858 taylor drops terms of a product when a factor has poles in log(x)
 * \#5860 A CRE or Taylor series written by save is corrupted when loaded
+* \#5863 csign of a function call ignores non-real arguments: csign(zeta(z)) is pnz for a complex z
 * \#5873 Mode declared inside a translated function leaks into later translations
 * \#5874 An error during translate() breaks later translations of functions with free variables
 * \#5876 translate_file, compile_file and compfile fail on assignments to ratfac and many other option variables

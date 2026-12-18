@@ -688,6 +688,10 @@
            ;; Simplification for a real-valued function, a subscripted one
            ;; under its name, as csign takes it.
            (cons l 0))
+          ((let ((test (safe-get (mop l) 'real-valued-test)))
+             (and test (funcall test l)))
+           ;; A function that is real for these arguments, as csign finds.
+           (cons l 0))
       ((and (or (safe-get (mop l) 'commutes-with-conjugate)
                 (safe-get (mop l) 'conjugate-function))
        ;; An operator that $conjugate may be able to simplify.

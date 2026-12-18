@@ -1736,8 +1736,8 @@ block([bad : []],
 block([vals : [x = 0.3 + 0.2*%i, m = 0.5 + 0.5*%i], bad : []],
   for u in [elliptic_kc(m), x + 2*elliptic_kc(m), x + elliptic_kc(m),
             x - 3*elliptic_kc(m), elliptic_kc(m)/2, 3*elliptic_kc(m)/2] do
-    block([d : cabs(rectform(subst(vals, jacobi_epsilon(u, m))
-                             - jacobi_epsilon(subst(vals, u), subst(vals, m))))],
+    block([d : cabs(float(rectform(subst(vals, jacobi_epsilon(u, m))
+                             - jacobi_epsilon(subst(vals, u), subst(vals, m)))))],
       if not numberp(d) or d > 1e-14 then bad : endcons([u, d], bad)),
   bad);
 [];

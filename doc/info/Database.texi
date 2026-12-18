@@ -1642,6 +1642,10 @@ real-valued, it still assumes that variables are real-valued unless
 declared otherwise. This means that @code{csign(z)} will return
 @code{pnz} unless @code{declare(z,complex)} or
 @code{declare(z,imaginary)} has been evaluated beforehand.
+Likewise, a function is taken to be real-valued for real arguments
+unless it is declared otherwise or known not to be: @code{csign(f(x))}
+returns @code{pnz}, but @code{csign(f(%i))} and
+@code{csign(log_gamma(x))} return @code{complex}.
 
 See also @mrefdot{sign}
 
