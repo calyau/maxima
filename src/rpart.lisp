@@ -688,10 +688,6 @@
            ;; Simplification for a real-valued function, a subscripted one
            ;; under its name, as csign takes it.
            (cons l 0))
-          ((let ((test (safe-get (mop l) 'real-valued-test)))
-             (and test (funcall test l)))
-           ;; A function that is real for these arguments, as csign finds.
-           (cons l 0))
       ((and (or (safe-get (mop l) 'commutes-with-conjugate)
                 (safe-get (mop l) 'conjugate-function))
        ;; An operator that $conjugate may be able to simplify.
@@ -703,12 +699,6 @@
          (when (freeof '$conjugate conjugate)
            (cons (mul (div 1 2) (add conjugate l))
                  (mul (div 1 2) '$%i (sub conjugate l)))))))
-;;; A MAJOR ASSUMPTION:
-;;;  All random functions are pure real, regardless of argument.
-;;;  This is evidently assumed by some of the integration functions.
-;;;  Perhaps the best compromise is to return 'realpart/'imagpart
-;;;   under the control of a switch set by the integrators.  First
-;;;   all such dependencies must be found in the integ
 	  ((and rp-polylogp (mqapplyp l) (eq (subfunname l) '$li))
 	   (when *risplit-noting* (setq *risplit-assumed* t))
 	   (cons l 0))
@@ -717,8 +707,9 @@
 	   (risplit-noun l))
 	  ((and (eq (caar l) '%product) (not (free (cadr l) '$%i)))
 	   (risplit-noun l))
-          (($subvarp l)
-           ;; return a real answer for subscripted variable
+          ((real-call-p l)
+           ;; A subscripted variable, or a function that is real for these
+           ;; arguments, as csign finds.
            (cons l 0))
           (t
            (cons (list '(%realpart simp) l)

@@ -1749,10 +1749,11 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 ;; Whether the call X of a function, or of a subscripted function, is real as
 ;; far as Maxima can tell. A function declared real, or with the REAL-VALUED
-;; property, is real for every argument, one with the REAL-VALUED-TEST
-;; property where its test says so. Any other function is taken to be real
-;; for real arguments, as undeclared functions are, but not for others. A
-;; subscripted variable is real.
+;; property, is real for every argument, one declared complex for none, and
+;; one with the REAL-VALUED-TEST property where its test says so. Any other
+;; function is taken to be real for real arguments, as undeclared functions
+;; are, but not for others. A subscripted variable is real. CSIGN, RECTFORM
+;; and CONJUGATE all decide by this.
 (defun real-call-p (x)
   (let* ((subfunp (mqapplyp x))
          (op (if subfunp (subfunname x) (caar x)))
@@ -1761,6 +1762,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                (safe-get op 'real-valued)
                (and (symbolp op) (decl-realp op)))
            t)
+          ((and (symbolp op) (decl-complexp op))
+           nil)
           (test (funcall test x))
           (t (every #'real-arg-p
                     (if subfunp
@@ -1770,8 +1773,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
 ;; arguments lie where the function is known to be real, else NIL. It says
-;; nothing about the sign. REAL-CALL-P reads it, and so do RISPLIT and
-;; SIMP-CONJUGATE.
+;; nothing about the sign. REAL-CALL-P and SIMP-CONJUGATE read it.
 ;; A function whose real domain has no simple test is declared complex
 ;; instead, among the kind declarations at the end of this file.
 (defun real-if-last-arg-pos (e)

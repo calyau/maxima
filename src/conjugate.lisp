@@ -522,5 +522,9 @@
 	((setq f (and ($subvarp (mop e)) (get (caar (mop e)) 'specsimp) (get (caar (mop e)) 'conjugate-function)))
 	 	 (funcall f (append (margs (mop e)) (margs e))))
 
+	;; Any other function that is real for these arguments, as csign
+	;; finds.
+	((real-call-p e) e)
+
 	(t 
     (list '($conjugate simp) e))))

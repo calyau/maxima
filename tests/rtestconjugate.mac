@@ -400,8 +400,8 @@ true$
 
 /* Test for bug 1488359 */
 
-is(op(conjugate(f[6](x))) = 'conjugate);
-true$
+conjugate(f[6](x));
+f[6](x)$
 
 /* Tests for bug 1639890  */
 (assume(notequal(y,0)),0);
@@ -845,9 +845,9 @@ block([xxx : conjugate(atanh(s))], [op(xxx), args(xxx)]);
    Test that conjugate ignores subscripted functions without a subscript (psi)
    and non-subscripted functions with a subscript (atan). */
 conjugate(psi(x));
-'conjugate(psi(x));
+psi(x);
 conjugate(atan[i](x));
-'conjugate(atan[i](x));
+atan[i](x);
 
 
 /* Bug #5231: "conjugate of acot, asinh, acosh, asech, acsch, acoth always noun-form" */

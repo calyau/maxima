@@ -7812,8 +7812,9 @@ log(%e^x-1)$
 block([r, x],
   local(r),
   declare(r, complex),
-  [integrate(conjugate(r(x)), r(x)), integrate(r(x)*conjugate(r(x)), r(x))]);
-['integrate(conjugate(r(x)), r(x)), 'integrate(r(x)*conjugate(r(x)), r(x))]$
+  is([integrate(conjugate(r(x)), r(x)), integrate(r(x)*conjugate(r(x)), r(x))]
+     = ['integrate(conjugate(r(x)), r(x)), 'integrate(r(x)*conjugate(r(x)), r(x))]));
+true$
 
 /* Known signs of the substitution variables must not keep these from being integrated: */
 block([x, f, g, F, G],
