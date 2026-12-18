@@ -2792,7 +2792,9 @@ ignoring dummy variables and array indices."
             ;; '$PN does not admit zero, so the product diverges whichever sign
             ;; it has. The exclusion of '$PN matters, because CSIGN answers '$PN
             ;; for (-1)^a, whose imaginary part is not provably nonzero.
-            (if (and (member (csign prod) '($pnz $pz $nz))
+            ;; CSIGN answers T for any PROD with %i outside abs(), which says
+            ;; nothing about zero either: f(%i)^2 may vanish.
+            (if (and (member (csign prod) '($pnz $pz $nz t))
                      (not (eq t (mnqp 0 ($imagpart prod)))))
               (throw 'limit t)
               '$infinity))

@@ -507,7 +507,7 @@
 	((and (symbolp (mop e)) (get (mop e) 'real-valued)) e)
 
 	((let ((test (safe-get (mop e) 'real-valued-test)))
-	   (and test (funcall test e)))
+	   (and test (not (decl-complexp (mop e))) (funcall test e)))
 	 ;; A function that is real for these arguments, as csign finds.
 	 e)
 

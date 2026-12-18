@@ -1711,7 +1711,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		     (not (real-call-p x)))
 		;; The facts leave open whether the call is real, and nothing
 		;; shows that it is.
-		(setq sign '$complex minus nil evens nil odds nil))
+		(setq sign '$complex minus nil evens nil odds (ncons x)))
 	       (t
 		(if (and $assume_pos
 			 (member sign '($pnz $pz $pn) :test #'eq)
@@ -1725,10 +1725,11 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
 			       (ncons x)))))))))
 
-;; The sign of E in Complex Mode, which tells whether E is real.
+;; The sign of E in Complex Mode, which tells whether E is real. An error, as
+;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
 (defun complex-mode-sign (e)
-  (let ((*complexsign* t))
-    (sign* e)))
+  (let ((*complexsign* t) ($errormsg nil))
+    (or (car (errcatch (sign* e))) '$complex)))
 
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
@@ -1741,8 +1742,12 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun pos-arg-p (a)
   (eq (complex-mode-sign a) '$pos))
 
+;; A sign of zero counts only for an argument that is zero or not constant:
+;; SIGN1 can round a tiny constant to zero.
 (defun nonneg-arg-p (a)
-  (member (complex-mode-sign a) '($pos $pz $zero)))
+  (case (complex-mode-sign a)
+    (($pos $pz) t)
+    ($zero (or (zerop1 a) (not ($constantp a))))))
 
 (defun pos-integer-arg-p (a)
   (and (maxima-integerp a) (pos-arg-p a)))
@@ -1750,14 +1755,14 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; Whether the call X of a function, or of a subscripted function, is real as
 ;; far as Maxima can tell. A function declared real, or with the REAL-VALUED
 ;; property, is real for every argument, one declared complex for none, and
-;; one with the REAL-VALUED-TEST property where its test says so. Any other
-;; function is taken to be real for real arguments, as undeclared functions
-;; are, but not for others. A subscripted variable is real. CSIGN, RECTFORM
-;; and CONJUGATE all decide by this.
+;; one with the REAL-VALUED-TEST property where its test says so, for a call
+;; that is not subscripted. Any other function is taken to be real for real
+;; arguments, as undeclared functions are, but not for others. A subscripted
+;; variable is real. CSIGN, RECTFORM and CONJUGATE all decide by this.
 (defun real-call-p (x)
   (let* ((subfunp (mqapplyp x))
          (op (if subfunp (subfunname x) (caar x)))
-         (test (safe-get op 'real-valued-test)))
+         (test (and (not subfunp) (safe-get op 'real-valued-test))))
     (cond ((or ($subvarp x)
                (safe-get op 'real-valued)
                (and (symbolp op) (decl-realp op)))
@@ -1772,12 +1777,13 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
-;; arguments lie where the function is known to be real, else NIL. It says
-;; nothing about the sign. REAL-CALL-P and SIMP-CONJUGATE read it.
+;; arguments lie where the function is known to be real, apart from poles and
+;; other points where it is undefined, else NIL. It says nothing about the
+;; sign. REAL-CALL-P and SIMP-CONJUGATE read it.
 ;; A function whose real domain has no simple test is declared complex
 ;; instead, among the kind declarations at the end of this file.
-(defun real-if-last-arg-pos (e)
-  (pos-arg-p (car (last e))))
+(defun real-if-last-arg-nonneg (e)
+  (nonneg-arg-p (car (last e))))
 
 (defun real-bessel-j-or-i (e)
   (destructuring-bind (n z) (cdr e)
@@ -1787,13 +1793,20 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 (defun real-bessel-y-or-k (e)
   (destructuring-bind (n z) (cdr e)
-    (and (real-arg-p n) (pos-arg-p z))))
+    (and (real-arg-p n) (nonneg-arg-p z))))
 
 (defun real-gamma-incomplete (e)
   (destructuring-bind (a &rest zs) (cdr e)
     (and (real-arg-p a)
          (every #'real-arg-p zs)
-         (or (pos-integer-arg-p a) (every #'pos-arg-p zs)))))
+         (or (pos-integer-arg-p a) (every #'nonneg-arg-p zs)))))
+
+;; Whether 1 - K*sin(t)^2, under the integral of an elliptic integral with
+;; amplitude PHI, stays nonnegative for t from 0 to PHI because |PHI| <= %pi/2
+;; and K*sin(PHI)^2 <= 1.
+(defun sin-squared-bounded-p (k phi)
+  (and (nonneg-arg-p (sub (div '$%pi 2) (take '(mabs) phi)))
+       (nonneg-arg-p (sub 1 (mul k (power (take '(%sin) phi) 2))))))
 
 ;; beta_incomplete(a, b, z) is real for real a and b and z in [0, 1], below 0
 ;; when a is a positive integer, and above 1 when b is one.
@@ -1808,14 +1821,14 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 (mapc #'(lambda (s) (putprop (first s) (second s) 'real-valued-test))
   (list
-   (list '%expintegral_e1 'real-if-last-arg-pos)
+   (list '%expintegral_e1 'real-if-last-arg-nonneg)
    (list '%expintegral_e
-         #'(lambda (e) (and (real-arg-p (cadr e)) (pos-arg-p (caddr e)))))
-   (list '%expintegral_li 'real-if-last-arg-pos)
-   (list '%expintegral_ci 'real-if-last-arg-pos)
-   (list '%expintegral_chi 'real-if-last-arg-pos)
-   (list '%log_gamma 'real-if-last-arg-pos)
-   (list '%plog 'real-if-last-arg-pos)
+         #'(lambda (e) (and (real-arg-p (cadr e)) (nonneg-arg-p (caddr e)))))
+   (list '%expintegral_li 'real-if-last-arg-nonneg)
+   (list '%expintegral_ci 'real-if-last-arg-nonneg)
+   (list '%expintegral_chi 'real-if-last-arg-nonneg)
+   (list '%log_gamma 'real-if-last-arg-nonneg)
+   (list '%plog 'real-if-last-arg-nonneg)
    (list '%bessel_j 'real-bessel-j-or-i)
    (list '%bessel_i 'real-bessel-j-or-i)
    (list '%struve_h 'real-bessel-j-or-i)
@@ -1838,26 +1851,37 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
    (list '%elliptic_kc #'(lambda (e) (pos-arg-p (sub 1 (cadr e)))))
    (list '%elliptic_ec #'(lambda (e) (nonneg-arg-p (sub 1 (cadr e)))))
    (list '%elliptic_f
-         #'(lambda (e) (and (real-arg-p (cadr e))
-                            (pos-arg-p (sub 1 (caddr e))))))
+         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
+                         (and (real-arg-p phi)
+                              (or (pos-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
    (list '%elliptic_e
-         #'(lambda (e) (and (real-arg-p (cadr e))
-                            (nonneg-arg-p (sub 1 (caddr e))))))
+         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
+                         (and (real-arg-p phi)
+                              (or (nonneg-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
    (list '%elliptic_pi
          #'(lambda (e) (destructuring-bind (n phi m) (cdr e)
                          (and (real-arg-p phi)
-                              (pos-arg-p (sub 1 n))
-                              (pos-arg-p (sub 1 m))))))
+                              (or (pos-arg-p (sub 1 n))
+                                  (sin-squared-bounded-p n phi))
+                              (or (pos-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
+   (list '%jacobi_theta
+         #'(lambda (e) (destructuring-bind (j z q) (cdr e)
+                         (and (real-arg-p j)
+                              (real-arg-p z)
+                              (real-arg-p q)
+                              (or (member j '(3 4)) (nonneg-arg-p q))))))
+   ;; Below zero, the last argument of carlson_rc and carlson_rj gives the
+   ;; Cauchy principal value, which is real.
    (list '%carlson_rc
-         #'(lambda (e) (and (nonneg-arg-p (cadr e)) (pos-arg-p (caddr e)))))
+         #'(lambda (e) (and (nonneg-arg-p (cadr e)) (real-arg-p (caddr e)))))
    (list '%carlson_rf #'(lambda (e) (every #'nonneg-arg-p (cdr e))))
-   (list '%carlson_rd
-         #'(lambda (e) (and (nonneg-arg-p (cadr e))
-                            (nonneg-arg-p (caddr e))
-                            (pos-arg-p (cadddr e)))))
+   (list '%carlson_rd #'(lambda (e) (every #'nonneg-arg-p (cdr e))))
    (list '%carlson_rj
          #'(lambda (e) (and (every #'nonneg-arg-p (butlast (cdr e)))
-                            (pos-arg-p (car (last e))))))))
+                            (real-arg-p (car (last e))))))))
 
 (defun sign-mtimes (x)
   (setq x (cdr x))
