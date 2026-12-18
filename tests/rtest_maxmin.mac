@@ -124,7 +124,7 @@ compare(max(1,%i)-%i,0);
 notcomparable$
 
  is(equal(max(1,%i),0));
- unknown$
+ false$
 
  /* #1436 sign(max(7,x) - max(6,x)) --> error */
  sign(max(7,x) - max(6,x));
@@ -409,6 +409,13 @@ max(x,y)$
 /* SIMP-MAX: lmax must not sort or prune the list passed to it */
 block ([maxmin_effort : 0, l : [z, y, x, minf]], lmax (l), l);
 [z,y,x,minf]$
+
+/* max and min are real wherever they are defined, in csign, rectform and conjugate alike */
+block([z],
+  local(z),
+  declare(z, complex),
+  [csign(max(z, 1)), rectform(max(z, 1)), imagpart(min(z, -1)), conjugate(max(z, 1))]);
+[pos, max(1, z), 0, max(1, z)]$
 
 values;
 []$

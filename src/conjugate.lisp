@@ -440,6 +440,9 @@
 (setf (get '$mod 'real-valued) t)
 (setf (get '$unit_step 'real-valued) t)
 (setf (get '$charfun 'real-valued) t)
+;; max and min are defined only for real arguments.
+(setf (get '$max 'real-valued) t)
+(setf (get '$min 'real-valued) t)
 
 
 ;; The function manifestly-real-p makes some effort to determine if its input is 
