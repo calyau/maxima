@@ -3579,6 +3579,54 @@ block([z],
 [pnz, f(x), f(x), 0, f(x), complex, false, false, false]$
 
 
+/* Where special functions are real: poles and principal values */
+
+block([x],
+ local(x),
+ [csign(expintegral_e1(x^2)), csign(log_gamma(abs(x))), csign(bessel_y(1, x^2)),
+  csign(gamma_incomplete(a, x^2)), csign(expintegral_e1(-x^2))]);
+[pnz, pnz, pnz, pnz, complex]$
+
+[csign(carlson_rc(1, -1)), csign(carlson_rj(1, 2, 3, -1)), csign(elliptic_f(3/10, 2)),
+ csign(elliptic_e(3/10, 2)), csign(elliptic_pi(2, 3/10, 1/2)), csign(elliptic_f(3/2, 2))];
+[pos, neg, pos, pos, pos, complex]$
+
+/* jacobi_theta(1, z, q) and jacobi_theta(2, z, q) have the factor q^(1/4) */
+[csign(jacobi_theta(1, 1, -1/3)), csign(jacobi_theta(2, 1, -1/3)),
+ csign(jacobi_theta(3, 1, -1/3)), csign(jacobi_theta(4, 1, -1/3)),
+ csign(jacobi_theta(1, 1, 1/3)), is(imagpart(jacobi_theta(1, 1, -1/3)) = 0)];
+[complex, complex, pos, pos, pos, false]$
+
+/* a is a tiny negative number that sign() rounds to zero */
+block([a : log(2) - 69314718055994531/10^17],
+ [is(imagpart(struve_h(-4/3, a)) = 0), is(imagpart(carlson_rf(a, 1, 2)) = 0),
+  is(imagpart(beta_incomplete(1/2, 1/2, a)) = 0)]);
+[false, false, false]$
+
+/* A declaration overrides what is known about a function */
+block([r],
+ assume(y < 1),
+ declare(elliptic_kc, complex),
+ r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y))],
+ remove(elliptic_kc, complex),
+ forget(y < 1),
+ r);
+[conjugate(elliptic_kc(y)), complex]$
+
+/* No error for a subscripted function, or for an argument whose sign is an error */
+[length(errcatch(csign(bessel_j[1](x, y)))),
+ length(errcatch(imagpart(f(gamma_incomplete_generalized(0, -2, -1))))),
+ length(errcatch(rectform(f(carlson_rf(0, 0, 2)))))];
+[1, 1, 1]$
+
+with_answers([zero(f(%i)) = nonzero], asksign(abs(f(%i)^2)));
+pos$
+
+/* f(%i)^2 may be zero */
+[limit(x*f(%i)^2, x, inf), limit(x*(1 + %i), x, inf)];
+[f(%i)^2*'limit(x, x, inf), infinity]$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

@@ -1725,11 +1725,23 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
 			       (ncons x)))))))))
 
+;; While REAL-CALL-P runs, a table of the signs COMPLEX-MODE-SIGN has found,
+;; keyed by EQ, so that a subexpression shared by the arguments of several
+;; calls is signed once.
+(defvar *sign-memo* nil)
+
 ;; The sign of E in Complex Mode, which tells whether E is real. An error, as
 ;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
 (defun complex-mode-sign (e)
-  (let ((*complexsign* t) ($errormsg nil))
-    (or (car (errcatch (sign* e))) '$complex)))
+  (multiple-value-bind (memo found)
+      (if *sign-memo* (gethash e *sign-memo*) (values nil nil))
+    (if found
+        memo
+        (let ((sgn (let ((*complexsign* t) ($errormsg nil))
+                     (or (car (errcatch (sign* e))) '$complex))))
+          (when *sign-memo*
+            (setf (gethash e *sign-memo*) sgn))
+          sgn))))
 
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
@@ -1759,7 +1771,14 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; that is not subscripted. Any other function is taken to be real for real
 ;; arguments, as undeclared functions are, but not for others. A subscripted
 ;; variable is real. CSIGN, RECTFORM and CONJUGATE all decide by this.
+;; The outermost call binds *SIGN-MEMO* for COMPLEX-MODE-SIGN.
 (defun real-call-p (x)
+  (if *sign-memo*
+      (real-call-p-1 x)
+      (let ((*sign-memo* (make-hash-table :test 'eq)))
+        (real-call-p-1 x))))
+
+(defun real-call-p-1 (x)
   (let* ((subfunp (mqapplyp x))
          (op (if subfunp (subfunname x) (caar x)))
          (test (and (not subfunp) (safe-get op 'real-valued-test))))
