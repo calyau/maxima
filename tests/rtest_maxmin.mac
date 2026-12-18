@@ -124,7 +124,7 @@ compare(max(1,%i)-%i,0);
 notcomparable$
 
  is(equal(max(1,%i),0));
- false$
+ unknown$
 
  /* #1436 sign(max(7,x) - max(6,x)) --> error */
  sign(max(7,x) - max(6,x));

@@ -2766,6 +2766,10 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 		 body)))
 
 (defun sign-minmax (op args)
+  (when (and *complexsign* (notevery #'real-arg-p args))
+    ;; Not real, as REAL-CALL-P finds for a function of non-real arguments.
+    (return-from sign-minmax
+      (setq sign '$complex minus nil odds nil evens nil)))
   (do ((sgn (minmaxforms op '$pos)	;identity element for min
 	    (sminmax op sgn (sign* (car l))))
        (end (minmaxforms op '$neg))
