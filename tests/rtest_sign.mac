@@ -3740,7 +3740,8 @@ with_answers([zero(a) = zero], limit(%i*(a + sin(x))/x, x, 0, plus));
 with_answers([zero(a) = nonzero], limit(%i*(a + x)/x, x, 0, plus));
 infinity$
 
-/* A constant that is not real makes no expression built from it real:
+/* A constant call that is not real is not taken to be real because the sign
+   of an expression around it is real:
    gamma_incomplete_generalized(-1, -2, 4/3) has imaginary part %pi */
 block([g : gamma_incomplete_generalized(-1, -2, 4/3)],
   [is(imagpart(struve_h(1, g + 1)) = 0), is(imagpart(elliptic_e(g + 1, 1/2)) = 0),
@@ -3761,8 +3762,53 @@ block([z],
    csign('at(f(z, y), [z = 1, y = 2])), csign('at(f(z, y), [z = %i, y = 2]))]);
 [pnz, pnz, pnz, complex, pnz, complex, pnz, complex]$
 
-/* The index of a held sum or product is an integer */
+/* The index of a held sum or product from an integer is an integer */
 [csign('sum((-1)^k, k, 1, n)), csign('product((-1)^k, k, 1, n))];
+[pnz, pnz]$
+
+/* The index of a sum or product from a noninteger need not be an integer:
+   the terms here are %i, -%i and %i */
+[csign('sum((-1)^k, k, 1/2, 5/2)), csign('product((-1)^k, k, 1/2, 5/2))];
+[complex, complex]$
+
+/* A variable bound over limits that are not real is not real */
+block([z],
+  local(z),
+  declare(z, complex),
+  [csign('sum(k, k, z, z + 1)), csign('integrate(x, x, 0, z))]);
+[complex, complex]$
+
+/* A bound variable declared scalar or mainvar is bound all the same */
+block([u, v, r],
+  local(u, v),
+  declare(u, scalar, v, mainvar),
+  assume(u > 0, v > 0),
+  r : [csign('limit(log(u), u, -1)), csign('limit(log(v), v, -1))],
+  forget(u > 0, v > 0),
+  r);
+[complex, complex]$
+
+/* csign leaves nothing behind of the variable it binds */
+block([p : props],
+  for r thru 3 do csign('sum(k, k, 1, n)),
+  is(props = p));
+true$
+
+/* A sum with a term that a bigfloat value would round to zero */
+block([a : log(2) - 69314718055994531/10^17],
+  is(imagpart(elliptic_f(1 + %i*a*x, 1/2)) = 0));
+false$
+
+/* Just beyond a pole the value is not real, whatever a bigfloat says */
+block([w : elliptic_pi(2, %pi/4 + 10^-18, 1/2)],
+  [is(imagpart(w) = 0), block([fpprec : 50], is(imagpart(w) = 0))]);
+[false, false]$
+
+/* A call that is not constant inside arithmetic gets its sign from SIGN-ANY */
+block([h],
+  local(h),
+  declare(h, imaginary),
+  [csign(f(h(x)^2)), csign(f(%i*h(x)))]);
 [pnz, pnz]$
 
 
@@ -3785,7 +3831,8 @@ block(
 [false, false, false]$
 
 
-/* The index of a held sum is an integer, and not the variable the facts are about */
+/* The index of a held sum from an integer is an integer, and not the variable
+   the facts are about */
 block([r],
   assume(k > 0),
   r : [csign('sum(elliptic_kc(1 - k), k, -2, -1)),
@@ -3815,6 +3862,59 @@ block([r],
   forget(x > 0),
   r);
 false$
+
+
+/* A sum or product from a noninteger: the terms are %i, -%i and %i */
+block([w : 'sum((-1)^k, k, 1/2, 5/2), p : 'product((-1)^k, k, 1/2, 5/2)],
+  [ev(imagpart(w), nouns), ev(conjugate(w), nouns),
+   ev(imagpart(p), nouns), ev(conjugate(p), nouns)]);
+[1, -%i, 1, -%i]$
+
+/* No split over limits that are not real */
+block([z, u],
+  local(z),
+  declare(z, complex),
+  u : imagpart('sum(k, k, z, z + 1)),
+  [ev(subst(z = %i, u), nouns), is(imagpart('integrate(x, x, 0, z)) = 0)]);
+[2, false]$
+
+/* A bound variable declared scalar */
+block([u, r],
+  local(u),
+  declare(u, scalar),
+  assume(u > 0),
+  r : [is(imagpart('limit(log(u), u, -1)) = 0),
+       is(imagpart('sum(elliptic_kc(1 - u), u, -2, -1)) = 0)],
+  forget(u > 0),
+  r);
+[false, false]$
+
+/* Simplifying the result again sees the facts about k */
+block([w, u, r],
+  assume(k > 0),
+  w : 'sum(elliptic_kc(1 - k), k, -2, -1),
+  u : conjugate(w),
+  r : [is(expand(u) = w), is(ratsimp(u) = w), is(expand(imagpart(w)) = 0)],
+  forget(k > 0),
+  r);
+[false, false, false]$
+
+block([w, v, r],
+  assume(k > 0),
+  w : 'sum(f(sqrt(k)), k, -2, -1),
+  v : expand(conjugate(w)),
+  forget(k > 0),
+  f(t) := t,
+  r : ev(v, nouns),
+  remfunction(f),
+  r);
+-sqrt(2)*%i - %i$
+
+/* imagpart and conjugate leave nothing behind of the variable they bind */
+block([p : props],
+  for r thru 3 do (imagpart('sum(k, k, 1, n)), conjugate('sum(k, k, 1, 3))),
+  is(props = p));
+true$
 
 
 /**************************************/

@@ -540,18 +540,28 @@
            (destructuring-bind (r . theta) (absarg1 base)
              (risplit-expt-general-form r theta alpha beta))))))))
 
-;; The variable that the call L of %INTEGRATE, %LAPLACE or %SUM binds, or NIL.
-;; A derivative and an indefinite integral bind none.
-(defun bound-variable (l)
-  (and (member (caar l) '(%integrate %laplace %sum))
-       (not (and (eq (caar l) '%integrate) (null (cdddr l))))
-       (symbolp (caddr l))
-       (caddr l)))
-
-;; RISPLIT of BODY, in which the variable V, unless NIL, is bound, as
-;; CALL-WITH-BOUND-VARIABLE describes. A sum binds an integer.
-(defun risplit-bound (body v sump)
-  (call-with-bound-variable #'risplit body v sump))
+;; RISPLIT of the call L of %INTEGRATE, %DERIVATIVE, %LAPLACE or %SUM, which is
+;; linear in its first argument, by splitting that argument, or NIL. A
+;; derivative and an indefinite integral bind no variable. The other calls bind
+;; one, and the split holds when the limits of the sum or integral, or the
+;; parameter of the transform, are real. The variable then takes real values,
+;; integer ones in a sum from an integer, and BOUND-RESULT finds the split.
+(defun risplit-held (l)
+  (let* ((v (caddr l))
+         (others (cdddr l))
+         (ris (if (or (eq (caar l) '%derivative) (null others))
+                  (risplit (cadr l))
+                  (and (every #'real-arg-p others)
+                       (bound-result
+                        #'risplit (cadr l) v
+                        (and (eq (caar l) '%sum)
+                             (apparently-integer (car others)))
+                        #'(lambda (a b)
+                            (and (alike1 (car a) (car b))
+                                 (alike1 (cdr a) (cdr b)))))))))
+    (and ris
+         (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
+               (simplify (list* (ncons (caar l)) (cdr ris) (cddr l)))))))
 
 (defun risplit-noun (l)
   (cons (simplify (list '(%realpart) l)) (simplify (list '(%imagpart) l))))
@@ -595,10 +605,8 @@
 	     (rplaca aa (take '(%log) (car aa)))))
 	  ((eq (caar l) 'bigfloat) (cons l 0)) ;All numbers are real.
 	  ((and (member (caar l) '(%integrate %derivative %laplace %sum) :test #'eq)
-		(freel (cddr l) '$%i))
-	   (let ((ris (risplit-bound (cadr l) (bound-variable l) (eq (caar l) '%sum))))
-	     (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
-		   (simplify (list* (ncons (caar l)) (cdr ris) (cddr l))))))
+		(freel (cddr l) '$%i)
+		(risplit-held l)))
           ((eq (caar l) '$conjugate)
            (cons (simplify (list '(%realpart) (cadr l)))
                  (mul -1 (simplify (list '(%imagpart) (cadr l))))))

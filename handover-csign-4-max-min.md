@@ -170,7 +170,7 @@ block([z],
 [pos, max(1, z), 0, max(1, z), pnz, pnz, pnz, 0]$
 ```
 
-Run on a build of exactly this state: `rtest_sign`, `rtestconjugate` and `rtest_maxmin` gave no unexpected errors (1,287 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,929 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtestconjugate` and `rtest_maxmin` gave no unexpected errors (1,300 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,942 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 

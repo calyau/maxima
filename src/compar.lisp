@@ -1732,13 +1732,21 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defvar *real-memo* nil)
 
 ;; The sign of E in Complex Mode, which tells whether E is real. An error, as
-;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
+;; from the numerical evaluation of a constant at a pole, gives $COMPLEX. A
+;; constant whose numerical value is within 1e-6 of zero gets $PNZ, as with
+;; $SIGNBFLOAT false: a bigfloat value can round it to zero or to the wrong
+;; sign, and with it a product such as %i*(log(2) - 69314718055994531/10^17)*x,
+;; and that would decide whether E is real or in a function's real domain.
 (defun complex-mode-sign (e)
   (multiple-value-bind (memo found)
       (if *sign-memo* (gethash e *sign-memo*) (values nil nil))
     (if found
         memo
-        (let ((sgn (let ((*complexsign* t) ($errormsg nil))
+        (let ((sgn (let ((*complexsign* t) ($errormsg nil)
+                         ;; Remove when $SIGNBFLOAT gets fixed (see USOLVE and
+                         ;; ROOT-VALUE-P in solve.lisp for other cases where
+                         ;; this is done).
+                         ($signbfloat nil))
                      (or (car (errcatch (sign* e))) '$complex))))
           (when *sign-memo*
             (setf (gethash e *sign-memo*) sgn))
@@ -1749,9 +1757,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
 ;; SIGN-ANY decides it, without the work of taking its sign. Any other
 ;; expression is real if the calls in it are, by SUBCALLS-REAL-P, and its sign
-;; says so. A sign of zero counts only for an expression that is zero: SIGN1
-;; can round a tiny constant to zero, and with it a product that has such a
-;; factor.
+;; says so. A sign of zero counts only for an expression that is zero, in case
+;; a numerical value was rounded to zero.
 (defun real-arg-p (a)
   (cond ((atom a)
          (or (not (symbolp a))
@@ -1772,15 +1779,16 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                   ($zero (zerop1 a))
                   (t t))))))
 
-;; Whether each call in the expression A that SIGN hands to SIGN-ANY is real by
-;; REAL-ARG-P. SIGN takes the sign of a constant from its numerical value, which
-;; can be wrong or rounded, so a call that REAL-ARG-P does not find real must
-;; not be taken to be real because the sign of an expression around it is
-;; known. The search ends at an operator that is real for every argument, such
-;; as abs.
+;; Whether each constant call in the expression A that SIGN hands to SIGN-ANY
+;; is real by REAL-ARG-P. SIGN takes the sign of a constant from its numerical
+;; value, which can be wrong, so such a call that REAL-ARG-P does not find real
+;; must not be taken to be real because the sign of an expression around it is
+;; known. The sign of a call that is not constant comes from SIGN-ANY, which
+;; asks REAL-ARG-P. The search ends at an operator that is real for every
+;; argument, such as abs.
 (defun subcalls-real-p (a)
   (cond ((or (atom a) (mnump a) (specrepp a)) t)
-        ((sign-any-call-p a) (real-arg-p a))
+        ((sign-any-call-p a) (or (not ($constantp a)) (real-arg-p a)))
         ((or (member (caar a) '(mabs %realpart %imagpart))
              (safe-get (caar a) 'real-valued))
          t)
@@ -1805,8 +1813,9 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
           (t (member (dcomp x 0) '($pos $neg $zero $pz $nz))))))
 
 ;; POS-ARG-P and NONNEG-ARG-P ask REAL-ARG-P first, which does not take every
-;; numerical value of a constant at its word. A sign of zero counts only for an
-;; argument that is zero, as in REAL-ARG-P.
+;; numerical value of a constant at its word, and take the sign from
+;; COMPLEX-MODE-SIGN. A sign of zero counts only for an argument that is zero,
+;; as in REAL-ARG-P.
 (defun pos-arg-p (a)
   (and (real-arg-p a) (eq (complex-mode-sign a) '$pos)))
 
@@ -1856,11 +1865,12 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 ;; Whether the call X of an operator that binds a variable, such as
 ;; 'integrate(f(x), x, a, b) or 'at(f(x), x = a), is real: whether its
-;; arguments are real for any value the variable takes, a real one or an
-;; integer for a sum or product. Facts about a variable of the same name say
-;; nothing about those values, so the test takes the body with the variable
-;; replaced by a new one and leaves out the places that name it. An indefinite
-;; integral binds no variable.
+;; arguments are real for any value the variable takes. Facts about a variable
+;; of the same name say nothing about those values, so the test takes the body
+;; with the variable replaced by a new one and leaves out the places that name
+;; it. The other arguments, such as the limits, must be real, and then the
+;; variable is real, and an integer in a sum or product from an integer, as
+;; APPARENTLY-INTEGER finds it. An indefinite integral binds no variable.
 (defun real-dummy-call-p (x)
   (let ((op (caar x))
         (args (cdr x)))
@@ -1878,30 +1888,41 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                     (real-arg-p body)))))
           (t
            (and (symbolp (cadr args))
+                (not (get (cadr args) 'sysconst))
                 (every #'real-arg-p (cddr args))
-                (call-with-bound-variable #'real-arg-p (car args) (cadr args)
-                                          (member op '(%sum %product))))))))
+                (call-with-bound-variable
+                 #'real-arg-p (car args) (cadr args)
+                 (and (member op '(%sum %product))
+                      (apparently-integer (caddr args)))))))))
 
-;; FN of BODY, in which the variable V, unless NIL, is bound, and takes integer
-;; values if INTEGERP. Facts about a variable of the same name say nothing about
+;; FN of BODY, in which the symbol V is bound and takes real values, integer
+;; ones if INTEGERP. Facts about a variable of the same name say nothing about
 ;; the values V takes, so FN gets BODY with V replaced by a new variable of the
-;; same name, which has no facts but that one, and V goes back into the result
-;; without simplification, which would apply them again. The new variable sorts
-;; as V does, unless V is declared constant, scalar or mainvar, and then FN gets
-;; BODY as it is. RISPLIT and SIMP-CONJUGATE use this too.
+;; same name, in a context of its own, which has no facts but that one, and V
+;; goes back into the result without simplification, which would apply them
+;; again.
 (defun call-with-bound-variable (fn body v &optional integerp)
-  (if (and v
-           (symbolp v)
-           (not (constant v))
-           (not (mget v '$scalar))
-           (not (mget v '$mainvar)))
-      (let ((g (make-symbol (symbol-name v))))
-        (subst v g
-               (with-new-context (context)
-                 (when integerp
-                   (meval `(($declare) ,g $integer)))
-                 (funcall fn (maxima-substitute g v body)))))
-      (funcall fn body)))
+  (let ((g (make-symbol (symbol-name v))))
+    (subst v g
+           (with-new-context (context)
+             (when integerp
+               (mkind g '$integer))
+             (funcall fn (maxima-substitute g v body))))))
+
+;; FN of BODY as CALL-WITH-BOUND-VARIABLE finds it, for a result that goes back
+;; into an expression, or NIL if V is not a variable that can be bound or the
+;; result might not stand. Simplifying the expression later sees V again, with
+;; whatever facts, declarations and properties it has, and can undo what the
+;; new variable gave. So unless V has none of these, the result stands only if
+;; FN of BODY as it is gives the same, by SAME.
+(defun bound-result (fn body v integerp same)
+  (and (symbolp v)
+       v
+       (not (get v 'sysconst))
+       (let ((r (call-with-bound-variable fn body v integerp)))
+         (and (or (and (null (get v 'data)) (null (get v 'mprops)))
+                  (funcall same r (funcall fn body)))
+              r))))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the

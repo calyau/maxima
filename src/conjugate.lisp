@@ -270,19 +270,25 @@
            (list '($conjugate simp) (power x p))))))
 
 (defun conjugate-sum (e)
-  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
-    (take '(%sum) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
-    (list '($conjugate simp) (simplifya (cons '(%sum) e) t))))
+  (let ((c (conjugate-bound e)))
+    (if c
+      (take '(%sum) c (second e) (third e) (fourth e))
+      (list '($conjugate simp) (simplifya (cons '(%sum) e) t)))))
 
 (defun conjugate-product (e)
-  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
-    (take '(%product) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
-    (list '($conjugate simp) (simplifya (cons '(%product) e) t))))
+  (let ((c (conjugate-bound e)))
+    (if c
+      (take '(%product) c (second e) (third e) (fourth e))
+      (list '($conjugate simp) (simplifya (cons '(%product) e) t)))))
 
-;; The conjugate of BODY, in which the integer variable V of a sum or product
-;; is bound, as CALL-WITH-BOUND-VARIABLE describes.
-(defun conjugate-bound (body v)
-  (call-with-bound-variable #'(lambda (b) (take '($conjugate) b)) body v t))
+;; The conjugate of the body of the sum or product whose arguments are E, or
+;; NIL. Its limits must be real, and its variable takes real values from the
+;; lower limit on, integer ones from an integer, as BOUND-RESULT finds it.
+(defun conjugate-bound (e)
+  (and ($featurep (third e) '$real)
+       ($featurep (fourth e) '$real)
+       (bound-result #'(lambda (b) (take '($conjugate) b)) (first e) (second e)
+                     (apparently-integer (third e)) #'alike1)))
 
 (defun conjugate-asin (x)
   (setq x (car x))
