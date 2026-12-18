@@ -2,9 +2,9 @@
 
 ## 1. Summary
 
-**SIGN, SIGN-ANY and SIGN-MEXPT always return a complete sign answer, and SIGN-MABS asks about abs() itself for a non-real argument.**
+**SIGN, SIGN-ANY and SIGN-MEXPT always return a complete sign answer, SIGN-MTIMES keeps the unknown sign of two imaginary factors, and SIGN-MABS asks about abs() itself for a non-real argument.**
 
-In complex mode, these places set only SIGN and left MINUS, ODDS and EVENS from an earlier computation. SIGN-MEXPT also kept the base's ODDS, in both modes, for a power of unknown parity such as `x^n`. This gave wrong results: `csign((-1)^k*x^2)` was `pz`, `abs((-1)^k*x^2)` was `(-1)^k*x^2`, `is((a+b)^n*(-a-b) <= 0)` was `true`, and `asksign(x^n)` asked about `x` and returned its sign. Separately, asksign() asked `Is 1 zero or nonzero?` for abs() of a complex expression, because SIGN-MABS copied ODDS and EVENS, which are empty for a non-real result.
+In complex mode, these places set only SIGN and left MINUS, ODDS and EVENS from an earlier computation. SIGN-MEXPT also kept the base's ODDS, in both modes, for a power of unknown parity such as `x^n`. This gave wrong results: `csign((-1)^k*x^2)` was `pz`, `abs((-1)^k*x^2)` was `(-1)^k*x^2`, `is((a+b)^n*(-a-b) <= 0)` was `true`, and `asksign(x^n)` asked about `x` and returned its sign. SIGN-MTIMES dropped a pair of imaginary factors from the product's description, so `csign(%i*j*x^2)` with imaginary `j` was `pz` and `abs(%i*j*x^2)` stayed `%i*j*x^2`. Separately, asksign() asked `Is 1 zero or nonzero?` for abs() of a complex expression, because SIGN-MABS copied ODDS and EVENS, which are empty for a non-real result.
 
 ## 2. Reproducer/Demo
 
@@ -82,6 +82,26 @@ Is x  positive, negative or zero?
 (%o4)                                 neg
 ```
 
+Imaginary factors (master, executed, then this patch):
+
+```
+(%i1) display2d:false
+(%i2) declare(j,imaginary)
+(%i3) u:%i*j*abs(x+j)
+(%i4) v:abs(u)
+(%i5) [csign(u),v,subst([j = %i,x = 0],v),abs(subst([j = %i,x = 0],u))]
+(%o5) [pnz,abs(j)*abs(x+j),1,1]
+(%i6) [csign(%i*j*x^2),abs(%i*j*x^2),csign(%i*j)]
+(%o6) [pz,%i*j*x^2,pnz]
+```
+
+```
+(%o5) [pnz,abs(j)*abs(x+j),1,1]
+(%o6) [pnz,abs(j)*x^2,pnz]
+```
+
+`%i*j` is real but of either sign, so `%o6` on master is wrong. Without the SIGN-MTIMES change, the SIGN-MABS change spreads that bug: `%o5` becomes `[pz,%i*j*abs(x+j),-1,1]`, an abs() that returns `-1`.
+
 Internals:
 
 - The sign answer is SIGN plus MINUS, ODDS and EVENS. ODDS and EVENS list the factors whose sign asksign asks about. SIGN-MTIMES reads them from each factor and pairs up equal factors, or factors that are each other's negative, into squares.
@@ -89,6 +109,7 @@ Internals:
 - The other complex-mode branches of SIGN-MEXPT, SIGN for `%i`, and SIGN-ANY for symbols and functions declared complex or imaginary now set all four too. Complex and imaginary results put the expression in ODDS, matching the fallback for complex calls in the pending csign series (branch `claude/ecstatic-keller-wbfzxs`). `%i` gets empty ODDS like a number. An imaginary base to an odd power keeps its MINUS and gets the base in ODDS, which is what that MINUS refers to.
 - SIGN-MABS now asks about abs() itself when the argument is complex or imaginary. This change is needed: without it, the SIGN-ANY change makes asksign ask `Is w^2*(x-2) ...?` for `abs(w)*(x-2)` with imaginary `w`, which has the wrong sign. On master the stale ODDS was `abs(w)`, left by the DCOMPARE that SIGN1 runs just before.
 - Fuzzing (884 random expressions with complex, imaginary and integer symbols and powers): sign(), csign(), is(), abs() and rectform() changed only for the `(-1)^k` products above, all from wrong to right. asksign questions changed from `Is 1 ...` or a question missing a factor to one about the whole abs().
+- SIGN-MTIMES, complex mode: a second imaginary factor turned the running sign into `pnz`, but neither factor went into ODDS, and real factors after an unpaired imaginary one were skipped. SIGN-MTIMES-FINISH then saw only squares in the remaining factors and upgraded `pnz` to `pz`. Now an unpaired imaginary factor waits in IM, a pair goes into ODDS as one real factor of unknown sign, real factors are always counted, and a complex or imaginary product gets itself in ODDS. A fuzz of 2,300 products of real, imaginary, complex and integer symbols with abs() factors checks csign() and abs() against 4 numeric substitutions each: master fails 39, the two earlier commits of this series 37 (7 of them new, all with an abs() factor), this patch 0.
 - SIGN-MEXPT, any mode: several clauses leave SIGN at the base's sign and so also its ODDS and EVENS. That describes the power only for an odd power or a rational power, which the RATNUMP clause handles. For `x^n` with `n` of unknown parity it said `x^n` has the sign of `x`, which gave the real-mode results above. After the COND, SIGN-MEXPT now checks whether ODDS and EVENS are still the base's (by EQ), and for a `pn` or `pnz` result that isn't an odd or rational power puts the power itself in ODDS.
 - Fuzzing the last change on 525 random power-heavy expressions: no change in sign(), csign(), is(), abs() or rectform(). 56 asksign questions now ask about the power instead of its base, as in `Is x^n positive, negative or zero?` rather than `Is x positive, negative or zero?`. The old question gave a wrong result whenever the exponent was even. Users answering asksign questions about such powers will see this change.
 
@@ -139,6 +160,17 @@ Is x positive, negative or zero?
 ```
 
 For `n = 0` the product is `-a-b`, which can be positive. In `%i4`, answering `neg` makes `asksign` return `neg`, which is wrong for even `n`.
+
+A product of two imaginary factors is taken for a square. With `declare(j, imaginary)`:
+
+```
+(%i2) csign(%i*j*x^2);
+(%o2) pz
+(%i3) abs(%i*j*x^2);
+(%o3) %i*j*x^2
+```
+
+`%i*j` is real but can be negative (`j = %i` gives `-1`), so the results should be `pnz` and `abs(j)*x^2`.
 ````
 
 ## 4. Code patching instructions
@@ -193,6 +225,60 @@ with
 ```lisp
           ;; A symbol or a (subscripted) function that's declared complex.
           (setq sign '$complex minus nil evens nil odds (ncons x)))
+```
+
+### SIGN-MTIMES, keep a pair of imaginary factors
+
+**Replace**
+
+```lisp
+(defun sign-mtimes (x)
+  (setq x (cdr x))
+  (do ((s '$pos) (m) (o) (e)) ((null x) (sign-mtimes-finish s m o e))
+    (sign1 (car x))
+    (cond ((eq sign '$zero) (return t))
+	  ((and *complexsign* (eq sign '$complex))
+	   ;; Found a complex factor.  We don't return immediately
+	   ;; because another factor could be zero.
+	   (setq s '$complex))
+	  ((and *complexsign* (eq s '$complex))) ; continue the loop
+	  ((and *complexsign* (eq sign '$imaginary))
+	   ;; Found an imaginary factor. Look if we have already one.
+	   (cond ((eq s '$imaginary)
+		  ;; imaginary*imaginary is real, but $IMAGINARY says nothing
+		  ;; about the sign of the imaginary parts, so the sign of
+		  ;; their product is unknown.
+		  (setq s '$pnz))
+		 (t (setq s sign))))
+	  ((and *complexsign* (eq s '$imaginary))) ; continue the loop
+```
+
+with
+
+```lisp
+(defun sign-mtimes (x)
+  ;; IM holds an imaginary factor not yet paired with another one.
+  (do ((whole x) (x (cdr x)) (s '$pos) (m) (o) (e) (im))
+      ((null x)
+       (if (or (eq s '$complex) im)
+         (setq sign (if (eq s '$complex) '$complex '$imaginary)
+               minus nil evens nil odds (ncons whole))
+         (sign-mtimes-finish s m o e)))
+    (sign1 (car x))
+    (cond ((eq sign '$zero) (return t))
+	  ((and *complexsign* (eq sign '$complex))
+	   ;; Found a complex factor.  We don't return immediately
+	   ;; because another factor could be zero.
+	   (setq s '$complex))
+	  ((and *complexsign* (eq s '$complex))) ; continue the loop
+	  ((and *complexsign* (eq sign '$imaginary))
+	   (cond (im
+		  ;; imaginary*imaginary is real, but $IMAGINARY says nothing
+		  ;; about the sign of the imaginary parts, so the sign of
+		  ;; their product is unknown. Keep the product in O, so that
+		  ;; SIGN-MTIMES-FINISH does not take the rest for a square.
+		  (setq o (cons (mul im (car x)) o) s '$pnz im nil))
+		 (t (setq im (car x)))))
 ```
 
 ### SIGN-MEXPT, remember the base's ODDS and EVENS
@@ -468,11 +554,28 @@ block([n],
   declare(n, integer),
   with_answers([sign(x^n) = neg], asksign(x^n)));
 neg$
+
+
+/* The product of two imaginary factors is real of unknown sign, so a product
+   with it is no square */
+
+block([j, k],
+  local(j, k),
+  declare(j, imaginary, k, imaginary),
+  [csign(%i*j*x^2), abs(%i*j*x^2) - abs(j)*x^2, csign(%i*j), csign(j*k*x^2), csign(%i*j*k), csign(j^2)]);
+[pnz, 0, pnz, pnz, imaginary, nz]$
+
+block([j, u],
+  local(j),
+  declare(j, imaginary),
+  u : %i*j*abs(x+j),
+  [csign(u), abs(u) - abs(j)*abs(x+j), subst([j = %i, x = 0], abs(u))]);
+[pnz, 0, 1]$
 ```
 
 All tests but the third fail on master. The third passes on master and guards the asksign questions that the SIGN-ANY change alone would break.
 
-Results: `rtest_sign` 838/838 (5 expected errors). Full suite with share tests: same as the baseline on master, the only failure is `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Results: `rtest_sign` 840/840 (5 expected errors). Full suite with share tests: same as the baseline on master, the only failure is `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -492,6 +595,10 @@ the wrong thing: "Is 1 zero or nonzero?" for abs(z+1) with complex z,
 and "Is x positive, negative or zero?" for x*abs(z+1), where the
 answer pos gave pos although the product vanishes at z = -1. Now it
 asks about abs(z+1) and x*abs(z+1)^2.
+
+The product of two imaginary factors was taken for a square, so
+csign(%i*j*x^2) with imaginary j gave pz, and abs() of it returned it
+unchanged. Now that product counts as real of unknown sign.
 
 AI-Assisted-By: Claude Opus 5.5
 ```

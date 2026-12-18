@@ -271,13 +271,18 @@
 
 (defun conjugate-sum (e)
   (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
-    (take '(%sum) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (take '(%sum) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
     (list '($conjugate simp) (simplifya (cons '(%sum) e) t))))
 
 (defun conjugate-product (e)
   (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
-    (take '(%product) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (take '(%product) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
     (list '($conjugate simp) (simplifya (cons '(%product) e) t))))
+
+;; The conjugate of BODY, in which the integer variable V of a sum or product
+;; is bound, as CALL-WITH-BOUND-VARIABLE describes.
+(defun conjugate-bound (body v)
+  (call-with-bound-variable #'(lambda (b) (take '($conjugate) b)) body v t))
 
 (defun conjugate-asin (x)
   (setq x (car x))

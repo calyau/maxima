@@ -4,7 +4,7 @@
 
 **rectform(), realpart(), imagpart() and conjugate() take an unknown function to be real for real arguments, as csign() does.**
 
-After handover 2, `csign(f(x))` is `pnz` and `csign(f(%i))` is `complex`, but rectform and conjugate still treated every unknown function call as possibly complex, so `rectform(f(x))` gave realpart and imagpart noun forms. Now all of them decide by `REAL-CALL-P`, and a function declared complex is complex for every argument in all of them.
+After handover 2, `csign(f(x))` is `pnz` and `csign(f(%i))` is `complex`, but rectform and conjugate still treated every unknown function call as possibly complex, so `rectform(f(x))` gave realpart and imagpart noun forms. Now all of them decide about a function call by `REAL-CALL-P`, and a function declared complex is complex for every argument in all of them. They also bind the variable of a held sum or definite integral as csign does, an integer in a sum, so `imagpart('sum((-1)^k, k, 1, n))` is `0`. The agreement stops at function calls: where a held sum or integral cannot be split, imagpart and conjugate return noun forms although csign may find it real, as `conjugate('sum(k, k, 1, n))` does on master too.
 
 Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 2. Land handover 5 (orthopoly) together with this one, or soon after: until then, `rectform(legendre_q(n, x))` with `x > 1` returns `legendre_q(n, x)`, which is complex there.
 
@@ -46,7 +46,7 @@ Master gives the same, except that `%o6` is `pnz` there. Handover 2 fixed that.
 (%o7) 'realpart(f(z))+%i*'imagpart(f(z))
 ```
 
-Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real.
+Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real. The clause of `RISPLIT` for held sums, integrals and Laplace transforms (`RISPLIT-BOUND`) and the conjugate rules for sums and products (`CONJUGATE-BOUND`) bind the variable by `CALL-WITH-BOUND-VARIABLE`, as csign does.
 
 ## 3. Bug report
 
@@ -163,7 +163,7 @@ Insert:
            nil)
 ```
 
-### 4.5 `src/compar.lisp`, in or after `(defun real-dummy-call-p (x)`
+### 4.5 `src/compar.lisp`, in or after `(defun call-with-bound-variable (fn body v &optional integerp)`
 
 **Replace** this block:
 
@@ -177,7 +177,38 @@ with:
 ;; sign. REAL-CALL-P and SIMP-CONJUGATE read it.
 ```
 
-### 4.6 `src/conjugate.lisp`, in or after `(defun simp-conjugate (e f z)`
+### 4.6 `src/conjugate.lisp`, in or after `(defun conjugate-sum (e)`
+
+**Replace** this block:
+
+```lisp
+    (take '(%sum) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%sum) e) t))))
+
+(defun conjugate-product (e)
+  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
+    (take '(%product) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%product) e) t))))
+```
+
+with:
+
+```lisp
+    (take '(%sum) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%sum) e) t))))
+
+(defun conjugate-product (e)
+  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
+    (take '(%product) (conjugate-bound (first e) (second e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%product) e) t))))
+
+;; The conjugate of BODY, in which the integer variable V of a sum or product
+;; is bound, as CALL-WITH-BOUND-VARIABLE describes.
+(defun conjugate-bound (body v)
+  (call-with-bound-variable #'(lambda (b) (take '($conjugate) b)) body v t))
+```
+
+### 4.7 `src/conjugate.lisp`, in or after `(defun simp-conjugate (e f z)`
 
 **Insert** the code below right after this block, after a blank line:
 
@@ -193,7 +224,46 @@ Insert:
 	((real-call-p e) e)
 ```
 
-### 4.7 `src/rpart.lisp`, in or after `(defun risplit (l)`
+### 4.8 `src/rpart.lisp`, in or after `(defun risplit-expt-sqrt-pow (base sp power)`
+
+**Insert** the code below right after this block, after a blank line:
+
+```lisp
+             (risplit-expt-general-form r theta alpha beta))))))))
+```
+
+Insert:
+
+```lisp
+;; The variable that the call L of %INTEGRATE, %LAPLACE or %SUM binds, or NIL.
+;; A derivative and an indefinite integral bind none.
+(defun bound-variable (l)
+  (and (member (caar l) '(%integrate %laplace %sum))
+       (not (and (eq (caar l) '%integrate) (null (cdddr l))))
+       (symbolp (caddr l))
+       (caddr l)))
+
+;; RISPLIT of BODY, in which the variable V, unless NIL, is bound, as
+;; CALL-WITH-BOUND-VARIABLE describes. A sum binds an integer.
+(defun risplit-bound (body v sump)
+  (call-with-bound-variable #'risplit body v sump))
+```
+
+### 4.9 `src/rpart.lisp`, in or after `(defun risplit (l)`
+
+**Replace** this block:
+
+```lisp
+	   (let ((ris (risplit (cadr l))))
+```
+
+with:
+
+```lisp
+	   (let ((ris (risplit-bound (cadr l) (bound-variable l) (eq (caar l) '%sum))))
+```
+
+### 4.10 `src/rpart.lisp`, in or after `(defun risplit (l)`
 
 **Replace** this block:
 
@@ -211,7 +281,7 @@ with:
            (cons l 0))
 ```
 
-### 4.8 `src/rpart.lisp`, in or after `(defun risplit (l)`
+### 4.11 `src/rpart.lisp`, in or after `(defun risplit (l)`
 
 **Replace** this block:
 
@@ -231,7 +301,7 @@ with:
                  (mul (div 1 2) '$%i (sub conjugate l)))))))
 ```
 
-### 4.9 `src/rpart.lisp`, in or after `(defun risplit (l)`
+### 4.12 `src/rpart.lisp`, in or after `(defun risplit (l)`
 
 **Replace** this block:
 
@@ -248,7 +318,7 @@ with:
            ;; arguments, as csign finds.
 ```
 
-### 4.10 `src/testsuite.lisp`, in or after `(defparameter $testsuite_files`
+### 4.13 `src/testsuite.lisp`, in or after `(defparameter $testsuite_files`
 
 **Replace** this block:
 
@@ -284,6 +354,38 @@ block(
    is(conjugate('integrate(sqrt(x), x, -2, -1)) = 'integrate(sqrt(x), x, -2, -1))],
   [%%, forget(x > 0)][1]);
 [false, false, false]$
+
+
+/* The index of a held sum is an integer, and not the variable the facts are about */
+block([r],
+  assume(k > 0),
+  r : [csign('sum(elliptic_kc(1 - k), k, -2, -1)),
+       is(imagpart('sum(elliptic_kc(1 - k), k, -2, -1)) = 0),
+       is(conjugate('sum(elliptic_kc(1 - k), k, -2, -1)) = 'sum(elliptic_kc(1 - k), k, -2, -1))],
+  forget(k > 0),
+  r);
+[complex, false, false]$
+
+imagpart('sum((-1)^k, k, 1, n));
+0$
+
+block([w, u, r],
+  assume(x > 0),
+  w : 'sum(f(sqrt(x)), x, -2, -1),
+  u : imagpart(w),
+  forget(x > 0),
+  f(t) := t,
+  r : [ev(u, nouns), imagpart(ev(w, nouns))],
+  remfunction(f),
+  r);
+[sqrt(2) + 1, sqrt(2) + 1]$
+
+block([r],
+  assume(x > 0),
+  r : is(imagpart('integrate(struve_h(1/2, x), x, -2, -1)) = 0),
+  forget(x > 0),
+  r);
+false$
 ```
 
 **Modified**, `tests/rtestconjugate.mac`: undeclared functions of a real argument are now real, so their conjugate is the call itself.
@@ -335,9 +437,9 @@ New:
 true$
 ```
 
-**Now passing**: `tests/rtest_limit_gruntz.mac` problem 30, `limit(psi[0](psi[0](psi[0](x))), x, inf)`, gives the expected `inf`. Hunk 4.10 removes it from the known failures.
+**Now passing**: `tests/rtest_limit_gruntz.mac` problem 30, `limit(psi[0](psi[0](psi[0](x))), x, inf)`, gives the expected `inf`. Hunk 4.13 removes it from the known failures.
 
-Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz` and `rtest_maxmin` gave no unexpected errors (2,515 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,915 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz`, `rtest_maxmin` and `rtestsum` gave no unexpected errors (2,880 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,929 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -345,14 +447,17 @@ Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_int
 rectform(), conjugate(): agree with csign()
 
 csign() takes a function it knows nothing about to be real for real
-arguments, as it does with undeclared variables. rectform(),
-realpart(), imagpart() and conjugate() took the same function to be
-complex for all arguments. So csign(f(x)) was pnz while rectform(f(x))
-was 'realpart(f(x))+%i*'imagpart(f(x)) and conjugate(f(x)) stayed a
-noun form. Now they all decide as csign() does. rectform(f(x)) and
-conjugate(f(x)) are f(x), while rectform(f(%i)) and conjugate(f(z))
-for a z declared complex stay noun forms. A function declared complex
-is complex for every argument in all of them.
+arguments, as it does with undeclared variables. rectform(), realpart(),
+imagpart() and conjugate() took the same function to be complex for all
+arguments. So csign(f(x)) was pnz while rectform(f(x)) was
+'realpart(f(x))+%i*'imagpart(f(x)) and conjugate(f(x)) stayed a noun
+form. Now they decide about function calls as csign() does.
+rectform(f(x)) and conjugate(f(x)) are f(x), while rectform(f(%i)) and
+conjugate(f(z)) for a z declared complex stay noun forms. A function
+declared complex is complex for every argument in all of them. They also
+treat the variable of a held sum or definite integral as csign() does,
+so imagpart('sum((-1)^k, k, 1, n)) is now 0 where it was
+'sum(sin(%pi*k), k, 1, n).
 
 Tests in rtestconjugate for bugs 1488359 and #4505 expected noun forms
 for conjugate(f[6](x)), conjugate(psi(x)) and conjugate(atan[i](x)),

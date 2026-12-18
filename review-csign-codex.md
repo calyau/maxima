@@ -12,7 +12,7 @@ anything unless asked.
 The bundle holds:
 
 - `review-csign-codex.md`, this brief.
-- `patches/0001-*.patch` to `patches/0008-*.patch`, made with
+- `patches/0001-*.patch` to `patches/0009-*.patch`, made with
   `git format-patch` against `ec96b05`, which is SourceForge master as of
   2026-12-18. Set up the final state with:
 
@@ -26,14 +26,16 @@ The bundle holds:
   Review each commit's state too, not only the last one.
 - `handovers/`, one document per landing unit, each with a reproducer,
   hand-applicable patch instructions, tests and a commit message:
-  - `handover-sign-any-complex.md` covers patches 0001 to 0003 with one
+  - `handover-sign-any-complex.md` covers patches 0001 to 0004 with one
     commit message. They make `SIGN-ANY`, `SIGN-MABS` and `SIGN-MEXPT` set
     `SIGN`, `MINUS`, `ODDS` and `EVENS` together, so that `asksign` asks about
-    the right expression. A different session wrote it, and no one has
-    reviewed it yet, so it is in scope. Where it mentions "the pending csign
-    series" and a branch, that means patches 0004 to 0008.
-  - `handover-csign-1-*.md` to `handover-csign-5-*.md` cover patches 0004
-    to 0008, one each, in the intended landing order:
+    the right expression, and `SIGN-MTIMES` keep a product of two imaginary
+    factors as a real factor of unknown sign. A different session wrote it.
+    Round 3 reviewed patches 0001 to 0003. Patch 0004 is new and answers
+    round 3's finding 1.1. Where the handover mentions "the pending csign
+    series" and a branch, that means patches 0005 to 0009.
+  - `handover-csign-1-*.md` to `handover-csign-5-*.md` cover patches 0005
+    to 0009, one each, in the intended landing order:
     1. Carlson integrals signal an error at a pole (no ticket yet)
     2. csign of calls with non-real values, and the real domains of special
        functions (bugs #5226 and #5863)
@@ -43,10 +45,10 @@ The bundle holds:
        and conjugate alike (no ticket yet)
     5. orthopoly says where its functions are real (no ticket yet)
 
-  Applied by hand in order on top of patches 0001 to 0003, they should
+  Applied by hand in order on top of patches 0001 to 0004, they should
   give the same source as the patches. The ChangeLog lines in the patches
   are left out of the handovers.
-- This is the third round. The second round's findings and what became of
+- This is the fourth round. The third round's findings and what became of
   them are listed at the end.
 
 ## The design, in brief
@@ -55,19 +57,31 @@ The bundle holds:
   In order: a subscripted variable, a function with the `REAL-VALUED` property
   or declared real is real. A function declared complex is not. An operator
   that binds a variable (`DUMMY-VARIABLE-OPERATORS`: `'integrate`, `'sum`,
-  `'product`, `'limit`, `'at`, `'laplace`) goes to `REAL-DUMMY-CALL-P`, which
-  replaces the bound variable with a new symbol, so that no fact about a
-  variable of that name applies. A function with a `REAL-VALUED-TEST`
+  `'product`, `'limit`, `'at`, `'laplace`) goes to `REAL-DUMMY-CALL-P`. It
+  checks the other arguments (limits, the values in `'at`) with `REAL-ARG-P`
+  and the body with `CALL-WITH-BOUND-VARIABLE`, which replaces the bound
+  variable with an uninterned symbol of the same name inside a new context,
+  declares it an integer in a sum or product, and puts the variable back
+  with `SUBST`. So no fact or declaration about a variable of that name
+  applies, and terms sort as before. An indefinite integral binds nothing.
+  A function with a `REAL-VALUED-TEST`
   property is real where its test says so. Any other function is real if and
   only if all its arguments are real by `REAL-ARG-P`.
 - `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY` by
-  `REAL-SIGN-ANY-CALL-P`, without taking its sign. The outermost
-  `REAL-CALL-P` binds two `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`.
-  `NONNEG-ARG-P` takes a sign of zero only for an argument that is zero
+  `REAL-SIGN-ANY-CALL-P`, without taking its sign. That falls back on the
+  fact database (`DCOMP`) only. Any other argument is real if its sign is
+  real and every such call inside it is real (`SUBCALLS-REAL-P`), because
+  `SIGN1` takes the sign of a constant such as `g + 1` from its numerical
+  value and drops an imaginary part. The outermost `REAL-CALL-P` binds two
+  `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`. `REAL-ARG-P` and
+  `NONNEG-ARG-P` take a sign of zero only for an argument that is zero
   (`ZEROP1`), because `SIGN1` rounds tiny constants to zero.
 - csign uses it in the fallback at the end of `SIGN-ANY`, and only in complex
   mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE`
   (`src/conjugate.lisp`) use it as their last clause before noun forms.
+  `RISPLIT` on a held sum, definite integral or Laplace transform, and the
+  conjugate of a held sum or product, bind the variable by
+  `CALL-WITH-BOUND-VARIABLE` too.
 - csign's `complex` means "not known to be real", not "known to be non-real":
   `csign(z)` is `complex` for a `z` declared complex, which may still be real.
 - `REAL-VALUED-TEST` properties (the `mapc` over `putprop` after
@@ -89,7 +103,10 @@ The bundle holds:
 - `limit(x*%i*a, x, inf)` asks whether `a` is zero, on `$limit`'s second
   try only (`SIMPLIMTIMES`), and gives 0 or `infinity`. It asks about
   `abs` of the product, and answers 0 only if every factor is free of the
-  limit variable.
+  limit variable and the factors are those of the expression itself, which
+  `SIMPLIMIT` marks by binding `*SIMPLIMIT-FACTORS*`. Otherwise it declines,
+  and another method finds the limit: `limit(%i*(a + x)/x, x, 0, plus)`
+  with `a` zero is `%i`.
 - Each Carlson simplifier signals an error at a pole before it evaluates
   numerically. `COMPLEX-MODE-SIGN` turns such an error into `complex`.
 - orthopoly (`share/orthopoly/orthopoly.lisp`) is maintained by Barton Willis.
@@ -117,6 +134,14 @@ The bundle holds:
 - The float heuristic in `SIGN1` that mistakes rounding noise for a sign
   (`csign(bessel_j(1/2, %pi))` is `pos`, the value is 0) is older and a
   separate topic.
+- csign, rectform and conjugate agree on function calls. A held sum or
+  integral that rectform or conjugate can't split stays a noun form even
+  where csign finds it real, as on `ec96b05`: `conjugate('sum(k, k, 1, n))`.
+- csign doesn't know that `zeta(cos(j))` and `bessel_i(0, j)` are real for an
+  imaginary `j` (round 3, 3.1). That loses precision only.
+- Within one input, an answer to `asksign` holds for the rest of that input,
+  as on `ec96b05`. So two `with_answers` asking the same question in one
+  statement use only the first answer.
 - `share/stringproc/rtestprintf.mac` problem 38 also fails on `ec96b05`.
 
 ## What to check, most important first
@@ -151,15 +176,9 @@ The bundle holds:
    questions, new noun forms and errors, not only changed values.
 5. **Speed.** sign is a hot path, and `REAL-ARG-P` calls sign on every argument
    of a call. Time deeply nested calls (`f(g(h(...)))` 30 to 100 levels deep,
-   functions of several arguments, sums of such calls), and the full suite as
-   `AGENTS.md` section 5 describes. The author measured the core suite
-   without `rtest_elliptic`, interleaved, at 58.9 to 61.6 s for `ec96b05`
-   and 58.8 to 62.7 s for the final state, and 300 `csign` calls on
-   `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)` 100 deep and a sum
-   of both at 1.5 to 3.1, 2.6 to 5.1 and 33 to 65 ms for `ec96b05`, 7.1 to
-   9.1, 7.9 to 12.8 and 60 to 70 ms for the final state. The round 2 review
-   measured 82 to 119, 170 to 220 and 564 to 646 ms on its machine before
-   the fix.
+   functions of several arguments, sums of such calls), with real and with
+   non-real arguments innermost, and the full suite as `AGENTS.md` section 5
+   describes. The author's numbers are under "What the author already did".
 6. **Arguments that are not numbers.** Lists, sets, matrices, equations,
    strings: `f([%i])`, `f(matrix([%i]))`, `f(a = %i)`, `f("x")`. What do csign,
    rectform and conjugate say, is it defensible, and does anything error?
@@ -170,28 +189,46 @@ The bundle holds:
    jacobi_epsilon test in `rtest_elliptic`, and `rtest_limit_gruntz` problem
    30, removed from the known failures: does it pass for a sound reason? New
    tests should assert only documented or settled behavior.
-8. **Code.** `AGENTS.md` conventions (tabs kept, minimal diff, comments that
-   describe current code). `SIGN`, `MINUS`, `ODDS` and `EVENS` set on every path
-   of `SIGN-ANY` and `SIGN-MINMAX`. Recursion: can `REAL-ARG-P` re-enter sign
-   through limits or the database and loop? Operators that are not symbols
-   (`mqapply`, lambda forms). In orthopoly, the global-context kind
-   declarations and their guard against loading twice.
+8. **Code.** The code new in this round first: `CALL-WITH-BOUND-VARIABLE` (does
+   a fact, context or declaration leak out of it, also on an error or a throw
+   inside? nested binders, a bound variable that also appears in the limits, as
+   in `'sum(f(k), k, 1, k)`, a variable with a value or with properties),
+   `SUBCALLS-REAL-P`, `*SIMPLIMIT-FACTORS*` in `SIMPLIMIT` and `SIMPLIMTIMES`,
+   and `SIGN-MTIMES` in patch 0004. Then `AGENTS.md` conventions (tabs kept,
+   minimal diff, comments that describe current code). `SIGN`, `MINUS`, `ODDS`
+   and `EVENS` set on every path of `SIGN-ANY` and `SIGN-MINMAX`. Recursion:
+   can `REAL-ARG-P` re-enter sign through limits or the database and loop?
+   Operators that are not symbols (`mqapply`, lambda forms). In orthopoly, the
+   global-context kind declarations and their guard against loading twice.
 9. **Docs.** The addition to the csign entry in `doc/info/Database.texi`. Do
    the rectform, realpart and conjugate entries need a matching sentence?
 10. **Handover documents.** Apply them by hand in order on top of patches
-    0001 to 0003 and diff each state against the matching patch. Check
+    0001 to 0004 and diff each state against the matching patch. Check
     that the bug reports and commit messages describe the behavior
     correctly.
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,915 tests, only
+- Full suite with share tests on the final state: 22,929 tests, only
   `rtestprintf` problem 38 fails. Each intermediate state passed the suites
   its handover names.
-- Numeric fuzz of 1,850 constant expressions: 692 wrong csign claims on
-  `ec96b05`. On a second set of 1,216, the final state makes 1 (the
-  rounding-noise case above).
-- Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections.
+- Numeric fuzz of 1,216 constant expressions: 1,113 right, 17 imprecise,
+  1 wrong (the rounding-noise case above), 79 skipped, as in round 3.
+- Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections,
+  as in round 3.
+- Timing, each interleaved with `ec96b05` as `AGENTS.md` section 5
+  describes. The core suite without `rtest_elliptic`: `ec96b05` 55.5 to
+  56.8 s, the final state 56.0 to 61.0 s, three runs each after a discarded
+  first.
+  300 `csign` calls on `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)`
+  100 deep and a sum of both: `ec96b05` 2.0 to 2.7, 3.2 to 4.6 and 43 to
+  50 ms, the final state 7.4 to 10.4, 8.9 to 13.0 and 66 to 79 ms, six runs
+  each.
+  1000 `csign` calls on `f` nested 100 deep around `x`, `%i` and
+  `log_gamma(x)`, and on `g(g(...), x, %i)` 100 deep, in ms per 100 calls:
+  `ec96b05` 0.7 to 1.3, 0.9 to 1.2, 0.8 to 1.1 and 1.1 to 2.0, the final
+  state 2.9 to 3.3, 2.7 to 3.8, 2.9 to 4.4 and 3.3 to 4.9, four runs each.
+  Round 3 measured 65 ms for `%i` innermost, against 1.3 ms on `ec96b05`.
 
 Use your own inputs. Repeating the author's would not test anything new.
 
@@ -208,32 +245,32 @@ For each finding:
 Keep bugs that already exist on `ec96b05` apart from those the commits add or
 expose. End with a short list of what you checked and found fine.
 
-## Round 2 findings and what became of them
+## Round 3 findings and what became of them
 
-- 1.1 `elliptic_pi` just beyond its pole: not changed. The sign comes from
-  `SIGN1`'s numerical heuristic (master gives `pos` for -2e-18), the
-  rounding topic settled above.
-- 1.2 a rounded zero times a symbol counted as real: fixed in handover 2
-  (`NONNEG-ARG-P`, `REAL-SIGN-ANY-CALL-P`).
-- 1.3 numerical `gamma_incomplete_generalized`: its imagparts are now noun
-  forms. `csign(struve_h(1, g))` still errors with `gamma(-1.0b0) is
-  undefined`, as on master.
-- 1.4 bound variables in held calls: fixed in handover 2
-  (`REAL-DUMMY-CALL-P`), with tests for csign there and for rectform,
-  imagpart and conjugate in handover 3.
-- 1.5 `asksign` asked "Is 1 zero?": fixed by the SIGN-ANY handover, which
-  makes `SIGN-MABS` ask about `abs` of a complex argument itself.
-- 1.6 limit questions and a zero answer: fixed in handover 2.
-- 2 `min(1, z)` and `min(1, %i)`: fixed in handover 4.
-- 3.1 lost precision for the generalized incomplete gamma and beta
-  functions: accepted, see "Settled".
-- 3.2 `spherical_harmonic` wording: fixed in handover 5's summary, comment
-  and commit message.
-- 4 speed: see "What to check", item 5.
-- 5.1 Carlson principal values and 5.2 `beta_incomplete` at zero: exist on
-  `ec96b05`, left for separate reports.
-- 5.3 `assume(f(z) > 0)` and rectform: the `rectform` documentation now says
-  that rectform, realpart, imagpart and conjugate don't consult facts about
-  the call.
-- 6 the Carlson bug report and the #5863 wording: fixed.
-
+- 1.1 `abs(%i*j*abs(x + j))` returned `%i*j*abs(x + j)`, which is -1 at
+  `j = %i`, `x = 0`: the cause was older. `SIGN-MTIMES` dropped a pair of
+  imaginary factors and took the rest for a square, so `csign(%i*j*x^2)` was
+  `pz` on `ec96b05`. Fixed by patch 0004, in the SIGN-ANY handover.
+- 1.2 the zero answer in `SIMPLIMTIMES` with limits of factors: fixed in
+  handover 2 (`*SIMPLIMIT-FACTORS*`). `limit(%i*(a + x)/x, x, 0, plus)` with
+  `a` zero is `%i`, and `infinity` with `x^2` in the denominator.
+- 1.3 bound variables in `RISPLIT` and conjugate: fixed in handover 3
+  (`RISPLIT-BOUND`, `CONJUGATE-BOUND`). The index of a held sum or product
+  is now an integer there and in csign, so `imagpart('sum((-1)^k, k, 1, n))`
+  is 0, where `ec96b05` gives `'sum(sin(%pi*k), k, 1, n)`.
+- 1.4 a non-real constant inside arithmetic, as in `f(g + 1)`: fixed in
+  handover 2 (`SUBCALLS-REAL-P`).
+- 2.1 a rounded zero in `REAL-ARG-P`: fixed in handover 2.
+- 2.2 `elliptic_pi` just beyond its pole: not changed, the rounding topic.
+- 3.1 `zeta(cos(j))` and `bessel_i(0, j)`: accepted, see "Settled".
+- 3.2 binding positions examined under the outer declaration: fixed in
+  handover 2. `csign('integrate(x, x, 0, 1))` is `pnz` for `x` declared
+  complex, and `csign('integrate(x, x))` `complex`.
+- 4 `csign(max(1, %i))`: settled as "real where defined", see "Settled".
+- 5 nested non-real chains: `REAL-SIGN-ANY-CALL-P` no longer takes signs
+  again. See the timings above.
+- 6 the claim that csign, rectform and conjugate agree: narrowed to function
+  calls in handover 3's summary and commit message.
+- New, on `ec96b05`: `float(gamma_incomplete_generalized(-1, -2, 4/3))`
+  gives `2.476776123950827e154`. The value is about `1.19 + 3.14*%i`. Left
+  for a separate report.

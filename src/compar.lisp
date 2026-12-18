@@ -1747,7 +1747,11 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
 ;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
-;; SIGN-ANY decides it, without the work of taking its sign.
+;; SIGN-ANY decides it, without the work of taking its sign. Any other
+;; expression is real if the calls in it are, by SUBCALLS-REAL-P, and its sign
+;; says so. A sign of zero counts only for an expression that is zero: SIGN1
+;; can round a tiny constant to zero, and with it a product that has such a
+;; factor.
 (defun real-arg-p (a)
   (cond ((atom a)
          (or (not (symbolp a))
@@ -1762,7 +1766,25 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                  (when *real-memo*
                    (setf (gethash a *real-memo*) real))
                  real))))
-        (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
+        (t (and (subcalls-real-p a)
+                (case (complex-mode-sign a)
+                  (($complex $imaginary) nil)
+                  ($zero (zerop1 a))
+                  (t t))))))
+
+;; Whether each call in the expression A that SIGN hands to SIGN-ANY is real by
+;; REAL-ARG-P. SIGN takes the sign of a constant from its numerical value, which
+;; can be wrong or rounded, so a call that REAL-ARG-P does not find real must
+;; not be taken to be real because the sign of an expression around it is
+;; known. The search ends at an operator that is real for every argument, such
+;; as abs.
+(defun subcalls-real-p (a)
+  (cond ((or (atom a) (mnump a) (specrepp a)) t)
+        ((sign-any-call-p a) (real-arg-p a))
+        ((or (member (caar a) '(mabs %realpart %imagpart))
+             (safe-get (caar a) 'real-valued))
+         t)
+        (t (every #'subcalls-real-p (cdr a)))))
 
 ;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
 (defun sign-any-call-p (x)
@@ -1774,20 +1796,17 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
        (not (kind-any-of (caar x) '($posfun $oddfun)))))
 
 ;; Whether the call X, which SIGN-ANY signs, is real in Complex Mode. A
-;; declaration decides first, then REAL-CALL-P, then the facts. A constant call
-;; that a REAL-VALUED-TEST does not find real is not taken to be real on the
-;; strength of a numerical value, which can be wrong.
+;; declaration decides first, then REAL-CALL-P, then the facts, as in SIGN-ANY.
+;; A numerical value of the call never decides.
 (defun real-sign-any-call-p (x)
   (let ((op (if (mqapplyp x) (subfunname x) (caar x))))
     (cond ((decl-complex-kind op) nil)
           ((real-call-p-1 x) t)
-          ((and (symbolp op) (get op 'real-valued-test) ($constantp x)) nil)
-          (t (not (member (complex-mode-sign x) '($complex $imaginary)))))))
+          (t (member (dcomp x 0) '($pos $neg $zero $pz $nz))))))
 
 ;; POS-ARG-P and NONNEG-ARG-P ask REAL-ARG-P first, which does not take every
 ;; numerical value of a constant at its word. A sign of zero counts only for an
-;; argument that is zero: SIGN1 can round a tiny constant to zero, and with it
-;; a product that has such a factor.
+;; argument that is zero, as in REAL-ARG-P.
 (defun pos-arg-p (a)
   (and (real-arg-p a) (eq (complex-mode-sign a) '$pos)))
 
@@ -1837,22 +1856,52 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 ;; Whether the call X of an operator that binds a variable, such as
 ;; 'integrate(f(x), x, a, b) or 'at(f(x), x = a), is real: whether its
-;; arguments are real for any real value of the variable. Facts about a
-;; variable of the same name say nothing about the values it takes inside X,
-;; so the test replaces it with a new variable first.
+;; arguments are real for any value the variable takes, a real one or an
+;; integer for a sum or product. Facts about a variable of the same name say
+;; nothing about those values, so the test takes the body with the variable
+;; replaced by a new one and leaves out the places that name it. An indefinite
+;; integral binds no variable.
 (defun real-dummy-call-p (x)
-  (let* ((args (cdr x))
-         (vars (if (eq (caar x) '%at)
-                   (let ((eqs (cadr args)))
-                     (mapcar #'(lambda (e) (and (mequalp e) (cadr e)))
-                             (if ($listp eqs) (cdr eqs) (list eqs))))
-                   (list (cadr args))))
-         (body (car args)))
-    (and (every #'(lambda (v) (and v (symbolp v))) vars)
-         (progn
-           (dolist (v vars)
-             (setq body (maxima-substitute (gensym) v body)))
-           (every #'real-arg-p (cons body (cdr args)))))))
+  (let ((op (caar x))
+        (args (cdr x)))
+    (cond ((and (eq op '%integrate) (null (cddr args)))
+           (every #'real-arg-p args))
+          ((eq op '%at)
+           (let* ((eqs (if ($listp (cadr args)) (cdadr args) (list (cadr args))))
+                  (vars (mapcar #'(lambda (e) (and (mequalp e) (cadr e))) eqs))
+                  (body (car args)))
+             (and (every #'(lambda (v) (and v (symbolp v))) vars)
+                  (every #'real-arg-p (mapcar #'caddr eqs))
+                  (progn
+                    (dolist (v vars)
+                      (setq body (maxima-substitute (gensym) v body)))
+                    (real-arg-p body)))))
+          (t
+           (and (symbolp (cadr args))
+                (every #'real-arg-p (cddr args))
+                (call-with-bound-variable #'real-arg-p (car args) (cadr args)
+                                          (member op '(%sum %product))))))))
+
+;; FN of BODY, in which the variable V, unless NIL, is bound, and takes integer
+;; values if INTEGERP. Facts about a variable of the same name say nothing about
+;; the values V takes, so FN gets BODY with V replaced by a new variable of the
+;; same name, which has no facts but that one, and V goes back into the result
+;; without simplification, which would apply them again. The new variable sorts
+;; as V does, unless V is declared constant, scalar or mainvar, and then FN gets
+;; BODY as it is. RISPLIT and SIMP-CONJUGATE use this too.
+(defun call-with-bound-variable (fn body v &optional integerp)
+  (if (and v
+           (symbolp v)
+           (not (constant v))
+           (not (mget v '$scalar))
+           (not (mget v '$mainvar)))
+      (let ((g (make-symbol (symbol-name v))))
+        (subst v g
+               (with-new-context (context)
+                 (when integerp
+                   (meval `(($declare) ,g $integer)))
+                 (funcall fn (maxima-substitute g v body)))))
+      (funcall fn body)))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
@@ -1963,8 +2012,13 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                             (real-arg-p (car (last e))))))))
 
 (defun sign-mtimes (x)
-  (setq x (cdr x))
-  (do ((s '$pos) (m) (o) (e)) ((null x) (sign-mtimes-finish s m o e))
+  ;; IM holds an imaginary factor not yet paired with another one.
+  (do ((whole x) (x (cdr x)) (s '$pos) (m) (o) (e) (im))
+      ((null x)
+       (if (or (eq s '$complex) im)
+         (setq sign (if (eq s '$complex) '$complex '$imaginary)
+               minus nil evens nil odds (ncons whole))
+         (sign-mtimes-finish s m o e)))
     (sign1 (car x))
     (cond ((eq sign '$zero) (return t))
 	  ((and *complexsign* (eq sign '$complex))
@@ -1973,14 +2027,13 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	   (setq s '$complex))
 	  ((and *complexsign* (eq s '$complex))) ; continue the loop
 	  ((and *complexsign* (eq sign '$imaginary))
-	   ;; Found an imaginary factor. Look if we have already one.
-	   (cond ((eq s '$imaginary)
+	   (cond (im
 		  ;; imaginary*imaginary is real, but $IMAGINARY says nothing
 		  ;; about the sign of the imaginary parts, so the sign of
-		  ;; their product is unknown.
-		  (setq s '$pnz))
-		 (t (setq s sign))))
-	  ((and *complexsign* (eq s '$imaginary))) ; continue the loop
+		  ;; their product is unknown. Keep the product in O, so that
+		  ;; SIGN-MTIMES-FINISH does not take the rest for a square.
+		  (setq o (cons (mul im (car x)) o) s '$pnz im nil))
+		 (t (setq im (car x)))))
 	  ((eq sign '$pos))
 	  ((eq sign '$neg) (setq s (flip s) m (not m)))
 	  ((prog2 (setq m (not (eq m minus)) o (nconc odds o) e (nconc evens e))

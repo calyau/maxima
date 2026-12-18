@@ -540,6 +540,19 @@
            (destructuring-bind (r . theta) (absarg1 base)
              (risplit-expt-general-form r theta alpha beta))))))))
 
+;; The variable that the call L of %INTEGRATE, %LAPLACE or %SUM binds, or NIL.
+;; A derivative and an indefinite integral bind none.
+(defun bound-variable (l)
+  (and (member (caar l) '(%integrate %laplace %sum))
+       (not (and (eq (caar l) '%integrate) (null (cdddr l))))
+       (symbolp (caddr l))
+       (caddr l)))
+
+;; RISPLIT of BODY, in which the variable V, unless NIL, is bound, as
+;; CALL-WITH-BOUND-VARIABLE describes. A sum binds an integer.
+(defun risplit-bound (body v sump)
+  (call-with-bound-variable #'risplit body v sump))
+
 (defun risplit-noun (l)
   (cons (simplify (list '(%realpart) l)) (simplify (list '(%imagpart) l))))
 
@@ -583,7 +596,7 @@
 	  ((eq (caar l) 'bigfloat) (cons l 0)) ;All numbers are real.
 	  ((and (member (caar l) '(%integrate %derivative %laplace %sum) :test #'eq)
 		(freel (cddr l) '$%i))
-	   (let ((ris (risplit (cadr l))))
+	   (let ((ris (risplit-bound (cadr l) (bound-variable l) (eq (caar l) '%sum))))
 	     (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
 		   (simplify (list* (ncons (caar l)) (cdr ris) (cddr l))))))
           ((eq (caar l) '$conjugate)

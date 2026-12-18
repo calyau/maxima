@@ -2573,6 +2573,11 @@ ignoring dummy variables and array indices."
 	 (or (equal 1. bl) (equal bl -1.)))
 	(t (equal (getsignl (m1- `((mabs) ,bl))) 0))))
 
+;; While SIMPLIMIT takes the limit of a product, the list of its factors. Only
+;; then are the terms that SIMPLIMTIMES gets the factors of the expression
+;; itself, not limits taken already, as LIMIT2 passes them.
+(defvar *simplimit-factors* nil)
+
 (defun simplimit (exp var val)
  (let ((*preserve-direction* t) (op nil))
   (cond
@@ -2623,7 +2628,9 @@ ignoring dummy variables and array indices."
     ;; to rootscontract takes care of this case, almost surely there are
     ;; many other limit problems that need more than rootscontract.
     ((mplusp exp) (let (($rootsconmode nil)) ($rootscontract (simplimplus exp))))
-    ((mtimesp exp)  (simplimtimes (cdr exp)))
+    ((mtimesp exp)
+     (let ((*simplimit-factors* (cdr exp)))
+       (simplimtimes (cdr exp))))
     ((mexptp exp)  (simplimexpt (cadr exp) (caddr exp)
 				(limit (cadr exp) var val 'think)
 				(limit (caddr exp) var val 'think)))
@@ -2798,8 +2805,10 @@ ignoring dummy variables and array indices."
             ;; nothing about zero either: %i*a vanishes for a = 0. Declining
             ;; can leave such a limit unevaluated, so on the second try of
             ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
-            ;; vanishes. If it does, and all its factors are free of VAR, the
-            ;; whole product vanishes, else decline.
+            ;; vanishes. If it does, the product vanishes when EXP holds the
+            ;; factors of the expression itself and all those in PROD are free
+            ;; of VAR. Else decline: the terms may be limits of an expression
+            ;; that does not vanish, as for %i*(a+x)/x as x -> 0.
             (let ((sgn (csign prod)))
               (cond ((not (and (member sgn '($pnz $pz $nz t))
                                (not (eq t (mnqp 0 ($imagpart prod))))))
@@ -2808,7 +2817,8 @@ ignoring dummy variables and array indices."
                      (throw 'limit t))
                     ((not (eq ($asksign (take '(mabs) prod)) '$zero))
                      '$infinity)
-                    (prod-varies (throw 'limit t))
+                    ((or prod-varies (not (eq exp *simplimit-factors*)))
+                     (throw 'limit t))
                     (t 0))))
            ; sign is '$zero, $pnz, $pz, etc
            (t (throw 'limit t)))))

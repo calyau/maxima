@@ -3579,6 +3579,22 @@ block([n],
   with_answers([sign(x^n) = neg], asksign(x^n)));
 neg$
 
+/* The product of two imaginary factors is real of unknown sign, so a product
+   with it is no square */
+
+block([j, k],
+  local(j, k),
+  declare(j, imaginary, k, imaginary),
+  [csign(%i*j*x^2), abs(%i*j*x^2) - abs(j)*x^2, csign(%i*j), csign(j*k*x^2), csign(%i*j*k), csign(j^2)]);
+[pnz, 0, pnz, pnz, imaginary, nz]$
+
+block([j, u],
+  local(j),
+  declare(j, imaginary),
+  u : %i*j*abs(x+j),
+  [csign(u), abs(u) - abs(j)*abs(x+j), subst([j = %i, x = 0], abs(u))]);
+[pnz, 0, 1]$
+
 
 /* Bug #5226: "csign(gamma(z)) is pnz for a z declared complex"
    Bug #5863: "csign of a function call ignores non-real arguments: csign(zeta(z)) is pnz for a complex z" */
@@ -3711,6 +3727,45 @@ block([r],
 [complex, complex, complex, pnz]$
 
 
+/* When the question says the factor vanishes, the other terms remain */
+with_answers([zero(a) = zero], limit(%i*(a + x)/x, x, 0, plus));
+%i$
+
+with_answers([zero(a) = zero], limit(%i*(a + x)/x^2, x, 0, plus));
+infinity$
+
+with_answers([zero(a) = zero], limit(%i*(a + sin(x))/x, x, 0, plus));
+%i$
+
+with_answers([zero(a) = nonzero], limit(%i*(a + x)/x, x, 0, plus));
+infinity$
+
+/* A constant that is not real makes no expression built from it real:
+   gamma_incomplete_generalized(-1, -2, 4/3) has imaginary part %pi */
+block([g : gamma_incomplete_generalized(-1, -2, 4/3)],
+  [is(imagpart(struve_h(1, g + 1)) = 0), is(imagpart(elliptic_e(g + 1, 1/2)) = 0),
+   csign(f(g)), csign(f(g + 1)), csign(f(2*g)), csign(f(sin(g)))]);
+[false, false, complex, complex, complex, complex]$
+
+/* A product with a factor that SIGN1 rounds to zero is not zero */
+block([a : log(2) - 69314718055994531/10^17],
+  is(imagpart(elliptic_f(a*%i*x, 1/2)) = 0));
+false$
+
+/* A complex variable is not free in a call that binds it */
+block([z],
+  local(z),
+  declare(z, complex),
+  [csign('integrate(z, z, 0, 1)), csign('sum(z, z, 1, 3)), csign('limit(z, z, 2)),
+   csign('integrate(z, z)), csign('at(f(z), z = 1)), csign('at(f(z), z = %i)),
+   csign('at(f(z, y), [z = 1, y = 2])), csign('at(f(z, y), [z = %i, y = 2]))]);
+[pnz, pnz, pnz, complex, pnz, complex, pnz, complex]$
+
+/* The index of a held sum or product is an integer */
+[csign('sum((-1)^k, k, 1, n)), csign('product((-1)^k, k, 1, n))];
+[pnz, pnz]$
+
+
 /* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
 
 block([z],
@@ -3728,6 +3783,38 @@ block(
    is(conjugate('integrate(sqrt(x), x, -2, -1)) = 'integrate(sqrt(x), x, -2, -1))],
   [%%, forget(x > 0)][1]);
 [false, false, false]$
+
+
+/* The index of a held sum is an integer, and not the variable the facts are about */
+block([r],
+  assume(k > 0),
+  r : [csign('sum(elliptic_kc(1 - k), k, -2, -1)),
+       is(imagpart('sum(elliptic_kc(1 - k), k, -2, -1)) = 0),
+       is(conjugate('sum(elliptic_kc(1 - k), k, -2, -1)) = 'sum(elliptic_kc(1 - k), k, -2, -1))],
+  forget(k > 0),
+  r);
+[complex, false, false]$
+
+imagpart('sum((-1)^k, k, 1, n));
+0$
+
+block([w, u, r],
+  assume(x > 0),
+  w : 'sum(f(sqrt(x)), x, -2, -1),
+  u : imagpart(w),
+  forget(x > 0),
+  f(t) := t,
+  r : [ev(u, nouns), imagpart(ev(w, nouns))],
+  remfunction(f),
+  r);
+[sqrt(2) + 1, sqrt(2) + 1]$
+
+block([r],
+  assume(x > 0),
+  r : is(imagpart('integrate(struve_h(1/2, x), x, -2, -1)) = 0),
+  forget(x > 0),
+  r);
+false$
 
 
 /**************************************/
