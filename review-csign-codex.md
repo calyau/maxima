@@ -1,36 +1,51 @@
 # Review brief: csign(), rectform() and conjugate() on function calls
 
-You are reviewing someone else's work in this Maxima checkout. Read `AGENTS.md`
-first and follow it: build and run as it says, never push or post anywhere, and
-treat it as the authority on conventions. Your job is to find what is wrong.
-Report findings. Don't fix, commit or push anything unless asked.
+You are reviewing someone else's work on Maxima. Everything you need comes as
+files in this bundle. Check out Maxima from SourceForge, apply the patches, and
+read `AGENTS.md` in that checkout first. Follow it: build and run as it says,
+never push or post anywhere, and treat it as the authority on conventions.
+Your job is to find what is wrong. Report findings. Don't fix, commit or push
+anything unless asked.
 
 ## Where the work is
 
-- Branch `claude/ecstatic-keller-wbfzxs` (GitHub mirror `calyau/maxima`), on
-  top of `ec96b05`, which was master when the work started. Its tip is the
-  final state. Its history is a first draft plus fixup commits, so don't
-  review it commit by commit.
-- The series sits on the SIGN-ANY handover, `handover-sign-any-complex.md`
-  (also at the root of the branch), whose three commits are on branch
-  `claude/sign-any-complex-1797620996` on top of `ec96b05`. They make
-  `SIGN-ANY`, `SIGN-MABS` and `SIGN-MEXPT` set `SIGN`, `MINUS`, `ODDS` and
-  `EVENS` together, so that `asksign` asks about the right expression. It
-  is in scope too.
-- Five handover documents at the repo root, `handover-csign-1-*.md` to
-  `handover-csign-5-*.md`, split the work into five commits, in the intended
-  landing order:
-  1. Carlson integrals signal an error at a pole (no ticket yet)
-  2. csign of calls with non-real values, and the real domains of special
-     functions (bugs #5226 and #5863)
-  3. rectform, realpart, imagpart and conjugate follow csign on unknown
-     functions (bug #5612)
-  4. max and min are real wherever they are defined, in csign, rectform
-     and conjugate alike (no ticket yet)
-  5. orthopoly says where its functions are real (no ticket yet)
-  Each has a reproducer, hand-applicable patch instructions, tests and a
-  commit message. Applied in order on top of the SIGN-ANY commits, they
-  should give the branch tip exactly. Review each intermediate state too.
+The bundle holds:
+
+- `review-csign-codex.md`, this brief.
+- `patches/0001-*.patch` to `patches/0008-*.patch`, made with
+  `git format-patch` against `ec96b05`, which is SourceForge master as of
+  2026-12-18. Set up the final state with:
+
+  ```sh
+  git clone https://git.code.sf.net/p/maxima/code maxima
+  cd maxima
+  git checkout -b csign-review ec96b0589ccc50c66b251467dbbc86aabdc9b954
+  git am /path/to/bundle/patches/*.patch
+  ```
+
+  Review each commit's state too, not only the last one.
+- `handovers/`, one document per landing unit, each with a reproducer,
+  hand-applicable patch instructions, tests and a commit message:
+  - `handover-sign-any-complex.md` covers patches 0001 to 0003 with one
+    commit message. They make `SIGN-ANY`, `SIGN-MABS` and `SIGN-MEXPT` set
+    `SIGN`, `MINUS`, `ODDS` and `EVENS` together, so that `asksign` asks about
+    the right expression. A different session wrote it, and no one has
+    reviewed it yet, so it is in scope. Where it mentions "the pending csign
+    series" and a branch, that means patches 0004 to 0008.
+  - `handover-csign-1-*.md` to `handover-csign-5-*.md` cover patches 0004
+    to 0008, one each, in the intended landing order:
+    1. Carlson integrals signal an error at a pole (no ticket yet)
+    2. csign of calls with non-real values, and the real domains of special
+       functions (bugs #5226 and #5863)
+    3. rectform, realpart, imagpart and conjugate follow csign on unknown
+       functions (bug #5612)
+    4. max and min are real wherever they are defined, in csign, rectform
+       and conjugate alike (no ticket yet)
+    5. orthopoly says where its functions are real (no ticket yet)
+
+  Applied by hand in order on top of patches 0001 to 0003, they should
+  give the same source as the patches. The ChangeLog lines in the patches
+  are left out of the handovers.
 - This is the third round. The second round's findings and what became of
   them are listed at the end.
 
@@ -163,9 +178,10 @@ Report findings. Don't fix, commit or push anything unless asked.
    declarations and their guard against loading twice.
 9. **Docs.** The addition to the csign entry in `doc/info/Database.texi`. Do
    the rectform, realpart and conjugate entries need a matching sentence?
-10. **Handover documents.** Apply them in order to `ec96b05` and diff against
-    the commits. Check that the bug reports and commit messages describe the
-    behavior correctly.
+10. **Handover documents.** Apply them by hand in order on top of patches
+    0001 to 0003 and diff each state against the matching patch. Check
+    that the bug reports and commit messages describe the behavior
+    correctly.
 
 ## What the author already did (verify, don't trust)
 

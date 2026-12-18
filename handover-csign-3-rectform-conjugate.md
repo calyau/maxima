@@ -6,7 +6,7 @@
 
 After handover 2, `csign(f(x))` is `pnz` and `csign(f(%i))` is `complex`, but rectform and conjugate still treated every unknown function call as possibly complex, so `rectform(f(x))` gave realpart and imagpart noun forms. Now all of them decide by `REAL-CALL-P`, and a function declared complex is complex for every argument in all of them.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 2. Land handover 5 (orthopoly) together with this one, or soon after: until then, `rectform(legendre_q(n, x))` with `x > 1` returns `legendre_q(n, x)`, which is complex there.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 2. Land handover 5 (orthopoly) together with this one, or soon after: until then, `rectform(legendre_q(n, x))` with `x > 1` returns `legendre_q(n, x)`, which is complex there.
 
 ## 2. Reproducer/Demo
 

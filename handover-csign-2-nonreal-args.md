@@ -10,7 +10,7 @@ csign() took any function call without a sign rule to be real, so `zeta(%i)-zeta
 
 A held call that binds a variable, such as `'limit(log(x), x, -1)` or `'integrate(f(x), x, a, b)`, is real if its arguments are real for every real value of that variable. Facts about a variable of the same name outside the call don't count.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 1.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 1.
 
 ## 2. Reproducer/Demo
 

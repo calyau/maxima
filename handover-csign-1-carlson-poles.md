@@ -6,7 +6,7 @@
 
 `bfloat(carlson_rc(1, 0))` never returned, `float(carlson_rf(0, 0, 2))` failed with a Lisp arithmetic error, and `csign(carlson_rf(0, 0, 2))` hung, since csign evaluates a constant numerically. Each Carlson simplifier now checks for its poles before it evaluates numerically: `carlson_rc(x, y)` at `y = 0`, `carlson_rd(x, y, z)` at `z = 0` or `x = y = 0`, `carlson_rf(x, y, z)` where two arguments are 0, and `carlson_rj(x, y, z, p)` at `p = 0` or where two of `x`, `y`, `z` are 0. At each of these the integral diverges.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. This one comes first because the csign changes of handover 2 take the sign of arguments such as `carlson_rf(0, 0, 2)`, and one of its tests would hang without this fix.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. This one comes first because the csign changes of handover 2 take the sign of arguments such as `carlson_rf(0, 0, 2)`, and one of its tests would hang without this fix.
 
 ## 2. Reproducer/Demo
 

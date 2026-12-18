@@ -6,7 +6,7 @@
 
 `legendre_q` and `assoc_legendre_q` are complex outside [-1, 1], and so is `assoc_legendre_p` unless its degree is an integer and its order even. `spherical_hankel1` and `spherical_hankel2` are complex for any real argument, and `spherical_harmonic` is complex in general. It now counts as real where its order or its angle phi is 0, which is sufficient but not necessary: `spherical_harmonic(n, 1, a, %pi)` is real too, and csign still says `complex` for it. csign() took all of them to be real for real arguments, so `abs(spherical_hankel1(n, x)^2)` simplified to `spherical_hankel1(n, x)^2`. After handover 3, `rectform(legendre_q(n, x))` with `x > 1` also returns `legendre_q(n, x)`.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 4, ideally together with handover 3.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 4, ideally together with handover 3.
 
 ## 2. Reproducer/Demo
 

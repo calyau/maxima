@@ -6,7 +6,7 @@
 
 `max` and `min` are defined only for real arguments. csign() takes their sign from the signs of the arguments, so `csign(max(z, 1))` is `pos` even for a `z` declared complex. This is kept: csign cannot return a noun form, and `max(z, 1)` is positive wherever it is defined. But a non-real argument leaked into the answer, so `csign(min(1, z))` was `complex` and `csign(min(1, %i))` `imaginary`. rectform gave realpart and imagpart noun forms for `max(z, 1)`, conjugate gave `max(1, conjugate(z))`, which is not defined for a non-real `z`, and `imagpart(min(1, %i))` was `-%i*min(1, %i)`. Now `max` and `min` have the `REAL-VALUED` property, which rectform, conjugate and `REAL-CALL-P` read, and `SIGN-MINMAX` takes the sign of a non-real argument to be `pnz`, since it tells nothing about the sign of the call.
 
-Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`, on branch `claude/sign-any-complex-1797620996`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 3.
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order, after the SIGN-ANY handover (`handover-sign-any-complex.md`), which applies to master as of `ec96b05`. Handover 1 applies on top of it, and each later one on top of the one before. Apply this one on top of handover 3.
 
 ## 2. Reproducer/Demo
 
