@@ -902,7 +902,8 @@ some properties of the variables involved not being known:
 @anchor{conjugate}
 @deffn {Function} conjugate (@var{x})
 
-Returns the complex conjugate of @var{x}.
+Returns the complex conjugate of @var{x}. A function call that is real,
+as described under @mrefcomma{rectform} is its own conjugate.
 
 @c ===beg===
 @c declare ([aa, bb], real, cc, complex, ii, imaginary);
@@ -1127,6 +1128,15 @@ Example:
 Returns an expression @code{a + b %i} equivalent to @var{expr},
 such that @var{a} and @var{b} are purely real. To retrieve @var{a} and @var{b}
 directly, use @mrefdot{real_imag_part}
+
+A function call counts as real where @mref{csign} finds it real. A
+function declared real is real for every argument. Any other function is
+taken to be real for real arguments, unless it is declared complex or
+known not to be real there, as @code{log_gamma(x)} is for a negative
+@var{x}. So @code{rectform(f(x))} returns @code{f(x)}, but
+@code{rectform(f(%i))} returns @code{realpart(f(%i)) + %i imagpart(f(%i))}.
+@mrefcomma{realpart} @mref{imagpart} and @mref{conjugate} decide in the
+same way.
 
 Example:
 
