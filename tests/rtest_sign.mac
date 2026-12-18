@@ -3568,17 +3568,6 @@ block([x, m],
  elliptic_kc(m), inverse_erf(1/2)]$
 
 
-/* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
-
-block([z],
-  local(z),
-  declare(z, complex),
-  [csign(f(x)), rectform(f(x)), realpart(f(x)), imagpart(f(x)), conjugate(f(x)),
-   csign(f(z)), is(rectform(f(z)) = f(z)), is(conjugate(f(z)) = f(z)),
-   is(rectform(f(%i)) = f(%i))]);
-[pnz, f(x), f(x), 0, f(x), complex, false, false, false]$
-
-
 /* Where special functions are real: poles and principal values */
 
 block([x],
@@ -3607,11 +3596,12 @@ block([a : log(2) - 69314718055994531/10^17],
 block([r],
   assume(y < 1),
   declare(elliptic_kc, complex),
-  r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y))],
+  r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y)),
+       is(rectform(elliptic_kc(y)) = elliptic_kc(y))],
   remove(elliptic_kc, complex),
   forget(y < 1),
   r);
-[conjugate(elliptic_kc(y)), complex]$
+[conjugate(elliptic_kc(y)), complex, false]$
 
 /* No error for a subscripted function, or for an argument whose sign is an error */
 [length(errcatch(csign(bessel_j[1](x, y)))),
@@ -3619,6 +3609,7 @@ block([r],
  length(errcatch(rectform(f(carlson_rf(0, 0, 2)))))];
 [1, 1, 1]$
 
+/* The question is about f(%i) */
 with_answers([zero(f(%i)) = nonzero], asksign(abs(f(%i)^2)));
 pos$
 
@@ -3629,6 +3620,17 @@ pos$
 
 [with_answers([zero(a) = nonzero], limit(x*%i*a, x, inf)), limit(x*(1 + %i), x, inf)];
 [infinity, infinity]$
+
+
+/* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
+
+block([z],
+  local(z),
+  declare(z, complex),
+  [csign(f(x)), rectform(f(x)), realpart(f(x)), imagpart(f(x)), conjugate(f(x)),
+   csign(f(z)), is(rectform(f(z)) = f(z)), is(conjugate(f(z)) = f(z)),
+   is(rectform(f(%i)) = f(%i))]);
+[pnz, f(x), f(x), 0, f(x), complex, false, false, false]$
 
 
 /**************************************/

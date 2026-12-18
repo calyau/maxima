@@ -8,20 +8,24 @@ Report findings. Don't fix, commit or push anything unless asked.
 ## Where the work is
 
 - Branch `claude/ecstatic-keller-wbfzxs` (GitHub mirror `calyau/maxima`), on
-  top of `ec96b05`, which was master when the work started.
-- Four commits, in the intended landing order:
-  1. `4d9bf70` csign of calls with non-real arguments, and the real domains of
-     special functions (bugs #5226 and #5863)
-  2. `da6fc62` rectform, realpart, imagpart and conjugate follow csign on
-     unknown functions (bug #5612)
-  3. `d506a32` csign of max and min with non-real arguments (no ticket yet)
-  4. `6504d0c` orthopoly says where its functions are real (no ticket yet)
-- `aba4fdd` adds `handover-csign-1-*.md` to `handover-csign-4-*.md` at the repo
-  root. Each one describes one commit, with a reproducer, hand-applicable patch
-  instructions, tests and a commit message. The commits are authoritative. The
-  documents claim to reproduce them byte for byte.
-- If the branch is not available, apply the four handover documents in order to
-  `ec96b05`.
+  top of `ec96b05`, which was master when the work started. Its tip is the
+  final state. Its history is a first draft plus fixup commits, so don't
+  review it commit by commit.
+- Five handover documents at the repo root, `handover-csign-1-*.md` to
+  `handover-csign-5-*.md`, split the work into five commits, in the intended
+  landing order:
+  1. Carlson integrals signal an error at a pole (no ticket yet)
+  2. csign of calls with non-real values, and the real domains of special
+     functions (bugs #5226 and #5863)
+  3. rectform, realpart, imagpart and conjugate follow csign on unknown
+     functions (bug #5612)
+  4. rectform and conjugate take max and min to be real (no ticket yet)
+  5. orthopoly says where its functions are real (no ticket yet)
+  Each has a reproducer, hand-applicable patch instructions, tests and a
+  commit message. Applied in order to `ec96b05`, they should give the
+  branch tip exactly. Review each intermediate state too.
+- This is the second round. The first round's findings were fixed or
+  answered, and the handover documents say how.
 
 ## The design, in brief
 
@@ -41,16 +45,22 @@ Report findings. Don't fix, commit or push anything unless asked.
   `bessel_i`, `bessel_y`, `bessel_k`, `struve_h`, `struve_l`, the four
   incomplete gamma functions, the three incomplete beta functions,
   `inverse_erf`, `inverse_erfc`, `elliptic_kc`, `elliptic_ec`, `elliptic_f`,
-  `elliptic_e`, `elliptic_pi` and the four Carlson functions. Commit 4 adds
+  `elliptic_e`, `elliptic_pi` and the four Carlson functions. Handover 5 adds
   `legendre_q`, `assoc_legendre_q`, `assoc_legendre_p` and
   `spherical_harmonic`.
 - Declared complex, because their real domain has no simple test:
   `generalized_lambert_w`, `hankel_1`, `hankel_2`, the twelve inverse Jacobi
-  functions, and in commit 4 `spherical_hankel1` and `spherical_hankel2`.
-- `SIGN-MINMAX` returns `complex` in complex mode when an argument of max or
-  min is not real.
+  functions, and in handover 5 `spherical_hankel1` and `spherical_hankel2`.
+- `max` and `min` have the `REAL-VALUED` property: they are defined only for
+  real arguments, so they count as real wherever they are defined.
+  `SIGN-MINMAX` is unchanged.
+- `limit(x*%i*a, x, inf)` asks whether `a` is zero, on `$limit`'s second
+  try only (`SIMPLIMTIMES`).
+- Each Carlson simplifier signals an error at a pole before it evaluates
+  numerically. `COMPLEX-MODE-SIGN` turns such an error into `complex`.
 - orthopoly (`share/orthopoly/orthopoly.lisp`) is maintained by Barton Willis.
-  Review commit 4 for correctness, and mark anything beyond that as his call.
+  Review handover 5 for correctness, and mark anything beyond that as his
+  call.
 
 ## Settled, don't relitigate
 
@@ -58,9 +68,10 @@ Report findings. Don't fix, commit or push anything unless asked.
   unless known real, was tried and rejected because it lost everyday
   simplifications such as `sqrt(f(x)^2)` = `abs(f(x))` and
   `abs(f(x))^2` = `f(x)^2`.
-- `csign(max(1, %i))` is `complex`. Not `pos` (max has no value there), and not
-  an error (an error would spread into `is`, `compare` and `abs`, and
-  `max(z, 1)` is defined when a complex `z` happens to be real).
+- max and min are real wherever they are defined. `csign(max(z, 1))` stays
+  `pos` for a `z` declared complex, as on master. csign can't return a noun
+  form, and an error would spread into `is`, `compare` and `abs`.
+- Points where a function is undefined, such as poles, count as real.
 - The float heuristic in `SIGN1` that mistakes rounding noise for a sign
   (`csign(bessel_j(1/2, %pi))` is `pos`, the value is 0) is older and a
   separate topic.
@@ -99,14 +110,15 @@ Report findings. Don't fix, commit or push anything unless asked.
 5. **Speed.** sign is a hot path, and `REAL-ARG-P` calls sign on every argument
    of a call. Time deeply nested calls (`f(g(h(...)))` 30 to 100 levels deep,
    functions of several arguments, sums of such calls), and the full suite as
-   `AGENTS.md` section 5 describes. The author measured about 108 s for both
-   builds.
+   `AGENTS.md` section 5 describes. The author measured the core suite
+   without `rtest_elliptic`, interleaved, at 57 to 67 s for `ec96b05` and 65
+   to 66 s for the final state, which is within the noise of that machine.
 6. **Arguments that are not numbers.** Lists, sets, matrices, equations,
    strings: `f([%i])`, `f(matrix([%i]))`, `f(a = %i)`, `f("x")`. What do csign,
    rectform and conjugate say, is it defensible, and does anything error?
 7. **Changed test expectations.** Confirm each new expectation is
    mathematically right, not merely what the new code returns: the two bug
-   #2549 tests in `rtest_abs`, bug #1460 in `rtest_maxmin`, three tests in
+   #2549 tests in `rtest_abs`, three tests in
    `rtestconjugate`, the `declare(r, complex)` test in `rtest_integrate`, the
    jacobi_epsilon test in `rtest_elliptic`, and `rtest_limit_gruntz` problem
    30, removed from the known failures: does it pass for a sound reason? New
@@ -125,7 +137,7 @@ Report findings. Don't fix, commit or push anything unless asked.
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,890 tests, only
+- Full suite with share tests on the final state: 22,901 tests, only
   `rtestprintf` problem 38 fails.
 - Numeric fuzz of 1,850 constant expressions: 692 wrong csign claims on
   `ec96b05`, 1 afterwards (the rounding-noise case above).

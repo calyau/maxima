@@ -1,0 +1,647 @@
+# Handover 2 of 5: csign() of function calls with non-real values
+
+## 1. Summary
+
+**csign() no longer calls a function call real when its arguments, or the function's real domain, say otherwise.**
+
+csign() took any function call without a sign rule to be real, so `zeta(%i)-zeta(-%i)`, `psi[0](%i)` and `expintegral_e1(-1)` came out `pnz`, and `exp(expintegral_e1(-1))`, a negative number, `pos`. Now an undeclared function counts as real only for real arguments, special functions that are complex for some real arguments carry a test for where they are real, and a few without a simple test are declared complex. rectform() and conjugate() use the same tests for those special functions. Handover 3 makes them follow csign() for all functions.
+
+`limit(x*%i*a, x, inf)` was `infinity`, which is wrong for `a = 0`. It now asks whether `a` is zero, as `limit(x*a, x, inf)` asks for the sign of `a`.
+
+Landing order: handovers `handover-csign-1` to `-5` are meant to land in that order. Handover 1 applies to master as of `ec96b05`, and each later one applies on top of the one before. Apply this one on top of handover 1.
+
+## 2. Reproducer/Demo
+
+**Old** (with handover 1 applied, executed on a build of that state, the same as on master):
+
+```
+(%i1) display2d:false
+(%i2) declare(z,complex)
+(%i3) csign(zeta(z))
+(%o3) pnz
+(%i4) csign(zeta(%i)-zeta(-%i))
+(%o4) pnz
+(%i5) csign(psi[0](%i))
+(%o5) pnz
+(%i6) csign(bessel_j(0,1+%i))
+(%o6) pnz
+(%i7) csign(expintegral_e1(-1))
+(%o7) pnz
+(%i8) csign(exp(expintegral_e1(-1)))
+(%o8) pos
+(%i9) rectform(exp(float(expintegral_e1(-1))))
+(%o9) -1.8406518070136217e-17*%i-0.15030062613115514
+(%i10) abs(expintegral_e1(-1)^2)
+(%o10) expintegral_e1(-1)^2
+(%i11) csign(f(x))
+(%o11) pnz
+(%i12) csign(f(%i))
+(%o12) pnz
+```
+
+**New** (with this patch, executed on a build of exactly this state):
+
+```
+(%i1) display2d:false
+(%i2) declare(z,complex)
+(%i3) csign(zeta(z))
+(%o3) complex
+(%i4) csign(zeta(%i)-zeta(-%i))
+(%o4) complex
+(%i5) csign(psi[0](%i))
+(%o5) complex
+(%i6) csign(bessel_j(0,1+%i))
+(%o6) complex
+(%i7) csign(expintegral_e1(-1))
+(%o7) complex
+(%i8) csign(exp(expintegral_e1(-1)))
+(%o8) complex
+(%i9) rectform(exp(float(expintegral_e1(-1))))
+(%o9) -1.8406518070136217e-17*%i-0.15030062613115514
+(%i10) abs(expintegral_e1(-1)^2)
+(%o10) 'realpart(expintegral_e1(-1))^2+'imagpart(expintegral_e1(-1))^2
+(%i11) csign(f(x))
+(%o11) pnz
+(%i12) csign(f(%i))
+(%o12) complex
+```
+
+`%o9` shows that `exp(expintegral_e1(-1))` is negative (the imaginary part is rounding noise), so the old `pos` in `%o8` was wrong, and so was the old `%o10`, which relied on it.
+
+The limit, **old** (master, `ec96b05`) and **new** (this patch), each answered from standard input:
+
+```
+(%i1) display2d:false
+(%i2) limit(x*%i*a,x,inf)
+(%o2) infinity
+```
+
+New, answering `zero`, then in a second run `nonzero` (standard input is not echoed):
+
+```
+(%i1) display2d:false
+(%i2) limit(x*%i*a,x,inf)
+Is a zero or nonzero?
+
+(%o2) 0
+```
+
+```
+(%i1) display2d:false
+(%i2) limit(x*%i*a,x,inf)
+Is a zero or nonzero?
+
+(%o2) infinity
+```
+
+Internals:
+
+- `SIGN-ANY` falls back on the fact database, which leaves an unknown function call at `pnz`. In complex mode it now asks the new predicate `REAL-CALL-P` whether the call is known to be real, and answers `complex` if not, with the call in `ODDS` so that `asksign` asks about the call.
+- `REAL-CALL-P` takes a call to be real if the function is declared real or has the `REAL-VALUED` property, if its `REAL-VALUED-TEST` property says so for these arguments, or else if every argument is real (`REAL-ARG-P`). Points where a function is undefined, such as poles, count as real, as for `tan`.
+- `COMPLEX-MODE-SIGN` takes the sign of an argument in complex mode. An error there, as from the numerical evaluation of a constant at a pole, gives `complex`. While the outermost `REAL-CALL-P` runs, it keeps its results in an `EQ` hash table, `*SIGN-MEMO*`, since nested calls such as `f(f(f(x)+1)+1)` would otherwise take the sign of the same subexpression exponentially often.
+- `NONNEG-ARG-P` ignores a sign of zero for a nonzero constant, since `SIGN1` can round a tiny constant to zero.
+- In `SIMPLIMTIMES`, csign answers `T` for any product with `%i` outside `abs`, which says nothing about zero. On `$limit`'s second try, the one that may ask, it now asks whether the product vanishes. Asking on the first try made other limits ask needless questions, such as problem 809 of `rtest16`, which master answers with `-w`.
+- `RISPLIT` (rectform) and `SIMP-CONJUGATE` read `REAL-VALUED-TEST` too, unless the function is declared complex. A declaration overrides what Maxima knows about a function, as in csign.
+
+## 3. Bug report
+
+No new ticket is needed. This fixes the rest of bug #5226 (on master, `gamma`, `tan`, `erfc` and `lambert_w` of a complex `z` already give `complex`, while `zeta`, `psi[0]`, `bessel_j`, `expintegral_e1`, `z!` and `f(z)` did not) and bug #5863, apart from its `max(x, %i)` case. Handover 4 explains why `csign(max(x, %i))` stays `pos`: `max` is defined only for real arguments. Neither ticket shows the special-function cases, so the text below could go to #5863 as a comment.
+
+**Title:**
+
+```
+csign() takes special functions to be real where they are complex: csign(exp(expintegral_e1(-1))) is pos
+```
+
+**Body:**
+
+````markdown
+`csign` takes a function call to be real whatever its arguments are, so it returns `pnz` for calls that are not real:
+
+```
+(%i1) declare(z, complex)$
+(%i2) csign(zeta(z));
+(%o2) pnz
+(%i3) csign(zeta(%i) - zeta(-%i));
+(%o3) pnz
+(%i4) csign(bessel_j(0, 1 + %i));
+(%o4) pnz
+```
+
+The same happens for special functions that are real only for some real arguments. `expintegral_e1(-1)` has imaginary part `-%pi`, so `exp(expintegral_e1(-1))` is negative, yet `csign` says `pos`, and `abs` simplifies on that basis:
+
+```
+(%i5) csign(exp(expintegral_e1(-1)));
+(%o5) pos
+(%i6) rectform(exp(float(expintegral_e1(-1))));
+(%o6) -1.8406518070136217e-17*%i-0.15030062613115514
+(%i7) abs(expintegral_e1(-1)^2);
+(%o7) expintegral_e1(-1)^2
+```
+
+Other examples are `log_gamma(x)`, `bessel_y(0, x)` and `bessel_k(0, x)` for negative `x`, `gamma_incomplete(1/2, -1)`, `inverse_erf(2)`, `elliptic_kc(2)` and `hankel_1(0, 1)`.
+````
+
+(The transcript lines are from the executed runs above, renumbered. `display2d` was false.)
+
+## 4. Code patching instructions
+
+Apply the edits in order. Each anchor is unique in the file as it stands after the edits before it. The Lisp blocks contain tabs. Keep them as they are.
+
+### 4.1 `doc/info/Database.texi`, in `@deffn {Function} csign (@var{expr})`
+
+**Insert** the code below right after this block:
+
+```
+@code{declare(z,imaginary)} has been evaluated beforehand.
+```
+
+Insert:
+
+```
+Likewise, a function is taken to be real-valued for real arguments
+unless it is declared otherwise or known not to be: @code{csign(f(x))}
+returns @code{pnz}, but @code{csign(f(%i))} and
+@code{csign(log_gamma(x))} return @code{complex}.
+```
+
+### 4.2 `src/compar.lisp`, in or after `(defun sign-any (x)`
+
+**Replace** this block:
+
+```lisp
+	 (if (and $assume_pos
+		  (member sign '($pnz $pz $pn) :test #'eq)
+		  (if $assume_pos_pred
+		      (let ((*x* x))
+			(declare (special *x*))
+			(is '(($assume_pos_pred) *x*)))
+		      (mapatom x)))
+	     (setq sign '$pos))
+	 (setq minus nil evens nil
+	       odds (if (not (member sign '($pos $neg $zero) :test #'eq))
+			(ncons x)))))))
+```
+
+with:
+
+```lisp
+	 (cond ((and *complexsign*
+		     (member sign '($pnz $pn))
+		     (not (atom x))
+		     (not (real-call-p x)))
+		;; The facts leave open whether the call is real, and nothing
+		;; shows that it is.
+		(setq sign '$complex minus nil evens nil odds (ncons x)))
+	       (t
+		(if (and $assume_pos
+			 (member sign '($pnz $pz $pn) :test #'eq)
+			 (if $assume_pos_pred
+			     (let ((*x* x))
+			       (declare (special *x*))
+			       (is '(($assume_pos_pred) *x*)))
+			     (mapatom x)))
+		    (setq sign '$pos))
+		(setq minus nil evens nil
+		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
+			       (ncons x)))))))))
+
+;; While REAL-CALL-P runs, a table of the signs COMPLEX-MODE-SIGN has found,
+;; keyed by EQ, so that a subexpression shared by the arguments of several
+;; calls is signed once.
+(defvar *sign-memo* nil)
+
+;; The sign of E in Complex Mode, which tells whether E is real. An error, as
+;; from the numerical evaluation of a constant at a pole, gives $COMPLEX.
+(defun complex-mode-sign (e)
+  (multiple-value-bind (memo found)
+      (if *sign-memo* (gethash e *sign-memo*) (values nil nil))
+    (if found
+        memo
+        (let ((sgn (let ((*complexsign* t) ($errormsg nil))
+                     (or (car (errcatch (sign* e))) '$complex))))
+          (when *sign-memo*
+            (setf (gethash e *sign-memo*) sgn))
+          sgn))))
+
+;; Whether the argument A of a function call is real as far as Complex Mode
+;; can tell. An atom that has no sign, such as a string, and und and ind are
+;; left to the function.
+(defun real-arg-p (a)
+  (or (and (atom a) (not (symbolp a)) (not (numberp a)))
+      (member a '($und $ind))
+      (not (member (complex-mode-sign a) '($complex $imaginary)))))
+
+(defun pos-arg-p (a)
+  (eq (complex-mode-sign a) '$pos))
+
+;; A sign of zero counts only for an argument that is zero or not constant:
+;; SIGN1 can round a tiny constant to zero.
+(defun nonneg-arg-p (a)
+  (case (complex-mode-sign a)
+    (($pos $pz) t)
+    ($zero (or (zerop1 a) (not ($constantp a))))))
+
+(defun pos-integer-arg-p (a)
+  (and (maxima-integerp a) (pos-arg-p a)))
+
+;; Whether the call X of a function, or of a subscripted function, is real as
+;; far as Maxima can tell. A function declared real, or with the REAL-VALUED
+;; property, is real for every argument, one with the REAL-VALUED-TEST
+;; property where its test says so, for a call that is not subscripted. Any
+;; other function is taken to be real for real arguments, as undeclared
+;; functions are, but not for others. A subscripted variable is real.
+;; The outermost call binds *SIGN-MEMO* for COMPLEX-MODE-SIGN.
+(defun real-call-p (x)
+  (if *sign-memo*
+      (real-call-p-1 x)
+      (let ((*sign-memo* (make-hash-table :test 'eq)))
+        (real-call-p-1 x))))
+
+(defun real-call-p-1 (x)
+  (let* ((subfunp (mqapplyp x))
+         (op (if subfunp (subfunname x) (caar x)))
+         (test (and (not subfunp) (safe-get op 'real-valued-test))))
+    (cond ((or ($subvarp x)
+               (safe-get op 'real-valued)
+               (and (symbolp op) (decl-realp op)))
+           t)
+          (test (funcall test x))
+          (t (every #'real-arg-p
+                    (if subfunp
+                        (append (subfunsubs x) (subfunargs x))
+                        (cdr x)))))))
+
+;; The REAL-VALUED-TEST property of a function that is real for some real
+;; arguments but not for all: a function of the call that returns T when the
+;; arguments lie where the function is known to be real, apart from poles and
+;; other points where it is undefined, else NIL. It says nothing about the
+;; sign. REAL-CALL-P reads it, and so do RISPLIT and SIMP-CONJUGATE.
+;; A function whose real domain has no simple test is declared complex
+;; instead, among the kind declarations at the end of this file.
+(defun real-if-last-arg-nonneg (e)
+  (nonneg-arg-p (car (last e))))
+
+(defun real-bessel-j-or-i (e)
+  (destructuring-bind (n z) (cdr e)
+    (and (real-arg-p n)
+         (or (nonneg-arg-p z)
+             (and (maxima-integerp n) (real-arg-p z))))))
+
+(defun real-bessel-y-or-k (e)
+  (destructuring-bind (n z) (cdr e)
+    (and (real-arg-p n) (nonneg-arg-p z))))
+
+(defun real-gamma-incomplete (e)
+  (destructuring-bind (a &rest zs) (cdr e)
+    (and (real-arg-p a)
+         (every #'real-arg-p zs)
+         (or (pos-integer-arg-p a) (every #'nonneg-arg-p zs)))))
+
+;; Whether 1 - K*sin(t)^2, under the integral of an elliptic integral with
+;; amplitude PHI, stays nonnegative for t from 0 to PHI because |PHI| <= %pi/2
+;; and K*sin(PHI)^2 <= 1.
+(defun sin-squared-bounded-p (k phi)
+  (and (nonneg-arg-p (sub (div '$%pi 2) (take '(mabs) phi)))
+       (nonneg-arg-p (sub 1 (mul k (power (take '(%sin) phi) 2))))))
+
+;; beta_incomplete(a, b, z) is real for real a and b and z in [0, 1], below 0
+;; when a is a positive integer, and above 1 when b is one.
+(defun real-beta-incomplete (e)
+  (destructuring-bind (a b &rest zs) (cdr e)
+    (and (real-arg-p a)
+         (real-arg-p b)
+         (every #'real-arg-p zs)
+         (or (pos-integer-arg-p a) (every #'nonneg-arg-p zs))
+         (or (pos-integer-arg-p b)
+             (every #'(lambda (z) (nonneg-arg-p (sub 1 z))) zs)))))
+
+(mapc #'(lambda (s) (putprop (first s) (second s) 'real-valued-test))
+  (list
+   (list '%expintegral_e1 'real-if-last-arg-nonneg)
+   (list '%expintegral_e
+         #'(lambda (e) (and (real-arg-p (cadr e)) (nonneg-arg-p (caddr e)))))
+   (list '%expintegral_li 'real-if-last-arg-nonneg)
+   (list '%expintegral_ci 'real-if-last-arg-nonneg)
+   (list '%expintegral_chi 'real-if-last-arg-nonneg)
+   (list '%log_gamma 'real-if-last-arg-nonneg)
+   (list '%plog 'real-if-last-arg-nonneg)
+   (list '%bessel_j 'real-bessel-j-or-i)
+   (list '%bessel_i 'real-bessel-j-or-i)
+   (list '%struve_h 'real-bessel-j-or-i)
+   (list '%struve_l 'real-bessel-j-or-i)
+   (list '%bessel_y 'real-bessel-y-or-k)
+   (list '%bessel_k 'real-bessel-y-or-k)
+   (list '%gamma_incomplete 'real-gamma-incomplete)
+   (list '%gamma_incomplete_lower 'real-gamma-incomplete)
+   (list '%gamma_incomplete_regularized 'real-gamma-incomplete)
+   (list '%gamma_incomplete_generalized 'real-gamma-incomplete)
+   (list '%beta_incomplete 'real-beta-incomplete)
+   (list '%beta_incomplete_regularized 'real-beta-incomplete)
+   (list '%beta_incomplete_generalized 'real-beta-incomplete)
+   (list '%inverse_erf
+         #'(lambda (e) (and (pos-arg-p (add 1 (cadr e)))
+                            (pos-arg-p (sub 1 (cadr e))))))
+   (list '%inverse_erfc
+         #'(lambda (e) (and (pos-arg-p (cadr e))
+                            (pos-arg-p (sub 2 (cadr e))))))
+   (list '%elliptic_kc #'(lambda (e) (pos-arg-p (sub 1 (cadr e)))))
+   (list '%elliptic_ec #'(lambda (e) (nonneg-arg-p (sub 1 (cadr e)))))
+   (list '%elliptic_f
+         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
+                         (and (real-arg-p phi)
+                              (or (pos-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
+   (list '%elliptic_e
+         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
+                         (and (real-arg-p phi)
+                              (or (nonneg-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
+   (list '%elliptic_pi
+         #'(lambda (e) (destructuring-bind (n phi m) (cdr e)
+                         (and (real-arg-p phi)
+                              (or (pos-arg-p (sub 1 n))
+                                  (sin-squared-bounded-p n phi))
+                              (or (pos-arg-p (sub 1 m))
+                                  (sin-squared-bounded-p m phi))))))
+   (list '%jacobi_theta
+         #'(lambda (e) (destructuring-bind (j z q) (cdr e)
+                         (and (real-arg-p j)
+                              (real-arg-p z)
+                              (real-arg-p q)
+                              (or (member j '(3 4)) (nonneg-arg-p q))))))
+   ;; Below zero, the last argument of carlson_rc and carlson_rj gives the
+   ;; Cauchy principal value, which is real.
+   (list '%carlson_rc
+         #'(lambda (e) (and (nonneg-arg-p (cadr e)) (real-arg-p (caddr e)))))
+   (list '%carlson_rf #'(lambda (e) (every #'nonneg-arg-p (cdr e))))
+   (list '%carlson_rd #'(lambda (e) (every #'nonneg-arg-p (cdr e))))
+   (list '%carlson_rj
+         #'(lambda (e) (and (every #'nonneg-arg-p (butlast (cdr e)))
+                            (real-arg-p (car (last e))))))))
+```
+
+### 4.3 `src/compar.lisp`, in or after `(eval-when (:load-toplevel :execute)`
+
+**Insert** the code below right after this block:
+
+```lisp
+	  (kind %lambert_w $complex)
+```
+
+Insert:
+
+```lisp
+	  (kind %generalized_lambert_w $complex)
+	  (kind %hankel_1 $complex)
+	  (kind %hankel_2 $complex)
+	  (kind %inverse_jacobi_sn $complex) (kind %inverse_jacobi_cn $complex)
+	  (kind %inverse_jacobi_dn $complex) (kind %inverse_jacobi_ns $complex)
+	  (kind %inverse_jacobi_nc $complex) (kind %inverse_jacobi_nd $complex)
+	  (kind %inverse_jacobi_sc $complex) (kind %inverse_jacobi_sd $complex)
+	  (kind %inverse_jacobi_cs $complex) (kind %inverse_jacobi_ds $complex)
+	  (kind %inverse_jacobi_cd $complex) (kind %inverse_jacobi_dc $complex)
+```
+
+### 4.4 `src/conjugate.lisp`, in or after `(defun simp-conjugate (e f z)`
+
+**Insert** the code below right after this block, after a blank line:
+
+```lisp
+	((and (symbolp (mop e)) (get (mop e) 'real-valued)) e)
+```
+
+Insert:
+
+```lisp
+	((let ((test (safe-get (mop e) 'real-valued-test)))
+	   (and test (not (decl-complexp (mop e))) (funcall test e)))
+	 ;; A function that is real for these arguments, as csign finds.
+	 e)
+```
+
+### 4.5 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+
+**Replace** this block:
+
+```lisp
+            (if (and (member (csign prod) '($pnz $pz $nz))
+                     (not (eq t (mnqp 0 ($imagpart prod)))))
+              (throw 'limit t)
+              '$infinity))
+```
+
+with:
+
+```lisp
+            ;; CSIGN answers T for any PROD with %i outside abs(), which says
+            ;; nothing about zero either: %i*a vanishes for a = 0. Declining
+            ;; can leave such a limit unevaluated, so on the second try of
+            ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
+            ;; vanishes, and decline only if it does.
+            (let ((sgn (csign prod)))
+              (if (and (member sgn '($pnz $pz $nz t))
+                       (not (eq t (mnqp 0 ($imagpart prod))))
+                       (or (not (eq sgn t))
+                           (not *getsignl-asksign-ok*)
+                           (eq ($asksign (take '(mabs) prod)) '$zero)))
+                (throw 'limit t)
+                '$infinity)))
+```
+
+### 4.6 `src/rpart.lisp`, in or after `(defun risplit (l)`
+
+**Insert** the code below right after this block:
+
+```lisp
+           ;; under its name, as csign takes it.
+           (cons l 0))
+```
+
+Insert:
+
+```lisp
+          ((let ((test (safe-get (mop l) 'real-valued-test)))
+             (and test (not (decl-complexp (mop l))) (funcall test l)))
+           ;; A function that is real for these arguments, as csign finds.
+           (cons l 0))
+```
+
+## 5. Proposed test cases
+
+**New**, in `tests/rtest_sign.mac`, appended before the closing block that starts with `/* Leave this at the end of the file! */`. The known failures registered for `rtest_sign` all come earlier, so their numbers stay valid.
+
+```
+/* Bug #5226: "csign(gamma(z)) is pnz for a z declared complex"
+   Bug #5863: "csign of a function call ignores non-real arguments: csign(zeta(z)) is pnz for a complex z" */
+
+block([z],
+  local(z),
+  declare(z, complex),
+  map(lambda([e], member(csign(e), [complex, imaginary])),
+      [zeta(z), psi[0](z), bessel_j(0, z), z!, f(z), f(%i), zeta(%i) - zeta(-%i),
+       psi[0](%i), bessel_j(0, 1 + %i), airy_ai(1 + %i)]));
+[true, true, true, true, true, true, true, true, true, true]$
+
+block([x],
+  local(x),
+  [csign(zeta(x)), csign(psi[0](x)), csign(bessel_j(0, x)), csign(f(x)), csign(airy_ai(x))]);
+[pnz, pnz, pnz, pnz, pnz]$
+
+/* Functions that are not real for every real argument */
+
+block([x],
+  local(x),
+  map(lambda([e], member(csign(e), [complex, imaginary])),
+      [expintegral_e1(-1), log_gamma(-1/2), bessel_y(0, -1), bessel_k(0, -1),
+       bessel_j(1/2, -1), expintegral_ci(-1), inverse_erf(2),
+       gamma_incomplete(1/2, -1), elliptic_kc(2), hankel_1(0, 1),
+       expintegral_e1(x), log_gamma(x), bessel_y(0, x)]));
+[true, true, true, true, true, true, true, true, true, true, true, true, true]$
+
+/* exp(expintegral_e1(-1)) = -exp(-expintegral_ei(1)) */
+[is(csign(exp(expintegral_e1(-1))) = pos),
+ is(abs(expintegral_e1(-1)^2) = expintegral_e1(-1)^2)];
+[false, false]$
+
+block([x, m],
+  local(x, m),
+  assume(x > 0, m < 1),
+  [map(lambda([e], member(csign(e), [complex, imaginary])),
+       [expintegral_e1(x), log_gamma(x), bessel_k(0, x), bessel_j(1/2, x),
+        gamma_incomplete(1/2, x), bessel_j(2, -x), elliptic_kc(m)]),
+   rectform(log_gamma(x)), rectform(struve_h(1/2, x)), rectform(elliptic_kc(m)),
+   rectform(inverse_erf(1/2)), conjugate(elliptic_kc(m)), conjugate(inverse_erf(1/2))]);
+[[false, false, false, false, false, false, false],
+ log_gamma(x), struve_h(1/2, x), elliptic_kc(m), inverse_erf(1/2),
+ elliptic_kc(m), inverse_erf(1/2)]$
+
+
+/* Where special functions are real: poles and principal values */
+
+block([x],
+  local(x),
+  [csign(expintegral_e1(x^2)), csign(log_gamma(abs(x))), csign(bessel_y(1, x^2)),
+   csign(gamma_incomplete(a, x^2)), csign(expintegral_e1(-x^2))]);
+[pnz, pnz, pnz, pnz, complex]$
+
+[csign(carlson_rc(1, -1)), csign(carlson_rj(1, 2, 3, -1)), csign(elliptic_f(3/10, 2)),
+ csign(elliptic_e(3/10, 2)), csign(elliptic_pi(2, 3/10, 1/2)), csign(elliptic_f(3/2, 2))];
+[pos, neg, pos, pos, pos, complex]$
+
+/* jacobi_theta(1, z, q) and jacobi_theta(2, z, q) have the factor q^(1/4) */
+[csign(jacobi_theta(1, 1, -1/3)), csign(jacobi_theta(2, 1, -1/3)),
+ csign(jacobi_theta(3, 1, -1/3)), csign(jacobi_theta(4, 1, -1/3)),
+ csign(jacobi_theta(1, 1, 1/3)), is(imagpart(jacobi_theta(1, 1, -1/3)) = 0)];
+[complex, complex, pos, pos, pos, false]$
+
+/* a is a tiny negative number that sign() rounds to zero */
+block([a : log(2) - 69314718055994531/10^17],
+  [is(imagpart(struve_h(-4/3, a)) = 0), is(imagpart(carlson_rf(a, 1, 2)) = 0),
+   is(imagpart(beta_incomplete(1/2, 1/2, a)) = 0)]);
+[false, false, false]$
+
+/* A declaration overrides what is known about a function */
+block([r],
+  assume(y < 1),
+  declare(elliptic_kc, complex),
+  r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y)),
+       is(rectform(elliptic_kc(y)) = elliptic_kc(y))],
+  remove(elliptic_kc, complex),
+  forget(y < 1),
+  r);
+[conjugate(elliptic_kc(y)), complex, false]$
+
+/* No error for a subscripted function, or for an argument whose sign is an error */
+[length(errcatch(csign(bessel_j[1](x, y)))),
+ length(errcatch(imagpart(f(gamma_incomplete_generalized(0, -2, -1))))),
+ length(errcatch(rectform(f(carlson_rf(0, 0, 2)))))];
+[1, 1, 1]$
+
+/* The question is about f(%i) */
+with_answers([zero(f(%i)) = nonzero], asksign(abs(f(%i)^2)));
+pos$
+
+/* f(%i)^2 and %i*a may be zero */
+[with_answers([zero(f(%i)) = nonzero], limit(x*f(%i)^2, x, inf)),
+ with_answers([zero(a) = zero], limit(x*%i*a, x, inf))];
+[infinity, 0]$
+
+[with_answers([zero(a) = nonzero], limit(x*%i*a, x, inf)), limit(x*(1 + %i), x, inf)];
+[infinity, infinity]$
+```
+
+**Modified**, `tests/rtest_abs.mac`, the two tests under `/* SF bug #2549: "function sqrt gives incorrect result" */`. There `z` is declared complex, so `f(z)` is not known to be real, and neither is `z(q)` or its derivative. Both old expectations simplify as if they were real, and both are wrong. With `f(z) = %i`, `sqrt(f(z)^2*conjugate(f(z))^2)` is `1`, but `abs(f(z))*sqrt(conjugate(f(z))^2)` is `%i`. With `z(q) = %i*q`, the derivative is `%i`, and the same happens. The expressions are now left alone. The comment saying "at least this result is not incorrect" holds for the new result.
+
+Old:
+
+```
+abs('diff(z(q),q,1))*sqrt(conjugate('diff(z(q),q,1))^2);
+
+sqrt(f(z)^2*conjugate(f(z))^2);
+abs(f(z))*sqrt(conjugate(f(z))^2);
+```
+
+New:
+
+```
+sqrt(('diff(z(q),q,1))^2*conjugate('diff(z(q),q,1))^2);
+
+sqrt(f(z)^2*conjugate(f(z))^2);
+sqrt(f(z)^2*conjugate(f(z))^2);
+```
+
+**Modified**, `tests/rtest_elliptic.mac`, the test that checks `jacobi_epsilon(u, m)` at `x = 0.3 + 0.2*%i, m = 0.5 + 0.5*%i`. `cabs` of the difference of noun forms no longer evaluates to a number, so the test applies `float` first. It passes on master too.
+
+Old:
+
+```
+    block([d : cabs(rectform(subst(vals, jacobi_epsilon(u, m))
+                             - jacobi_epsilon(subst(vals, u), subst(vals, m))))],
+```
+
+New:
+
+```
+    block([d : cabs(float(rectform(subst(vals, jacobi_epsilon(u, m))
+                             - jacobi_epsilon(subst(vals, u), subst(vals, m)))))],
+```
+
+Run on a build of exactly this state: `rtest_sign`, `rtest_abs`, `rtest_elliptic`, `rtestconjugate`, `rtest_limit`, `rtest_limit_extra` and `rtest16` gave no unexpected errors (4,175 tests). Before the declaration check in `RISPLIT` and its test were added, this state also passed the full suite, share tests included, apart from `share/stringproc/rtestprintf.mac` problem 38, which fails on master too. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,901 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+
+## 6. Proposed Git commit message
+
+```
+Fix csign() of functions with non-real values
+
+csign() took a function call without a sign rule to be real whatever
+its arguments were. So csign(zeta(%i) - zeta(-%i)), csign(psi[0](%i))
+and csign(bessel_j(0, 1 + %i)) were pnz, and so were csign(zeta(z)),
+csign(z!) and csign(f(z)) for a z declared complex. Special functions
+that are complex for some real arguments counted as real everywhere.
+csign(expintegral_e1(-1)) was pnz, and csign(exp(expintegral_e1(-1))),
+a negative number, was pos. abs() and sqrt() simplified on that basis,
+as in abs(expintegral_e1(-1)^2) = expintegral_e1(-1)^2.
+
+Now csign() returns complex for such a call unless it can show that
+the call is real. A function is still taken to be real for real
+arguments, so csign(f(x)) stays pnz while csign(f(%i)) is complex.
+Special functions such as log_gamma, bessel_y, gamma_incomplete, the
+elliptic integrals and the Carlson functions now tell csign() where
+they are real, and a few with no simple rule, such as hankel_1, are
+declared complex. rectform() and conjugate() use the same rules, so
+for m < 1, rectform(elliptic_kc(m)) is now elliptic_kc(m).
+
+limit(x*%i*a, x, inf) was infinity, which is wrong for a = 0. Now it
+asks whether a is zero, as limit(x*a, x, inf) asks for the sign of a.
+
+Two tests for bug #2549 in rtest_abs, where z is declared complex,
+expected sqrt(f(z)^2*conjugate(f(z))^2) and the same expression for
+the derivative of z(q) to simplify as if f(z) and the derivative were
+real. Both are now left alone. A test in rtest_elliptic now applies
+float() before cabs(), so that it still compares numbers.
+
+This fixes bugs #5226 and #5863.
+
+AI-Assisted-By: Claude Opus 5.5
+```
