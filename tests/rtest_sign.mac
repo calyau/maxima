@@ -3571,11 +3571,11 @@ block([x, m],
 /* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
 
 block([z],
- local(z),
- declare(z, complex),
- [csign(f(x)), rectform(f(x)), realpart(f(x)), imagpart(f(x)), conjugate(f(x)),
-  csign(f(z)), is(rectform(f(z)) = f(z)), is(conjugate(f(z)) = f(z)),
-  is(rectform(f(%i)) = f(%i))]);
+  local(z),
+  declare(z, complex),
+  [csign(f(x)), rectform(f(x)), realpart(f(x)), imagpart(f(x)), conjugate(f(x)),
+   csign(f(z)), is(rectform(f(z)) = f(z)), is(conjugate(f(z)) = f(z)),
+   is(rectform(f(%i)) = f(%i))]);
 [pnz, f(x), f(x), 0, f(x), complex, false, false, false]$
 
 
