@@ -3527,27 +3527,27 @@ true;
    Bug #5863: "csign of a function call ignores non-real arguments: csign(zeta(z)) is pnz for a complex z" */
 
 block([z],
- local(z),
- declare(z, complex),
- map(lambda([e], member(csign(e), [complex, imaginary])),
-     [zeta(z), psi[0](z), bessel_j(0, z), z!, f(z), f(%i), zeta(%i) - zeta(-%i),
-      psi[0](%i), bessel_j(0, 1 + %i), airy_ai(1 + %i)]));
+  local(z),
+  declare(z, complex),
+  map(lambda([e], member(csign(e), [complex, imaginary])),
+      [zeta(z), psi[0](z), bessel_j(0, z), z!, f(z), f(%i), zeta(%i) - zeta(-%i),
+       psi[0](%i), bessel_j(0, 1 + %i), airy_ai(1 + %i)]));
 [true, true, true, true, true, true, true, true, true, true]$
 
 block([x],
- local(x),
- [csign(zeta(x)), csign(psi[0](x)), csign(bessel_j(0, x)), csign(f(x)), csign(airy_ai(x))]);
+  local(x),
+  [csign(zeta(x)), csign(psi[0](x)), csign(bessel_j(0, x)), csign(f(x)), csign(airy_ai(x))]);
 [pnz, pnz, pnz, pnz, pnz]$
 
 /* Functions that are not real for every real argument */
 
 block([x],
- local(x),
- map(lambda([e], member(csign(e), [complex, imaginary])),
-     [expintegral_e1(-1), log_gamma(-1/2), bessel_y(0, -1), bessel_k(0, -1),
-      bessel_j(1/2, -1), expintegral_ci(-1), inverse_erf(2),
-      gamma_incomplete(1/2, -1), elliptic_kc(2), hankel_1(0, 1),
-      expintegral_e1(x), log_gamma(x), bessel_y(0, x)]));
+  local(x),
+  map(lambda([e], member(csign(e), [complex, imaginary])),
+      [expintegral_e1(-1), log_gamma(-1/2), bessel_y(0, -1), bessel_k(0, -1),
+       bessel_j(1/2, -1), expintegral_ci(-1), inverse_erf(2),
+       gamma_incomplete(1/2, -1), elliptic_kc(2), hankel_1(0, 1),
+       expintegral_e1(x), log_gamma(x), bessel_y(0, x)]));
 [true, true, true, true, true, true, true, true, true, true, true, true, true]$
 
 /* exp(expintegral_e1(-1)) = -exp(-expintegral_ei(1)) */
@@ -3556,13 +3556,13 @@ block([x],
 [false, false]$
 
 block([x, m],
- local(x, m),
- assume(x > 0, m < 1),
- [map(lambda([e], member(csign(e), [complex, imaginary])),
-      [expintegral_e1(x), log_gamma(x), bessel_k(0, x), bessel_j(1/2, x),
-       gamma_incomplete(1/2, x), bessel_j(2, -x), elliptic_kc(m)]),
-  rectform(log_gamma(x)), rectform(struve_h(1/2, x)), rectform(elliptic_kc(m)),
-  rectform(inverse_erf(1/2)), conjugate(elliptic_kc(m)), conjugate(inverse_erf(1/2))]);
+  local(x, m),
+  assume(x > 0, m < 1),
+  [map(lambda([e], member(csign(e), [complex, imaginary])),
+       [expintegral_e1(x), log_gamma(x), bessel_k(0, x), bessel_j(1/2, x),
+        gamma_incomplete(1/2, x), bessel_j(2, -x), elliptic_kc(m)]),
+   rectform(log_gamma(x)), rectform(struve_h(1/2, x)), rectform(elliptic_kc(m)),
+   rectform(inverse_erf(1/2)), conjugate(elliptic_kc(m)), conjugate(inverse_erf(1/2))]);
 [[false, false, false, false, false, false, false],
  log_gamma(x), struve_h(1/2, x), elliptic_kc(m), inverse_erf(1/2),
  elliptic_kc(m), inverse_erf(1/2)]$
@@ -3582,9 +3582,9 @@ block([z],
 /* Where special functions are real: poles and principal values */
 
 block([x],
- local(x),
- [csign(expintegral_e1(x^2)), csign(log_gamma(abs(x))), csign(bessel_y(1, x^2)),
-  csign(gamma_incomplete(a, x^2)), csign(expintegral_e1(-x^2))]);
+  local(x),
+  [csign(expintegral_e1(x^2)), csign(log_gamma(abs(x))), csign(bessel_y(1, x^2)),
+   csign(gamma_incomplete(a, x^2)), csign(expintegral_e1(-x^2))]);
 [pnz, pnz, pnz, pnz, complex]$
 
 [csign(carlson_rc(1, -1)), csign(carlson_rj(1, 2, 3, -1)), csign(elliptic_f(3/10, 2)),
@@ -3599,18 +3599,18 @@ block([x],
 
 /* a is a tiny negative number that sign() rounds to zero */
 block([a : log(2) - 69314718055994531/10^17],
- [is(imagpart(struve_h(-4/3, a)) = 0), is(imagpart(carlson_rf(a, 1, 2)) = 0),
-  is(imagpart(beta_incomplete(1/2, 1/2, a)) = 0)]);
+  [is(imagpart(struve_h(-4/3, a)) = 0), is(imagpart(carlson_rf(a, 1, 2)) = 0),
+   is(imagpart(beta_incomplete(1/2, 1/2, a)) = 0)]);
 [false, false, false]$
 
 /* A declaration overrides what is known about a function */
 block([r],
- assume(y < 1),
- declare(elliptic_kc, complex),
- r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y))],
- remove(elliptic_kc, complex),
- forget(y < 1),
- r);
+  assume(y < 1),
+  declare(elliptic_kc, complex),
+  r : [conjugate(elliptic_kc(y)), csign(elliptic_kc(y))],
+  remove(elliptic_kc, complex),
+  forget(y < 1),
+  r);
 [conjugate(elliptic_kc(y)), complex]$
 
 /* No error for a subscripted function, or for an argument whose sign is an error */
