@@ -1549,3 +1549,41 @@ variable ~:M" arg (car (last arg))))
 
 
 
+
+;; Where these functions are real. CSIGN, RECTFORM and CONJUGATE take any
+;; other function of this package to be real for real arguments (REAL-CALL-P
+;; in src/compar.lisp).
+
+;; legendre_q(n, x) and assoc_legendre_q(n, m, x) are real for real n and m
+;; and -1 < x < 1.
+(defun real-legendre-q (e)
+  (let ((x (car (last e))))
+    (and (every #'real-arg-p (cdr e))
+         (pos-arg-p (add 1 x))
+         (pos-arg-p (sub 1 x)))))
+
+;; assoc_legendre_p(n, m, x) has the factor (1 - x^2)^(m/2), which is real
+;; for -1 <= x <= 1 or an even m.
+(defun real-assoc-legendre-p (e)
+  (destructuring-bind (n m x) (cdr e)
+    (and (real-arg-p n)
+         (real-arg-p m)
+         (real-arg-p x)
+         (or ($evenp m)
+             ($featurep m '$even)
+             (and (nonneg-arg-p (add 1 x)) (nonneg-arg-p (sub 1 x)))))))
+
+;; spherical_harmonic(n, m, theta, phi) has the factor exp(%i*m*phi).
+(defun real-spherical-harmonic (e)
+  (and (every #'real-arg-p (cdr e))
+       (eql (third e) 0)))
+
+(putprop '$legendre_q 'real-legendre-q 'real-valued-test)
+(putprop '$assoc_legendre_q 'real-legendre-q 'real-valued-test)
+(putprop '$assoc_legendre_p 'real-assoc-legendre-p 'real-valued-test)
+(putprop '$spherical_harmonic 'real-spherical-harmonic 'real-valued-test)
+
+(let ((context '$global))
+  (dolist (f '($spherical_hankel1 $spherical_hankel2))
+    (unless (kindp f '$complex)
+      (true* `(kind ,f $complex)))))
