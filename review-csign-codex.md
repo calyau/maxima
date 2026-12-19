@@ -91,7 +91,9 @@ and it removes none from `sign`.
   as not real: `csign(f("x"))` is `complex`. Nothing promises otherwise.
 - `csign(f(e))` costs at least as much as `csign(e)`. Expressions for which
   `csign` is slow on master, such as deeply nested `cos`, stay slow inside a
-  function call.
+  function call, and deep nests of unknown functions cost more than on
+  master (numbers below). The requester has accepted this slowdown, so
+  report speed only where plausible input gets much slower.
 - Older bugs that the patch neither causes nor worsens on ordinary input are
   out of scope: `beta_incomplete` and `gamma_incomplete_generalized` (round
   7, 3.1 and 3.2), a `conjugate` rule that calls `bessel_j(1/2, -1)` real,
@@ -128,8 +130,8 @@ and it removes none from `sign`.
   to 0.8 ms per call (master 0.015 to 0.018 ms), `f(f(f(x) + 1) + 1)` 40
   deep 21 to 26 ms (master 0.04 to 0.05 ms), and `f(w)` with `w` ten levels
   of `cos` deep 31 to 47 ms (master 0.003 to 0.005 ms), as much as `csign(w)`
-  itself takes on master. The author proposes to accept this, since such
-  nests are rare and avoiding the cost took the machinery that round 8 had.
+  itself takes on master. The requester accepts this slowdown (see
+  "Settled").
 
 Use your own inputs. Repeating the author's would not test anything new.
 
