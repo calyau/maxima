@@ -3647,6 +3647,38 @@ block([u],
 [elliptic_kc(m), elliptic_kc(m),
  'realpart(expintegral_e1(-1)) + %i*'imagpart(expintegral_e1(-1))]$
 
+/* csign takes f(a) - f(b) for an increasing f to have the sign of a - b,
+   and abs(a) - a to be pz, only where the values are real */
+[csign(log(x) - log(-x)), csign(log(x) - log(y)), csign(asin(x) - asin(x - 1)),
+ csign(abs(x) - x), csign(x - abs(x))];
+[complex, complex, complex, pz, nz]$
+
+block([u],
+  local(z),
+  declare(z, complex),
+  u : [csign(abs(z) - z), csign(z - abs(z)), imagpart(f(abs(z) - z)),
+       imagpart(elliptic_f(abs(z) - z, 1/2))],
+  is(u = [complex, complex, 'imagpart(f(abs(z) - z)),
+          'imagpart(elliptic_f(abs(z) - z, 1/2))]));
+true$
+
+is([imagpart(f(log(x) - log(y))), imagpart(elliptic_f(log(x) - log(-x), 1/2))]
+   = ['imagpart(f(log(x) - log(y))),
+      'imagpart(elliptic_f(log(x) - log(-x), 1/2))]);
+true$
+
+block([],
+  local(a, b),
+  assume(a > 0, b > 0),
+  [csign(log(a + 1) - log(a)), csign(log(a) - log(b)),
+   imagpart(f(log(a) - log(b))), csign(atan(x) - atan(x - 1))]);
+[pos, pnz, 0, pos]$
+
+/* sign takes the values to be real */
+[sign(log(x) - log(-x)), sign(abs(x) - x), sign(abs(log(x + 1) - log(x))),
+ sign(abs(asin(x + 1) - asin(x)))];
+[pnz, pz, pos, pos]$
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

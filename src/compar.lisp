@@ -880,8 +880,13 @@
 ;;; mode. In complex mode complex and imaginary expressions give the results
 ;;; imaginary or complex.
 
+(defvar *in-csign* nil
+  "True while $CSIGN runs. SIGN-MABS also works in complex mode, but under
+  SIGN the values SIGNDIFF compares are taken to be real.")
+
 (defmfun $csign (z)
   (let ((*complexsign* t)
+        (*in-csign* t)
         (limitp nil))
     ($sign z)))
 
@@ -1945,6 +1950,14 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	((strongp sign s))
 	(t (setq sign s evens e odds o minus m))))
 
+;; Whether SIGNDIFF may take the VALUES to be real: always under SIGN, and
+;; under CSIGN where csign finds each of them real. Where it may not, SIGNDIFF
+;; takes the difference to be complex, as csign takes a sum with a term that
+;; is not known to be real.
+(defun real-values-p (&rest values)
+  (or (not (and *complexsign* *in-csign*))
+      (every #'real-arg-p values)))
+
 (defun signdiff (x)
   (setq sign '$pnz)
   (let ((swapped nil) (retval))
@@ -1972,16 +1985,22 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
                       (kindp (caar lhs) '$increasing))
-                 (sign (sub (cadr lhs) (cadr rhs)))
+                 (if (real-values-p lhs rhs)
+                   (sign (sub (cadr lhs) (cadr rhs)))
+                   (setq sign '$complex minus nil odds nil evens nil))
                  t)
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
                       (kindp (caar lhs) '$decreasing))
-                 (sign (sub (cadr rhs) (cadr lhs)))
+                 (if (real-values-p lhs rhs)
+                   (sign (sub (cadr rhs) (cadr lhs)))
+                   (setq sign '$complex minus nil odds nil evens nil))
                  t)
                 ((and (not (atom lhs)) (eq (caar lhs) 'mabs)
                       (alike1 (cadr lhs) rhs))
-                 (setq sign '$pz minus nil odds nil evens nil) t)
+                 (setq sign (if (real-values-p rhs) '$pz '$complex)
+                       minus nil odds nil evens nil)
+                 t)
                 ((signdiff-special lhs rhs))))))
     ;; ODDS, EVENS and MINUS describe the swapped difference, so MINUS flips
     ;; with SIGN.

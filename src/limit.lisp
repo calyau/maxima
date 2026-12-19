@@ -5046,6 +5046,9 @@ ignoring dummy variables and array indices."
 	  ((and (eql a 2) (eql b -2)) 1)
       ;; zero^{pos,inf} = 0. But this case isn't tested by the testsuite!
 	  ((and (eql a 0) (or (eql b 1) (eql b 2))) 0)
+	  ;; neg^{integer} = (-1)^integer, as pos^{neg, pos} = pos above
+	  ((and (eql a -1) (integerp (caddr e)))
+	   (if (evenp (caddr e)) 1 -1))
 	  ;; For all other cases, let's dispatch csign or asksign
 	  (t 
 	    (mrv-sign-to-number (maybe-asksign e))))))
