@@ -1978,4 +1978,14 @@ is false, and so does the pause of a demo. See CALL-WITH-BATCH-ANSWERS.")
 (defvar *derived-fact* nil
   "While T, MFACT marks new facts as derived, which $FACTS does not list.")
 
+(defvar *approximate-fact* nil
+  "While T, MFACT marks new facts as approximate: they hold for a numerical
+  value of a constant, such as %pi = 3.141592653589793, not for the constant.")
+
+(defvar *exact-signs* nil
+  "When true, SIGN1 and SIGNDIFF never evaluate a constant numerically, LEARN
+  learns no facts from numerical values, and the fact database ignores the
+  approximate ones. A sign comes from the form of an expression and from exact
+  facts only.")
+
 ;;------------------------------------------------------------------------

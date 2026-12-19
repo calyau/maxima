@@ -185,7 +185,7 @@ block([k],
 0;
 ```
 
-Run on a build of exactly this state: `rtest_orthopoly` passed 216 of 216. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,947 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_orthopoly` passed 216 of 216. The full suite, share tests included, on a build of the final state (all five handovers) gave 22,952 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 

@@ -46,7 +46,7 @@ Master gives the same, except that `%o6` is `pnz` there. Handover 2 fixed that.
 (%o7) 'realpart(f(z))+%i*'imagpart(f(z))
 ```
 
-Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real. `RISPLIT-HELD`, the clause of `RISPLIT` for held sums, integrals and Laplace transforms, and `CONJUGATE-BOUND`, for sums and products, split only where the limits, or the parameter of the transform, are real, and find the split by `BOUND-RESULT`. That binds the variable by `CALL-WITH-BOUND-VARIABLE`, as csign does. The split goes back into an expression, and simplifying it later sees the outer variable again, with its facts, declarations and properties such as `scalar` or `mainvar`. So `BOUND-RESULT` splits only a variable with no `mprops` and that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol itself or on an expression in `DOBJECTS` that contains it, in any context). Otherwise `RISPLIT` goes on to its later clauses, which can still find the whole call real by `REAL-CALL-P`, and conjugate stays a noun form.
+Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real. `RISPLIT-HELD`, the clause of `RISPLIT` for held sums, integrals and Laplace transforms, and `CONJUGATE-BOUND`, for sums and products, split only where the limits, or the parameter of the transform, are real, and find the split by `BOUND-RESULT`. That binds the variable by `CALL-WITH-BOUND-VARIABLE`, as csign does. The split goes back into an expression, and simplifying it later sees the outer variable again, with its facts, declarations and properties such as `scalar` or `mainvar`. So `BOUND-RESULT` splits only a variable with no `mprops` and that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol itself or on an expression in `DOBJECTS` that contains it, in any context). Otherwise `RISPLIT` goes on to its later clauses, which can still find the whole call real by `REAL-CALL-P`. `CONJUGATE-SUM` and `CONJUGATE-PRODUCT` then return the call itself if `REAL-CALL-P` finds it real, as for `'sum(k, k, 1, 4)` with `k` declared integer, and a noun form otherwise.
 
 ## 3. Bug report
 
@@ -225,13 +225,19 @@ with:
   (let ((c (conjugate-bound e)))
     (if c
       (take '(%sum) c (second e) (third e) (fourth e))
-      (list '($conjugate simp) (simplifya (cons '(%sum) e) t)))))
+      (let ((s (simplifya (cons '(%sum) e) t)))
+        (if (and (not (atom s)) (eq (caar s) '%sum) (real-call-p s))
+          s
+          (list '($conjugate simp) s))))))
 
 (defun conjugate-product (e)
   (let ((c (conjugate-bound e)))
     (if c
       (take '(%product) c (second e) (third e) (fourth e))
-      (list '($conjugate simp) (simplifya (cons '(%product) e) t)))))
+      (let ((s (simplifya (cons '(%product) e) t)))
+        (if (and (not (atom s)) (eq (caar s) '%product) (real-call-p s))
+          s
+          (list '($conjugate simp) s))))))
 
 ;; The conjugate of the body of the sum or product whose arguments are E, or
 ;; NIL. Its limits must be real, and its variable takes real values from the
@@ -511,6 +517,15 @@ block([ks : makelist(concat(m, i), i, 1, 20),
   apply('remove, [ks, integer]),
   r);
 [0, pnz, 0, true]$
+
+/* A held sum that is real is its own conjugate */
+block([w, r],
+  declare(k, integer),
+  w : 'sum(k, k, 1, 4),
+  r : [is(conjugate(w) = w), imagpart(w)],
+  remove(k, integer),
+  r);
+[true, 0]$
 ```
 
 **Modified**, `tests/rtestconjugate.mac`: undeclared functions of a real argument are now real, so their conjugate is the call itself.
@@ -564,7 +579,7 @@ true$
 
 **Now passing**: `tests/rtest_limit_gruntz.mac` problem 30, `limit(psi[0](psi[0](psi[0](x))), x, inf)`, gives the expected `inf`. Hunk 4.13 removes it from the known failures.
 
-Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (3,341 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,947 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (3,346 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,952 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -586,8 +601,8 @@ so imagpart('sum((-1)^k, k, 1, n)) is now 0 where it was
 are real, so for a z declared complex imagpart('integrate(x, x, 0, z))
 is now a noun form, not 0. Where a fact or a property mentions the
 variable, they don't split the call, since simplifying the result again
-would apply them to the variable inside it. imagpart() then gives 0 if
-csign() finds the call real.
+would apply them to the variable inside it. imagpart() then gives 0, and
+conjugate() the call itself, if csign() finds the call real.
 
 Tests in rtestconjugate for bugs 1488359 and #4505 expected noun forms
 for conjugate(f[6](x)), conjugate(psi(x)) and conjugate(atan[i](x)),

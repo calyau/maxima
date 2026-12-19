@@ -48,9 +48,10 @@ The bundle holds:
   Applied by hand in order on top of patches 0001 to 0004, they should
   give the same source as the patches. The ChangeLog lines in the patches
   are left out of the handovers.
-- This is the sixth round. The fifth round's findings and what became of
+- This is the seventh round. The sixth round's findings and what became of
   them are listed at the end. Patches 0006 and 0007 changed, and so did
-  their tests. Patch 0009 changed in its commit message only.
+  their tests and commit messages. Patches 0008 and 0009 changed only in
+  line numbers.
 
 ## The design, in brief
 
@@ -73,25 +74,34 @@ The bundle holds:
   `REAL-SIGN-ANY-CALL-P`, without taking its sign. That falls back on the fact
   database (`DCOMP`) only. Any other argument is real if its sign in complex
   mode is real. `COMPLEX-MODE-SIGN`, which takes the signs for `REAL-ARG-P` and
-  the domain tests (`POS-ARG-P`, `NONNEG-ARG-P` and the tests' own calls of
-  it), binds `*EXACT-SIGNS*`. Then `SIGN1` and `SIGNDIFF` never evaluate a
-  constant numerically, and its sign comes from its form, the fact database and
-  exact comparisons of numbers only. So no numerical value decides whether
-  anything is real or in a function's real domain. The outermost `REAL-CALL-P`
-  binds two `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`.
+  the domain tests (`POS-ARG-P`, `NONNEG-ARG-P` and the tests' own calls of it),
+  binds `*EXACT-SIGNS*`. Then `SIGN1` and `SIGNDIFF` never evaluate a constant
+  numerically, `LEARN` derives no fact from a numerical value, and `CNTP` hides
+  the approximate facts of the database: those that `LEARN` derived from
+  numerical values before, such as `x < 3.141592653589793` for `x < %pi`, and
+  the global facts that `%e`, `%pi`, `%phi`, `%gamma` and `%catalan` equal their
+  numerical values (`*APPROXIMATE-FACT*`, `MFACT`). Those five constants also
+  have the exact global fact that they are positive. A sign comes from the form,
+  the exact facts and exact comparisons of numbers only. There `SIGNDIFF` takes
+  `f(a) - f(b)` for a monotone `f` to have the sign of `a - b`, and `abs(a) - a`
+  to be nonnegative, only if the values are known to be real
+  (`SIGNDIFF-REAL-P`). Plain csign keeps both shortcuts, as on `ec96b05`. So no
+  numerical value decides whether anything is real or in a function's real
+  domain. The outermost `REAL-CALL-P` binds two `EQ` hash tables, `*SIGN-MEMO*`
+  and `*REAL-MEMO*`.
 - csign uses it in the fallback at the end of `SIGN-ANY`, and only in complex
-  mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE`
-  (`src/conjugate.lisp`) use it as their last clause before noun forms.
-  `RISPLIT` on a held sum, definite integral or Laplace transform
-  (`RISPLIT-HELD`), and the conjugate of a held sum or product
-  (`CONJUGATE-BOUND`), split only where the limits or the parameter are real,
-  and find the split by `BOUND-RESULT`. That binds the variable by
-  `CALL-WITH-BOUND-VARIABLE`, and only for a variable with no `mprops` that no
-  fact mentions (`FACT-MENTIONS-P`: a fact on the symbol, or on an expression
-  in `DOBJECTS` that contains it, in any context), because a later
+  mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE` (`src/conjugate.lisp`)
+  use it as their last clause before noun forms. `RISPLIT` on a held sum,
+  definite integral or Laplace transform (`RISPLIT-HELD`), and the conjugate of
+  a held sum or product (`CONJUGATE-BOUND`), split only where the limits or the
+  parameter are real, and find the split by `BOUND-RESULT`. That binds the
+  variable by `CALL-WITH-BOUND-VARIABLE`, and only for a variable with no
+  `mprops` that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol, or on
+  an expression in `DOBJECTS` that contains it, in any context), because a later
   simplification of the result would apply those to the variable inside it.
   Otherwise `RISPLIT` goes on to its later clauses, where `REAL-CALL-P` can
-  still find the whole call real, and conjugate keeps a noun form.
+  still find the whole call real, and conjugate returns the call itself if
+  `REAL-CALL-P` finds it real, else a noun form.
 - csign's `complex` means "not known to be real", not "known to be non-real":
   `csign(z)` is `complex` for a `z` declared complex, which may still be real.
 - `REAL-VALUED-TEST` properties (the `mapc` over `putprop` after
@@ -163,9 +173,9 @@ The bundle holds:
   `ec96b05`, after `assume(x > 0)`, `'integrate(f(abs(x)), x, -2, -1)`
   simplifies to `'integrate(f(x), x, -2, -1)`. The series makes sure that
   its own splits don't rest on that, and fixes nothing else about it.
-- csign, rectform and conjugate agree on function calls. A held sum or
-  integral that rectform or conjugate can't split stays a noun form even
-  where csign finds it real, as on `ec96b05`: `conjugate('sum(k, k, 1, n))`.
+- csign, rectform and conjugate agree on function calls. Where rectform or
+  conjugate can't split a held sum or integral, they return it whole if csign
+  finds it real, else a noun form.
 - csign doesn't know that `zeta(cos(j))` and `bessel_i(0, j)` are real for an
   imaginary `j` (round 3, 3.1). That loses precision only.
 - Within one input, an answer to `asksign` holds for the rest of that input,
@@ -221,13 +231,15 @@ The bundle holds:
    `rtest_elliptic`, and `rtest_limit_gruntz` problem 30, removed from the
    known failures: does it pass for a sound reason? New tests should assert
    only documented or settled behavior.
-8. **Code.** The code new in this round first: `*EXACT-SIGNS*` in `SIGN1`,
-   `SIGNDIFF` and `COMPLEX-MODE-SIGN` (does any path in a realness or domain
-   decision still evaluate a constant numerically, through `SIGN` or anything
-   it calls, such as `RISPLIT` in `SIGN-SIN`?), and `BOUND-RESULT` with
-   `FACT-MENTIONS-P` (is there a fact, declaration or property that a later
-   simplification applies to a variable and that neither `data`, `mprops` nor
-   `DOBJECTS` shows?). Then `AGENTS.md` conventions (tabs kept, minimal diff,
+8. **Code.** The code new in this round first. The approximate facts
+   (`*APPROXIMATE-FACT*`, `MFACT`, `CNTP`, `LEARN`,
+   `INITIALIZE-NUMERIC-CONSTANT`): is there a fact from a numerical value that
+   is not marked, or a reader of the database that bypasses `CNTP`?
+   `SIGNDIFF-REAL-P`: does another shortcut in `SIGNDIFF`, `SIGNDIFF-SPECIAL`
+   or a sign rule assume real values where `COMPLEX-MODE-SIGN` decides
+   realness? The cheap realness tests in `SIGN-SIN`, `SIGN-COS` and
+   `SIGN-FROM-SUM-RANGE`, and the new fallback in `CONJUGATE-SUM` and
+   `CONJUGATE-PRODUCT`. Then `AGENTS.md` conventions (tabs kept, minimal diff,
    comments that describe current code). `SIGN`, `MINUS`, `ODDS` and `EVENS`
    set on every path of `SIGN-ANY` and `SIGN-MINMAX`. Recursion: can
    `REAL-ARG-P` re-enter sign through limits or the database and loop?
@@ -242,26 +254,32 @@ The bundle holds:
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,947 tests, only
+- Full suite with share tests on the final state: 22,952 tests, only
   `rtestprintf` problem 38 fails. Each intermediate state passed the suites
   its handover names.
 - Numeric fuzz of 1,216 constant expressions: 1,113 right, 17 imprecise,
   1 wrong (the rounding-noise case under "Settled"), 79 skipped, the same
-  results, line for line, as in round 5.
+  results, line for line, as in rounds 5 and 6.
 - Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections,
-  the same as in round 5.
+  the same as in rounds 5 and 6.
 - Timing, each interleaved with `ec96b05` as `AGENTS.md` section 5
   describes. The core suite without `rtest_elliptic`: `ec96b05` 57.4 to
-  58.0 s, the final state 58.2 to 61.1 s, three runs each after a discarded
+  58.4 s, the final state 58.1 to 60.3 s, three runs each after a discarded
   first.
   300 `csign` calls on `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)`
-  100 deep and a sum of both: `ec96b05` 1.9 to 2.2, 3.1 to 3.4 and 43 to
-  44 ms, the final state 7.5 to 8.4, 9.2 to 10.0 and 67 to 72 ms, six runs
-  each.
+  100 deep and a sum of both: `ec96b05` 1.9 to 2.2, 3.1 to 3.8 and 42 to
+  45 ms, the final state 7.3 to 8.3, 9.0 to 10.7 and 65 to 74 ms (one run
+  106 ms), six runs each.
   1000 `csign` calls on `f` nested 100 deep around `x`, `%i` and
   `log_gamma(x)`, and on `g(g(...), x, %i)` 100 deep, in ms per 100 calls:
-  `ec96b05` 0.7, 0.7, 0.7 and 1.1, the final state 2.6 to 2.8, 2.7 to 2.9,
-  2.7 to 2.8 and 3.2 to 3.6, four runs each.
+  `ec96b05` 0.7 to 1.1 for each of the first three and 1.1 to 1.9, the
+  final state 2.7 to 4.0, 2.7 to 4.2, 2.9 to 4.3 and 3.2 to 5.1, four runs
+  each. The second run was slower for both builds.
+  One `csign` call on `f(sin(1 + asinh(1 + 10^-12)))`: `ec96b05` 0.002 to
+  0.003 ms, the final state 0.06 to 0.08 ms. On
+  `f(sin(atanh(1/3) + asin(1/%pi)))`, whose sine argument is not known to be
+  real without a float value: `ec96b05` 0.003 to 0.004 ms, the final state
+  3.4 to 3.7 ms. Both are means over 200 calls, three runs each.
 
 Use your own inputs. Repeating the author's would not test anything new.
 
@@ -278,26 +296,37 @@ For each finding:
 Keep bugs that already exist on `ec96b05` apart from those the commits add or
 expose. End with a short list of what you checked and found fine.
 
-## Round 5 findings and what became of them
+## Round 6 findings and what became of them
 
-- 1.1 a constant with no float value, 1.2 one whose float value is rounded to
-  zero or to a real value, and 1.3 one whose float value has the wrong sign
-  after cancellation: no numerical value decides realness or a real domain any
-  more (`*EXACT-SIGNS*`). The `$SIGNBFLOAT` binding, `SUBCALLS-REAL-P` and the
-  `ZEROP1` guards on a sign of zero are gone, since they only made up for
-  numerical signs. All the reproducers give noun forms or `complex`, and
-  `csign(f(asin(exp(1000))))` is `complex` too.
-- 1.4 compound facts about the bound variable: `BOUND-RESULT` splits only where
-  no fact mentions the variable, on the symbol or in any expression, and the
-  variable has no `mprops`. It no longer compares with a split on the variable
-  itself.
-- 2.1 exponential time on nested sums: gone with that comparison. Depth 40
-  takes about 50 ms for imagpart and csign, declared indices or not.
-- 3.1 small positive constants: `log_gamma(log(1 + 10^-8))` is real again, by
-  `SIGN-LOG`, while `elliptic_kc(1 - sin(10^-7))` stays not known real, by the
-  ruling under "Settled".
-- 4 max and min: the requester's decision, see "Settled".
-- 5.1 to 5.3: older bugs, left alone.
-- 6.1 the spherical Hankel functions: the commit message and handover say they
-  are complex for real arguments in general, and real at some points.
-- 6.2 the #NNNN placeholders: see "Settled".
+- 1.1 a monotone function compared outside its real domain, and 1.2
+  `abs(z) - z` for a complex `z`: `SIGNDIFF-REAL-P` (see "The design"). All
+  the reproducers give `complex` or noun forms, and the `abs` example gives
+  `[%pi^2, %pi^2]`. Plain `csign(log(x) - log(y))` stays `pnz` and
+  `csign(abs(z) - z)` stays `pz`, as on `ec96b05`: gruntz relies on the
+  shortcut in `rtest_limit_gruntz` problem 118, which asks about `a + 1`
+  without it. That is a separate ticket.
+- 1.3 approximate facts: marked and hidden while `*EXACT-SIGNS*` is true,
+  including the global facts `%pi = 3.141592653589793` and the like, which a
+  fact `x < %pi` reached as well. Both reproducers give noun forms. The five
+  constants keep the exact fact that they are positive, so the round 6
+  results for constants such as `elliptic_kc(1 - %pi/4)` stay as they were.
+- 2.1 numerical evaluation in a temporary fact of `ABSARG1`: `LEARN` derives
+  no fact from a numerical value while `*EXACT-SIGNS*` is true. The author
+  wrapped `NUMER`, `$FLOAT` and `$BFLOAT` and logged each call on an argument
+  without floats while `*EXACT-SIGNS*` was true: none in 8,173 tests of 17
+  core files, nor in your three examples. That hook doesn't see Lisp
+  arithmetic on rationals.
+- 3.1 the slow `csign(f(sin(1 + asinh(1 + 10^-12))))`: 0.06 to 0.08 ms now.
+  `SIGN-SIN` and `SIGN-COS` skip `RISPLIT` for an argument known to be real,
+  and `SIGN-FROM-SUM-RANGE`, which `SIGN-SIN`'s comparisons with `%pi`
+  reached, tries `REAL-ARG-P` before `$IMAGPART`.
+- 4.1 `conjugate('sum(k, k, 1, 4))` with `k` declared integer: the sum itself
+  (see "The design").
+- 4.2 `tlimit(x*f(a), x, inf)` answered `zero`: older. The question comes from
+  gruntz (`MRV-SIGN-CONSTANT`), and on `ec96b05`
+  `limit(exp(x)*sin(a), x, inf)` answered `zero` also gives a noun form. The
+  series only makes `x*f(a)` reach it. Left alone.
+- 5 older defects and max and min: as before.
+- 7 the handover's claim about exactness: handover 2 now describes the
+  approximate facts and the guards, and the commit message of patch 0006
+  says what they exclude.

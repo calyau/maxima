@@ -624,6 +624,7 @@
               (learn-abs pat flag)))
         ;; Check for constant expression in pattern.
         ((and (not limitp)
+              (not *exact-signs*)
               (learn-numer pat flag)))
 	((zl-get (caar pat) (if flag 'learn 'unlearn))
 	 (funcall (zl-get (caar pat) (if flag 'learn 'unlearn)) pat))
@@ -720,7 +721,7 @@
     (when (and (not (alike (cdr pat) (cdr patnew)))
                (or (not (mnump (cadr patnew)))    ; not both sides of the
                    (not (mnump (caddr patnew))))) ; relation can be number
-      (let ((*derived-fact* t))
+      (let ((*derived-fact* t) (*approximate-fact* t))
         (learn patnew flag)))           ; learn additional fact
     nil))
 
@@ -1468,10 +1469,6 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
          (t (imag-err x)))) ;throw error for sign of complex
       (t nil)))) ;x isn't a float or a complex float, return nil
 
-(defvar *exact-signs* nil
-  "When true, SIGN1 and SIGNDIFF never evaluate a constant numerically. Its
-  sign comes from its form only.")
-
 (defun sign1 (x)
  ;; RISPLIT binds $DOMAIN to '$COMPLEX for its simplifications, but the signs
  ;; asked for there are those of real values, under the domain outside of it.
@@ -1652,7 +1649,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                        lo-incl (and lo-incl (cadr tlo))
                        hi (and hi thi (add hi (mul k (car thi))))
                        hi-incl (and hi-incl (cadr thi)))))
-              ((and (constp term) (zerop1 ($imagpart term)))
+              ((and (constp term)
+                    (or (real-arg-p term) (zerop1 ($imagpart term))))
                (setq lo (and lo (add lo term))
                      hi (and hi (add hi term))))
               (t
@@ -2082,6 +2080,14 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	((strongp sign s))
 	(t (setq sign s evens e odds o minus m))))
 
+;; Whether SIGNDIFF may compare the values in L as real numbers. Where
+;; COMPLEX-MODE-SIGN decides whether something is real, they must be known to
+;; be real: log(x) - log(2) has the sign of x - 2 only where log(x) is real,
+;; and abs(z) - z is not real for z = %i.
+(defun signdiff-real-p (&rest l)
+  (or (not (and *complexsign* *exact-signs*))
+      (every #'real-arg-p l)))
+
 (defun signdiff (x)
   (setq sign '$pnz)
   (let ((swapped nil) (retval))
@@ -2109,16 +2115,19 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                 ((and (dcompare lhs rhs) (member sign '($pos $neg $zero) :test #'eq)))
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
-                      (kindp (caar lhs) '$increasing))
+                      (kindp (caar lhs) '$increasing)
+                      (signdiff-real-p lhs rhs))
                  (sign (sub (cadr lhs) (cadr rhs)))
                  t)
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
-                      (kindp (caar lhs) '$decreasing))
+                      (kindp (caar lhs) '$decreasing)
+                      (signdiff-real-p lhs rhs))
                  (sign (sub (cadr rhs) (cadr lhs)))
                  t)
                 ((and (not (atom lhs)) (eq (caar lhs) 'mabs)
-                      (alike1 (cadr lhs) rhs))
+                      (alike1 (cadr lhs) rhs)
+                      (signdiff-real-p rhs))
                  (setq sign '$pz minus nil odds nil evens nil) t)
                 ((signdiff-special lhs rhs))))))
     ;; ODDS, EVENS and MINUS describe the swapped difference, so MINUS flips
@@ -2829,8 +2838,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun sign-sin (e) ; e = sin(x)
      (let ((x (cadr e)) (y 0))
        ;; When *complexsign* is true, find the rectangular form of 
-       ;; the argument to sin.
-       (when *complexsign*
+       ;; the argument to sin, unless it is known to be real.
+       (when (and *complexsign* (not (real-arg-p x)))
           (setq x (risplit x))
           (setq y (cdr x)
                 x (car x)))
@@ -2866,8 +2875,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun sign-cos (e) ; e = cos(x)
      (let ((x (cadr e)) (y 0))
        ;; When *complexsign* is true, find the rectangular form of 
-       ;; the argument to cos.
-       (when *complexsign* 
+       ;; the argument to cos, unless it is known to be real.
+       (when (and *complexsign* (not (real-arg-p x)))
           (setq x (risplit x))
           (setq y (cdr x)
                 x (car x)))
@@ -3723,6 +3732,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (let ((f (datum (list r x y))))
     (cntxt f context)
     (when *derived-fact* (putprop f t 'derived))
+    (when *approximate-fact* (putprop f t 'approximate))
     (addf f x)
     (addf f y)))
 
@@ -3964,7 +3974,12 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 (defun initialize-numeric-constant (c)
   (let ((context '$global) (%initiallearnflag t))
-    (learn `((mequal) ,c ,(mget c '$numer)) t)))
+    ;; C equals its numerical value only approximately, and signs ignore that
+    ;; fact while *EXACT-SIGNS* is true. Every constant in
+    ;; *BUILTIN-NUMERIC-CONSTANTS* is positive.
+    (let ((*approximate-fact* t))
+      (learn `((mequal) ,c ,(mget c '$numer)) t))
+    (learn `((mgreaterp) ,c 0) t)))
 
 (defun initialize-zeroab (c)
   "Adds database assumptions for $zeroa and $zerob to the global context"

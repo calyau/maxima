@@ -3831,6 +3831,37 @@ block([a : 67*10^14*sqrt(2) - 9475230867899737],
 csign(f(log_gamma(log(1 + 10^-8))));
 pnz$
 
+/* A difference of values of an increasing function has the sign of the
+   difference of the arguments only where the values are real */
+block([a : log(x) - log(2), b : asin(x) - asin(1/3), c : atanh(x) - atanh(1/3)],
+  [csign(f(a)), csign(f(b)), csign(f(c)),
+   is(imagpart(elliptic_f(a, 1/2)) = 0), is(abs(f(a)^2) = f(a)^2)]);
+[complex, complex, complex, false, false]$
+
+/* abs(z) - z is not real for a complex z */
+block([r],
+  declare(z, complex),
+  r : is(imagpart(elliptic_f(abs(z) - z, 1/2)) = 0),
+  remove(z, complex),
+  r);
+false$
+
+/* A fact about x and %pi says nothing about x and a number close to %pi */
+block([r : 31415926535897932/10^16, u],
+  assume(x < %pi),
+  u : is(imagpart(elliptic_kc(1 + x - r)) = 0),
+  forget(x < %pi),
+  u);
+false$
+
+/* A fact about x and a constant whose float value has the wrong sign */
+block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(x > a),
+  u : is(imagpart(elliptic_kc(1 - x)) = 0),
+  forget(x > a),
+  u);
+false$
+
 
 /* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
 
@@ -3960,6 +3991,15 @@ block([ks : makelist(concat(m, i), i, 1, 20),
   apply('remove, [ks, integer]),
   r);
 [0, pnz, 0, true]$
+
+/* A held sum that is real is its own conjugate */
+block([w, r],
+  declare(k, integer),
+  w : 'sum(k, k, 1, 4),
+  r : [is(conjugate(w) = w), imagpart(w)],
+  remove(k, integer),
+  r);
+[true, 0]$
 
 
 /**************************************/

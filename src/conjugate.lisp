@@ -273,13 +273,19 @@
   (let ((c (conjugate-bound e)))
     (if c
       (take '(%sum) c (second e) (third e) (fourth e))
-      (list '($conjugate simp) (simplifya (cons '(%sum) e) t)))))
+      (let ((s (simplifya (cons '(%sum) e) t)))
+        (if (and (not (atom s)) (eq (caar s) '%sum) (real-call-p s))
+          s
+          (list '($conjugate simp) s))))))
 
 (defun conjugate-product (e)
   (let ((c (conjugate-bound e)))
     (if c
       (take '(%product) c (second e) (third e) (fourth e))
-      (list '($conjugate simp) (simplifya (cons '(%product) e) t)))))
+      (let ((s (simplifya (cons '(%product) e) t)))
+        (if (and (not (atom s)) (eq (caar s) '%product) (real-call-p s))
+          s
+          (list '($conjugate simp) s))))))
 
 ;; The conjugate of the body of the sum or product whose arguments are E, or
 ;; NIL. Its limits must be real, and its variable takes real values from the
