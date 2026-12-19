@@ -358,7 +358,7 @@ block([u],
  abs(f(%i)^2)];
 [false, f(x)^2, abs(f(%i))^2]$
 
-/* Nested calls, which take time linear in the depth */
+/* Nested calls must not cause exponential recomputation */
 block([w : x], for i thru 40 do w : f(w) + 1, csign(w));
 pnz$
 ```

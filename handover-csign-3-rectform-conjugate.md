@@ -48,6 +48,21 @@ Master gives the same, except that `%o6` is `pnz` there. Handover 2 fixed that.
 
 Internals: the clause for subscripted variables at the end of `RISPLIT` now calls `REAL-CALL-P`, which covers them too. `SIMP-CONJUGATE` gets two clauses: one early, for a function with a `REAL-VALUED-TEST` that finds the call real, ahead of the function's own conjugate rule, and one at the end, for any other call that `REAL-CALL-P` finds real. The clause of `RISPLIT` for held integrals, derivatives, sums and Laplace transforms also requires `REAL-ARG-P` of the arguments after the variable. Unlike csign, rectform and conjugate consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so.
 
+**Known limitation**, found in review: two shortcuts in `SIGNDIFF` compare values as real numbers without knowing that they are real. For an increasing function such as `log` it takes `log(a) - log(b)` to have the sign of `a - b`, and it takes `abs(a) - a` to be `pz`. So csign takes `log(x) - log(-x)`, and `abs(z) - z` for a `z` declared complex, to be real, though they are `-%i*%pi` at `x = 1` and `1 - %i` at `z = %i`. That is so on master too. rectform and imagpart now rely on it, so `imagpart(f(log(x) - log(y)))` and `imagpart(f(abs(z) - z))` are 0, where master kept noun forms. The fix belongs in `SIGNDIFF`, as a separate change with its own tests. Section 3 drafts a ticket for it. On a build of the final state:
+
+```
+(%i1) display2d:false
+(%i2) csign(log(x)-log(-x))
+(%o2) pnz
+(%i3) imagpart(f(log(x)-log(y)))
+(%o3) 0
+(%i4) declare(z,complex)
+(%i5) csign(abs(z)-z)
+(%o5) pz
+(%i6) imagpart(f(abs(z)-z))
+(%o6) 0
+```
+
 ## 3. Bug report
 
 Already filed as bug #5612, with this title. No new ticket is needed. For reference:
@@ -76,6 +91,36 @@ Either `f(x)` is real, and then `rectform(f(x))` should be `f(x)`, or it is not,
 ````
 
 (Outputs from the executed runs above, `display2d` false, renumbered.)
+
+**Follow-up ticket** for the known limitation in section 2, not filed yet:
+
+**Title:**
+
+```
+csign() takes log(x) - log(-x), and abs(z) - z for a complex z, to be real
+```
+
+**Body:**
+
+````markdown
+`csign` finds `log(x)` complex for an undeclared `x`, but `log(x) - log(-x)` real, and `abs(z) - z` nonnegative for a `z` declared complex:
+
+```
+(%i1) csign(log(x));
+(%o1) complex
+(%i2) csign(log(x) - log(-x));
+(%o2) pnz
+(%i3) declare(z, complex)$
+(%i4) csign(abs(z) - z);
+(%o4) pz
+(%i5) rectform(log(1) - log(-1));
+(%o5) -%i*%pi
+```
+
+`SIGNDIFF` in `src/compar.lisp` takes `f(a) - f(b)` for an increasing `f` to have the sign of `a - b`, and `abs(a) - a` to be `pz`. Both hold only for real values. In complex mode it should use them only where the values are known to be real. rectform and imagpart of a function call follow csign, so `imagpart(f(log(x) - log(y)))` is 0, which is wrong at `x = -1, y = 1`.
+````
+
+(Outputs from an executed run on master, `display2d` false, renumbered.)
 
 ## 4. Code patching instructions
 
