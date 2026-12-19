@@ -48,7 +48,7 @@ The bundle holds:
   Applied by hand in order on top of patches 0001 to 0004, they should
   give the same source as the patches. The ChangeLog lines in the patches
   are left out of the handovers.
-- This is the seventh round. The sixth round's findings and what became of
+- This is the eighth round. The seventh round's findings and what became of
   them are listed at the end. Patches 0006 and 0007 changed, and so did
   their tests and commit messages. Patches 0008 and 0009 changed only in
   line numbers.
@@ -74,30 +74,37 @@ The bundle holds:
   `REAL-SIGN-ANY-CALL-P`, without taking its sign. That falls back on the fact
   database (`DCOMP`) only. Any other argument is real if its sign in complex
   mode is real. `COMPLEX-MODE-SIGN`, which takes the signs for `REAL-ARG-P` and
-  the domain tests (`POS-ARG-P`, `NONNEG-ARG-P` and the tests' own calls of it),
-  binds `*EXACT-SIGNS*`. Then `SIGN1` and `SIGNDIFF` never evaluate a constant
-  numerically, `LEARN` derives no fact from a numerical value, and `CNTP` hides
-  the approximate facts of the database: those that `LEARN` derived from
-  numerical values before, such as `x < 3.141592653589793` for `x < %pi`, and
-  the global facts that `%e`, `%pi`, `%phi`, `%gamma` and `%catalan` equal their
-  numerical values (`*APPROXIMATE-FACT*`, `MFACT`). Those five constants also
-  have the exact global fact that they are positive. A sign comes from the form,
-  the exact facts and exact comparisons of numbers only. There `SIGNDIFF` takes
-  `f(a) - f(b)` for a monotone `f` to have the sign of `a - b`, and `abs(a) - a`
-  to be nonnegative, only if the values are known to be real
-  (`SIGNDIFF-REAL-P`). Plain csign keeps both shortcuts, as on `ec96b05`. So no
-  numerical value decides whether anything is real or in a function's real
-  domain. The outermost `REAL-CALL-P` binds two `EQ` hash tables, `*SIGN-MEMO*`
-  and `*REAL-MEMO*`.
+  the domain tests (`POS-ARG-P`, `NONNEG-ARG-P` and the tests' own calls of
+  it), binds `*EXACT-SIGNS*`. Then `SIGN1` and `SIGNDIFF` never evaluate a
+  constant numerically, `LEARN` derives no fact from a numerical value, and
+  `CNTP` hides the approximate facts of the database: those that `LEARN`
+  derived from numerical values before, such as `x < 3.141592653589793` for
+  `x < %pi`, and the global facts that `%e`, `%pi`, `%phi`, `%gamma` and
+  `%catalan` equal their numerical values (`*APPROXIMATE-FACT*`, `MFACT`), and
+  those that `assume` filed by a split that a numerical sign decided
+  (`WITH-FACT-SPLIT` and `NUMERICAL-SPLIT-P` in `DADDGR`, `DADDGQ`, `DADDEQ`
+  and `DADDNQ`: the fact is split again with exact signs, and is approximate if
+  the two splits differ) or that `LEARN-ABS` derived by a numerical csign.
+  Those five constants also have the exact global fact that they are positive.
+  A sign comes from the form, the exact facts and exact comparisons of numbers
+  only. There `SIGNDIFF` takes `f(a) - f(b)` for a monotone `f` to have the
+  sign of `a - b`, and `abs(a) - a` to be nonnegative, only if the values are
+  known to be real (`SIGNDIFF-REAL-P`). Plain csign keeps both shortcuts, as on
+  `ec96b05`. So no numerical value decides whether anything is real or in a
+  function's real domain. `REAL-ARG-P` decides a call of sin or cos by
+  `REAL-SIN/COS-P`: real if its argument is, without the sign of the call, else
+  by that sign. The outermost `REAL-CALL-P` binds two `EQ` hash tables,
+  `*SIGN-MEMO*` and `*REAL-MEMO*`.
 - csign uses it in the fallback at the end of `SIGN-ANY`, and only in complex
-  mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE` (`src/conjugate.lisp`)
-  use it as their last clause before noun forms. `RISPLIT` on a held sum,
-  definite integral or Laplace transform (`RISPLIT-HELD`), and the conjugate of
-  a held sum or product (`CONJUGATE-BOUND`), split only where the limits or the
-  parameter are real, and find the split by `BOUND-RESULT`. That binds the
-  variable by `CALL-WITH-BOUND-VARIABLE`, and only for a variable with no
-  `mprops` that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol, or on
-  an expression in `DOBJECTS` that contains it, in any context), because a later
+  mode. `RISPLIT` (`src/rpart.lisp`) and `SIMP-CONJUGATE`
+  (`src/conjugate.lisp`) use it as their last clause before noun forms.
+  `RISPLIT` on a held sum, definite integral or Laplace transform
+  (`RISPLIT-HELD`), and the conjugate of a held sum or product
+  (`CONJUGATE-BOUND`), split only where the limits or the parameter are real by
+  `REAL-ARG-P`, and find the split by `BOUND-RESULT`. That binds the variable
+  by `CALL-WITH-BOUND-VARIABLE`, and only for a variable with no `mprops` that
+  no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol, or on an
+  expression in `DOBJECTS` that contains it, in any context), because a later
   simplification of the result would apply those to the variable inside it.
   Otherwise `RISPLIT` goes on to its later clauses, where `REAL-CALL-P` can
   still find the whole call real, and conjugate returns the call itself if
@@ -149,10 +156,13 @@ The bundle holds:
 - An unknown function is real for real arguments. The alternative, complex
   unless known real, was tried and rejected because it lost everyday
   simplifications such as `sqrt(f(x)^2)` = `abs(f(x))` and
-  `abs(f(x))^2` = `f(x)^2`.
+  `abs(f(x))^2` = `f(x)^2`. This is an assumption about unknown functions,
+  not a mathematical fact, and `f("x")` counts as real only by it.
 - max and min are real wherever they are defined. The requester chose this
-  after the original bug report, which suggested `complex` for
-  `csign(max(1, %i))`. `csign(max(z, 1))` stays
+  after the original bug report, and it replaces anything said before about
+  them, including any earlier request that expected `complex` for
+  `csign(max(1, %i))`. So `csign(max(1, %i))` is `pos` and
+  `csign(min(1, %i))` is `pnz`. `csign(max(z, 1))` stays
   `pos` for a `z` declared complex, as on master, and `csign(max(x, %i))`
   stays `pnz`. csign can't return a noun form, and an error would spread
   into `is`, `compare` and `abs`.
@@ -231,20 +241,20 @@ The bundle holds:
    `rtest_elliptic`, and `rtest_limit_gruntz` problem 30, removed from the
    known failures: does it pass for a sound reason? New tests should assert
    only documented or settled behavior.
-8. **Code.** The code new in this round first. The approximate facts
+8. **Code.** The code new in this round first: `WITH-FACT-SPLIT` and
+   `NUMERICAL-SPLIT-P`, the exact test in `LEARN-ABS`, `REAL-SIN/COS-P` and its
+   memo tables, `CONJUGATE-BOUND`, and the forget in `ABSARG1`. Is there still
+   a way for a numerical value to reach a fact that is not marked approximate,
+   or a reader of the database that bypasses `CNTP`? Can a fact that code
+   assumes for a while outlive it? Then the approximate facts of round 7
    (`*APPROXIMATE-FACT*`, `MFACT`, `CNTP`, `LEARN`,
-   `INITIALIZE-NUMERIC-CONSTANT`): is there a fact from a numerical value that
-   is not marked, or a reader of the database that bypasses `CNTP`?
-   `SIGNDIFF-REAL-P`: does another shortcut in `SIGNDIFF`, `SIGNDIFF-SPECIAL`
-   or a sign rule assume real values where `COMPLEX-MODE-SIGN` decides
-   realness? The cheap realness tests in `SIGN-SIN`, `SIGN-COS` and
-   `SIGN-FROM-SUM-RANGE`, and the new fallback in `CONJUGATE-SUM` and
-   `CONJUGATE-PRODUCT`. Then `AGENTS.md` conventions (tabs kept, minimal diff,
-   comments that describe current code). `SIGN`, `MINUS`, `ODDS` and `EVENS`
-   set on every path of `SIGN-ANY` and `SIGN-MINMAX`. Recursion: can
-   `REAL-ARG-P` re-enter sign through limits or the database and loop?
-   Operators that are not symbols (`mqapply`, lambda forms). In orthopoly, the
-   global-context kind declarations and their guard against loading twice.
+   `INITIALIZE-NUMERIC-CONSTANT`) and `SIGNDIFF-REAL-P`. Then `AGENTS.md`
+   conventions (tabs kept, minimal diff, comments that describe current code).
+   `SIGN`, `MINUS`, `ODDS` and `EVENS` set on every path of `SIGN-ANY` and
+   `SIGN-MINMAX`. Recursion: can `REAL-ARG-P` re-enter sign through limits or
+   the database and loop? Operators that are not symbols (`mqapply`, lambda
+   forms). In orthopoly, the global-context kind declarations and their guard
+   against loading twice.
 9. **Docs.** The addition to the csign entry in `doc/info/Database.texi`. Do
    the rectform, realpart and conjugate entries need a matching sentence?
 10. **Handover documents.** Apply them by hand in order on top of patches
@@ -254,32 +264,34 @@ The bundle holds:
 
 ## What the author already did (verify, don't trust)
 
-- Full suite with share tests on the final state: 22,952 tests, only
+- Full suite with share tests on the final state: 22,959 tests, only
   `rtestprintf` problem 38 fails. Each intermediate state passed the suites
   its handover names.
 - Numeric fuzz of 1,216 constant expressions: 1,113 right, 17 imprecise,
   1 wrong (the rounding-noise case under "Settled"), 79 skipped, the same
-  results, line for line, as in rounds 5 and 6.
+  results, line for line, as in rounds 5 to 7.
 - Symbolic A/B of 80 inputs against `ec96b05`: 4 changes, all corrections,
-  the same as in rounds 5 and 6.
-- Timing, each interleaved with `ec96b05` as `AGENTS.md` section 5
-  describes. The core suite without `rtest_elliptic`: `ec96b05` 57.4 to
-  58.4 s, the final state 58.1 to 60.3 s, three runs each after a discarded
-  first.
-  300 `csign` calls on `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)`
-  100 deep and a sum of both: `ec96b05` 1.9 to 2.2, 3.1 to 3.8 and 42 to
-  45 ms, the final state 7.3 to 8.3, 9.0 to 10.7 and 65 to 74 ms (one run
-  106 ms), six runs each.
-  1000 `csign` calls on `f` nested 100 deep around `x`, `%i` and
-  `log_gamma(x)`, and on `g(g(...), x, %i)` 100 deep, in ms per 100 calls:
-  `ec96b05` 0.7 to 1.1 for each of the first three and 1.1 to 1.9, the
-  final state 2.7 to 4.0, 2.7 to 4.2, 2.9 to 4.3 and 3.2 to 5.1, four runs
-  each. The second run was slower for both builds.
-  One `csign` call on `f(sin(1 + asinh(1 + 10^-12)))`: `ec96b05` 0.002 to
-  0.003 ms, the final state 0.06 to 0.08 ms. On
-  `f(sin(atanh(1/3) + asin(1/%pi)))`, whose sine argument is not known to be
-  real without a float value: `ec96b05` 0.003 to 0.004 ms, the final state
-  3.4 to 3.7 ms. Both are means over 200 calls, three runs each.
+  the same as in rounds 5 to 7.
+- Timing, each interleaved with `ec96b05` as `AGENTS.md` section 5 describes.
+  The core suite without `rtest_elliptic`: `ec96b05` 52.3 to 56.9 s, the final
+  state 53.8 to 57.0 s, three runs each after a discarded first. 300 `csign`
+  calls on `f(f(...f(x)))` 100 deep, `g(k, g(k-1, ..., x), x)` 100 deep and a
+  sum of both: `ec96b05` 1.6 to 1.7, 2.6 to 2.7 and 35 to 36 ms, the final
+  state 6.3 to 6.9, 7.6 to 8.3 and 56 to 58 ms, six runs each. 1000 `csign`
+  calls on `f` nested 100 deep around `x`, `%i` and `log_gamma(x)`, and on
+  `g(g(...), x, %i)` 100 deep, in ms per 100 calls: `ec96b05` 0.55 to 0.64 for
+  each of the first three and 0.91 to 0.94, the final state 2.2 to 2.3, 2.3 to
+  2.4, 2.3 to 2.4 and 2.7 to 2.8, four runs each. Nested sine and cosine, means
+  over four runs each: `csign(f(w))` with `w` ten levels of `cos` deep,
+  `ec96b05` 0.002 ms, the final state 0.012 to 0.014 ms. With thirty levels of
+  `cos`, which round 7 did not finish, 0.003 to 0.005 and 0.03 to 0.06 ms.
+  `csign(w)` for eleven levels of `sin`, `ec96b05` 20 to 21 ms, the final state
+  22 to 24 ms, and for ten levels of `cos` 20 to 21 and 23 to 25 ms. One
+  `csign` call on `f(sin(1 + asinh(1 + 10^-12)))`: `ec96b05` 0.004 to 0.005 ms,
+  the final state 0.011 to 0.017 ms. On `f(sin(atanh(1/3) + asin(1/%pi)))`,
+  whose sine argument is not known to be real without a float value: `ec96b05`
+  0.004 to 0.007 ms, the final state 3.3 to 4.4 ms. Both are means over 100
+  calls, four runs each.
 
 Use your own inputs. Repeating the author's would not test anything new.
 
@@ -296,37 +308,43 @@ For each finding:
 Keep bugs that already exist on `ec96b05` apart from those the commits add or
 expose. End with a short list of what you checked and found fine.
 
-## Round 6 findings and what became of them
+## Round 7 findings and what became of them
 
-- 1.1 a monotone function compared outside its real domain, and 1.2
-  `abs(z) - z` for a complex `z`: `SIGNDIFF-REAL-P` (see "The design"). All
-  the reproducers give `complex` or noun forms, and the `abs` example gives
-  `[%pi^2, %pi^2]`. Plain `csign(log(x) - log(y))` stays `pnz` and
-  `csign(abs(z) - z)` stays `pz`, as on `ec96b05`: gruntz relies on the
-  shortcut in `rtest_limit_gruntz` problem 118, which asks about `a + 1`
-  without it. That is a separate ticket.
-- 1.3 approximate facts: marked and hidden while `*EXACT-SIGNS*` is true,
-  including the global facts `%pi = 3.141592653589793` and the like, which a
-  fact `x < %pi` reached as well. Both reproducers give noun forms. The five
-  constants keep the exact fact that they are positive, so the round 6
-  results for constants such as `elliptic_kc(1 - %pi/4)` stay as they were.
-- 2.1 numerical evaluation in a temporary fact of `ABSARG1`: `LEARN` derives
-  no fact from a numerical value while `*EXACT-SIGNS*` is true. The author
-  wrapped `NUMER`, `$FLOAT` and `$BFLOAT` and logged each call on an argument
-  without floats while `*EXACT-SIGNS*` was true: none in 8,173 tests of 17
-  core files, nor in your three examples. That hook doesn't see Lisp
-  arithmetic on rationals.
-- 3.1 the slow `csign(f(sin(1 + asinh(1 + 10^-12))))`: 0.06 to 0.08 ms now.
-  `SIGN-SIN` and `SIGN-COS` skip `RISPLIT` for an argument known to be real,
-  and `SIGN-FROM-SUM-RANGE`, which `SIGN-SIN`'s comparisons with `%pi`
-  reached, tries `REAL-ARG-P` before `$IMAGPART`.
-- 4.1 `conjugate('sum(k, k, 1, 4))` with `k` declared integer: the sum itself
-  (see "The design").
-- 4.2 `tlimit(x*f(a), x, inf)` answered `zero`: older. The question comes from
-  gruntz (`MRV-SIGN-CONSTANT`), and on `ec96b05`
-  `limit(exp(x)*sin(a), x, inf)` answered `zero` also gives a noun form. The
-  series only makes `x*f(a)` reach it. Left alone.
-- 5 older defects and max and min: as before.
-- 7 the handover's claim about exactness: handover 2 now describes the
-  approximate facts and the guards, and the commit message of patch 0006
-  says what they exclude.
+- 1.1 a fact that `assume` filed by a numerical sign: `SPLITPROD` cancelled
+  the constant factor of `a*x > 0` by its float value. Now each fact is split
+  a second time with exact signs, and is approximate where the two splits
+  differ (`WITH-FACT-SPLIT`, `NUMERICAL-SPLIT-P`). `LEARN-ABS`, which
+  derives facts after a csign test, marks them approximate unless an exact
+  csign passes it. Both reproducers give noun forms, and the evaluated one
+  gives `[%pi, %pi]`. Plain `sign` and `is` still use such facts, as on
+  `ec96b05`. A first attempt that took exact signs in every split found a
+  fact left behind in `rtest_integrate`: `ABSARG1` assumes `arg # 0` for a
+  while and forgot the fact that `assume` returned, which for a constant
+  `arg` says `-arg # 0`, and `forget` splits that into `arg # 0`, a fact that
+  is not there. Under exact signs `assume` learns such a fact instead of
+  finding it redundant, so round 7 already left
+  `notequal(8*sqrt(2626) - 392, 0)` in `facts()` after
+  `csign(f(sin(x + sqrt(392 - 8*sqrt(2626)))))`. `ABSARG1` now forgets the
+  pattern it assumed, and a test checks this.
+- 1.2 the limits of a held sum or product: `CONJUGATE-BOUND` decides them by
+  `REAL-ARG-P`, as `RISPLIT-HELD` and `REAL-DUMMY-CALL-P` do. Your four
+  classifications are `[complex, false, false]` for `'sum` and `'product`,
+  with `f(k)` and with `k`. The evaluated results are
+  `[2*%pi, 2*%pi, -2*%pi]` for the sum, and for the product
+  `-242.807077368536` twice and its negative.
+- 2.1 nested sine and cosine: `REAL-ARG-P` finds a call of sin or cos real if
+  its argument is, without the sign of the call, and memoizes it
+  (`REAL-SIN/COS-P`). Numbers under "What the author already did".
+- 2.2 ordinary nesting: unchanged.
+- 3.1 and 3.2 `beta_incomplete(2, -1, 1/2)` and
+  `gamma_incomplete_generalized(-1, -2, 4/3)`: older, left for separate
+  tickets.
+- 4.1 max and min: real wherever defined is what the requester wants (see
+  "Settled").
+- 4.2 non-numeric arguments: the documentation makes no claim about strings.
+  `f("x")` counts as real only by the assumption about unknown functions
+  (see "Settled").
+- 4.3 and 7 the handovers and commit messages: handover 2 now describes the
+  marking of split and `LEARN-ABS` facts and the forget in `ABSARG1`, and
+  handover 3 how the limits are decided. The commit messages of patches 0006
+  and 0007 say so too.

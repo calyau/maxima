@@ -46,7 +46,7 @@ Master gives the same, except that `%o6` is `pnz` there. Handover 2 fixed that.
 (%o7) 'realpart(f(z))+%i*'imagpart(f(z))
 ```
 
-Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real. `RISPLIT-HELD`, the clause of `RISPLIT` for held sums, integrals and Laplace transforms, and `CONJUGATE-BOUND`, for sums and products, split only where the limits, or the parameter of the transform, are real, and find the split by `BOUND-RESULT`. That binds the variable by `CALL-WITH-BOUND-VARIABLE`, as csign does. The split goes back into an expression, and simplifying it later sees the outer variable again, with its facts, declarations and properties such as `scalar` or `mainvar`. So `BOUND-RESULT` splits only a variable with no `mprops` and that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol itself or on an expression in `DOBJECTS` that contains it, in any context). Otherwise `RISPLIT` goes on to its later clauses, which can still find the whole call real by `REAL-CALL-P`. `CONJUGATE-SUM` and `CONJUGATE-PRODUCT` then return the call itself if `REAL-CALL-P` finds it real, as for `'sum(k, k, 1, 4)` with `k` declared integer, and a noun form otherwise.
+Internals: the clause for subscripted variables at the end of `RISPLIT` and a new clause at the end of `SIMP-CONJUGATE` call `REAL-CALL-P`, which now also answers false for a function declared complex. Unlike csign, they consult no facts about the call itself, so after `assume(f(z) > 0)` for a `z` declared complex, `csign(f(z))` is `pos` while `rectform(f(z))` stays a noun form. The documentation of `rectform` says so. The `REAL-VALUED-TEST` clause that handover 2 added to `RISPLIT` is subsumed by it and goes away, along with an old comment saying that rectform takes all functions to be real. `RISPLIT-HELD`, the clause of `RISPLIT` for held sums, integrals and Laplace transforms, and `CONJUGATE-BOUND`, for sums and products, split only where the limits, or the parameter of the transform, are real by `REAL-ARG-P`, and find the split by `BOUND-RESULT`. `CONJUGATE-SUM` and `CONJUGATE-PRODUCT` decided that with `$FEATUREP`, which goes by `$IMAGPART` and so can rest on a numerical value: after `assume(x < %pi)`, `featurep(log(31415926535897932/10^16 - x), real)` is `true` by the fact `x < 3.141592653589793`, though the logarithm is not real for `x` just below `%pi`. That binds the variable by `CALL-WITH-BOUND-VARIABLE`, as csign does. The split goes back into an expression, and simplifying it later sees the outer variable again, with its facts, declarations and properties such as `scalar` or `mainvar`. So `BOUND-RESULT` splits only a variable with no `mprops` and that no fact mentions (`FACT-MENTIONS-P`: a fact on the symbol itself or on an expression in `DOBJECTS` that contains it, in any context). Otherwise `RISPLIT` goes on to its later clauses, which can still find the whole call real by `REAL-CALL-P`. `CONJUGATE-SUM` and `CONJUGATE-PRODUCT` then return the call itself if `REAL-CALL-P` finds it real, as for `'sum(k, k, 1, 4)` with `k` declared integer, and a noun form otherwise.
 
 ## 3. Bug report
 
@@ -243,8 +243,8 @@ with:
 ;; NIL. Its limits must be real, and its variable takes real values from the
 ;; lower limit on, integer ones from an integer, as BOUND-RESULT finds it.
 (defun conjugate-bound (e)
-  (and ($featurep (third e) '$real)
-       ($featurep (fourth e) '$real)
+  (and (real-arg-p (third e))
+       (real-arg-p (fourth e))
        (bound-result #'(lambda (b) (take '($conjugate) b)) (first e) (second e)
                      (apparently-integer (third e)))))
 ```
@@ -526,6 +526,35 @@ block([w, r],
   remove(k, integer),
   r);
 [true, 0]$
+
+/* A fact whose constant factor only a numerical value signs */
+block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(a*x > 0),
+  u : [is(imagpart(f(log(x))) = 0), is(conjugate(f(log(x))) = f(log(x)))],
+  forget(a*x > 0),
+  u);
+[false, false]$
+
+/* The limits of a held sum or product must be known to be real */
+block([r : 31415926535897932/10^16, b, u],
+  assume(x < %pi),
+  b : log(r - x),
+  u : map(lambda([w], [is(imagpart(w) = 0), is(conjugate(w) = w)]),
+          ['sum(f(k), k, b, b + 1), 'product(f(k), k, b, b + 1),
+           'sum(k, k, b, b + 1)]),
+  forget(x < %pi),
+  u);
+[[false, false], [false, false], [false, false]]$
+
+/* The same, evaluated where the fact holds */
+block([r : 31415926535897932/10^16, w, u, v],
+  assume(x < %pi),
+  w : 'sum(k, k, log(r - x), log(r - x) + 1),
+  [u, v] : [imagpart(w), conjugate(w)],
+  forget(x < %pi),
+  [ev(subst(x = r + 10^-17, u), nouns),
+   imagpart(ev(subst(x = r + 10^-17, v), nouns))]);
+[2*%pi, -2*%pi]$
 ```
 
 **Modified**, `tests/rtestconjugate.mac`: undeclared functions of a real argument are now real, so their conjugate is the call itself.
@@ -579,7 +608,7 @@ true$
 
 **Now passing**: `tests/rtest_limit_gruntz.mac` problem 30, `limit(psi[0](psi[0](psi[0](x))), x, inf)`, gives the expected `inf`. Hunk 4.13 removes it from the known failures.
 
-Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (3,346 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,952 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtestconjugate`, `rtest_integrate`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (3,353 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,959 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -597,11 +626,13 @@ conjugate(f(z)) for a z declared complex stay noun forms. A function
 declared complex is complex for every argument in all of them. They also
 treat the variable of a held sum or definite integral as csign() does,
 so imagpart('sum((-1)^k, k, 1, n)) is now 0 where it was
-'sum(sin(%pi*k), k, 1, n). They split such a call only where its limits
-are real, so for a z declared complex imagpart('integrate(x, x, 0, z))
-is now a noun form, not 0. Where a fact or a property mentions the
-variable, they don't split the call, since simplifying the result again
-would apply them to the variable inside it. imagpart() then gives 0, and
+'sum(sin(%pi*k), k, 1, n). They split such a call only where csign()
+finds its limits real, so for a z declared complex
+imagpart('integrate(x, x, 0, z)) is now a noun form, not 0. conjugate()
+of a held sum or product decided that with featurep(), which can rest on
+a numerical value. Where a fact or a property mentions the variable,
+they don't split the call, since simplifying the result again would
+apply them to the variable inside it. imagpart() then gives 0, and
 conjugate() the call itself, if csign() finds the call real.
 
 Tests in rtestconjugate for bugs 1488359 and #4505 expected noun forms

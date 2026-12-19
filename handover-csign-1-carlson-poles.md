@@ -179,7 +179,7 @@ Insert:
 [[], [], [], [], [], [], [], []]$
 ```
 
-Run on a build of exactly this state: `rtest_elliptic` passed 684 of 684, and the new test fails on master (it hangs). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,952 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_elliptic` passed 684 of 684, and the new test fails on master (it hangs). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,959 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 

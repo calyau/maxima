@@ -291,8 +291,8 @@
 ;; NIL. Its limits must be real, and its variable takes real values from the
 ;; lower limit on, integer ones from an integer, as BOUND-RESULT finds it.
 (defun conjugate-bound (e)
-  (and ($featurep (third e) '$real)
-       ($featurep (fourth e) '$real)
+  (and (real-arg-p (third e))
+       (real-arg-p (fourth e))
        (bound-result #'(lambda (b) (take '($conjugate) b)) (first e) (second e)
                      (apparently-integer (third e)))))
 

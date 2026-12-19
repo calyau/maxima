@@ -644,7 +644,7 @@
 ;;; then learn x<a and -x<a too, as derived facts.
 
 (defun learn-abs (pat flag)
-  (let (tmp pats)
+  (let (tmp pats approximate)
     (when (and (isinop pat 'mabs)
                ;; Check the sign of a only when learning: It may be unknown by
                ;; the time of unlearning, which removes only derived facts.
@@ -661,13 +661,17 @@
                ;; the larger side, as for abs(x) + c < a or k*abs(x) < a with
                ;; k > 0, but not for 2 - abs(x) < 1, that is abs(x) > 1. Use
                ;; CSIGN, as the replacement can make the difference complex.
-               ;; Test this only when learning, too.
+               ;; Test this only when learning, too. The derived facts are
+               ;; approximate if only a numerical value decides the test.
                (or (not flag)
-                   (let ((d (if (member (caar pat) '(mlessp mleqp))
-                                (sub (cadr pat) (caddr pat))
-                                (sub (caddr pat) (cadr pat)))))
-                     (member ($csign (sub d ($substitute (neg tmp) tmp d)))
-                             '($pos $pz $zero))))
+                   (let* ((d (if (member (caar pat) '(mlessp mleqp))
+                                 (sub (cadr pat) (caddr pat))
+                                 (sub (caddr pat) (cadr pat))))
+                          (s (sub d ($substitute (neg tmp) tmp d))))
+                     (or (member (let ((*exact-signs* t)) ($csign s))
+                                 '($pos $pz $zero))
+                         (and (member ($csign s) '($pos $pz $zero))
+                              (setq approximate t)))))
                (setq pats (list ($substitute (cadr tmp) tmp pat)
                                 ($substitute (mul -1 (cadr tmp)) tmp pat)))
                ;; abs(x) < a holds iff x < a and -x < a both hold, so learn
@@ -679,7 +683,8 @@
                    (every #'(lambda (p)
                               (eq t (mevalp2 p (caar p) (cadr p) (caddr p))))
                           pats)))
-      (let ((*derived-fact* t))
+      (let ((*derived-fact* t)
+            (*approximate-fact* (or *approximate-fact* approximate)))
         (dolist (p pats)                ; learn additional facts
           (learn p flag))))
     nil))
@@ -1754,8 +1759,9 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
 ;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
-;; SIGN-ANY decides it, without the work of taking its sign. Any other
-;; expression is real if its sign says so.
+;; SIGN-ANY decides it, without the work of taking its sign, and a call of
+;; sin or cos as REAL-SIN/COS-P decides it. Any other expression is real if its
+;; sign says so.
 (defun real-arg-p (a)
   (cond ((atom a)
          (or (not (symbolp a))
@@ -1770,7 +1776,25 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                  (when *real-memo*
                    (setf (gethash a *real-memo*) real))
                  real))))
+        ((member (caar a) '(%sin %cos))
+         (if *real-memo*
+             (real-sin/cos-p a)
+             (let ((*sign-memo* (make-hash-table :test 'eq))
+                   (*real-memo* (make-hash-table :test 'eq)))
+               (real-sin/cos-p a))))
         (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
+
+;; Whether the call A of sin or cos is real in Complex Mode. It is for a real
+;; argument, which takes far less work to find than the sign of A, which
+;; compares the argument with multiples of %pi. Otherwise the sign decides.
+(defun real-sin/cos-p (a)
+  (multiple-value-bind (memo found) (gethash a *real-memo*)
+    (if found
+        memo
+        (setf (gethash a *real-memo*)
+              (or (real-call-p-1 a)
+                  (not (member (complex-mode-sign a)
+                               '($complex $imaginary))))))))
 
 ;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
 (defun sign-any-call-p (x)
@@ -3625,27 +3649,49 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
         (push+sto (sel x +labs) meet)
         nil)))))))
 
+;; Call FORMS with LHS and RHS bound to the splitting of X by SPLIT, as
+;; WITH-COMPSPLT does. The facts that FORMS learn are approximate if the split
+;; is (NUMERICAL-SPLIT-P).
+(defmacro with-fact-split ((lhs rhs x &optional (split 'compsplt)) &body forms)
+  (let ((v (gensym)))
+    `(let ((,v ,x))
+       (multiple-value-bind (,lhs ,rhs) (,split ,v)
+         (let ((*approximate-fact*
+                (or *approximate-fact*
+                    (numerical-split-p #',split ,v ,lhs ,rhs))))
+           ,@forms)))))
+
+;; Whether SPLIT split X into LHS and RHS by a sign that only a numerical value
+;; decides, as SPLITPROD does when it cancels a constant factor: whether the
+;; split differs where the signs of constants are exact.
+(defun numerical-split-p (split x lhs rhs)
+  (and (not *exact-signs*)
+       (multiple-value-bind (l r)
+           (let ((*exact-signs* t))
+             (funcall split x))
+         (not (and (alike1 l lhs) (alike1 r rhs))))))
+
 (defun daddgr (flag x)
-  (with-compsplt (lhs rhs x)
+  (with-fact-split (lhs rhs x)
     (mdata flag 'mgrp lhs rhs)
     (if (or (mnump lhs) (constant lhs))
         (list '(mlessp) rhs lhs)
         (list '(mgreaterp) lhs rhs))))
 
 (defun daddgq (flag x)
-  (with-compsplt (lhs rhs x)
+  (with-fact-split (lhs rhs x)
     (mdata flag 'mgqp lhs rhs)
     (if (or (mnump lhs) (constant lhs))
         (list '(mleqp) rhs lhs)
         (list '(mgeqp) lhs rhs))))
 
 (defun daddeq (flag x)
-  (with-compsplt-eq (lhs rhs x)
+  (with-fact-split (lhs rhs x compsplt-eq)
     (mdata flag 'meqp lhs rhs)
     (list '($equal) lhs rhs)))
 
 (defun daddnq (flag x)
-  (with-compsplt-eq (lhs rhs x)
+  (with-fact-split (lhs rhs x compsplt-eq)
     (cond ((and (mtimesp lhs) (equal rhs 0))
            ;; A product is non-zero iff all factors are non-zero, so learn that
            ;; all factors are non-zero. Always learn, but unlearn only if ALL

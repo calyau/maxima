@@ -3862,6 +3862,36 @@ block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
   u);
 false$
 
+/* A fact whose constant factor only a numerical value signs:
+   9475230867899737^2 > 2*(67*10^14)^2, so a < 0 */
+block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(a*x > 0),
+  u : [is(imagpart(elliptic_kc(1 - x)) = 0), csign(f(log(x)))],
+  forget(a*x > 0),
+  u);
+[false, complex]$
+
+/* A fact derived by a numerical sign from one with abs: x = -10, y = 0
+   satisfies the assumption */
+block([c : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(c*abs(x) + y < 1),
+  u : csign(f(log(1 - c*x - y))),
+  forget(c*abs(x) + y < 1),
+  u);
+complex$
+
+/* cos of a real argument, nested 30 deep */
+block([w : x],
+  for i thru 30 do w : cos(w),
+  csign(f(w)));
+pnz$
+
+/* A fact assumed for a while about a constant of unknown sign goes again:
+   392 - 8*sqrt(2626) is about -17.96 */
+block([c : 392 - 8*sqrt(2626)],
+  [csign(f(sin(x + sqrt(c)))), facts()]);
+[complex, []]$
+
 
 /* Bug #5612: "csign() and rectform() disagree on whether an unknown function is real" */
 
@@ -4000,6 +4030,35 @@ block([w, r],
   remove(k, integer),
   r);
 [true, 0]$
+
+/* A fact whose constant factor only a numerical value signs */
+block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(a*x > 0),
+  u : [is(imagpart(f(log(x))) = 0), is(conjugate(f(log(x))) = f(log(x)))],
+  forget(a*x > 0),
+  u);
+[false, false]$
+
+/* The limits of a held sum or product must be known to be real */
+block([r : 31415926535897932/10^16, b, u],
+  assume(x < %pi),
+  b : log(r - x),
+  u : map(lambda([w], [is(imagpart(w) = 0), is(conjugate(w) = w)]),
+          ['sum(f(k), k, b, b + 1), 'product(f(k), k, b, b + 1),
+           'sum(k, k, b, b + 1)]),
+  forget(x < %pi),
+  u);
+[[false, false], [false, false], [false, false]]$
+
+/* The same, evaluated where the fact holds */
+block([r : 31415926535897932/10^16, w, u, v],
+  assume(x < %pi),
+  w : 'sum(k, k, log(r - x), log(r - x) + 1),
+  [u, v] : [imagpart(w), conjugate(w)],
+  forget(x < %pi),
+  [ev(subst(x = r + 10^-17, u), nouns),
+   imagpart(ev(subst(x = r + 10^-17, v), nouns))]);
+[2*%pi, -2*%pi]$
 
 
 /**************************************/

@@ -106,9 +106,10 @@ Internals:
 
 - `SIGN-ANY` falls back on the fact database, which leaves an unknown function call at `pnz`. In complex mode it now asks the new predicate `REAL-CALL-P` whether the call is known to be real, and answers `complex` if not, with the call in `ODDS` so that `asksign` asks about the call.
 - `REAL-CALL-P` takes a call to be real if the function is declared real or has the `REAL-VALUED` property, if its `REAL-VALUED-TEST` property says so for these arguments, or else if every argument is real (`REAL-ARG-P`). Points where a function is undefined, such as poles, count as real, as for `tan`. A call of an operator in `DUMMY-VARIABLE-OPERATORS` (`'integrate`, `'sum`, `'limit`, `'at`, ...) goes to `REAL-DUMMY-CALL-P`. Its other arguments, such as the limits, must be real. It then decides the body by `CALL-WITH-BOUND-VARIABLE`, which replaces the bound variable with an uninterned symbol of the same name in a context of its own, so that no fact or declaration about the outer variable applies, makes it an integer in a sum or product whose lower limit is one by `APPARENTLY-INTEGER`, as `MEVALSUMARG` does, and puts the variable back with `SUBST`. It makes the integer by `MKIND`, not `declare`, which would add the new symbol to `props` for good. An indefinite integral binds nothing, and for `'at` the values given to the variables must be real.
-- `COMPLEX-MODE-SIGN` takes the sign of an argument in complex mode. An error there, as from the numerical evaluation of a constant at a pole, gives `complex`. It binds `*EXACT-SIGNS*`, and then `SIGN1` and `SIGNDIFF` never evaluate a constant numerically: its sign comes from its form, the exact facts of the fact database and exact comparisons of numbers only. `LEARN` adds a derived fact for the numerical value of a constant in a fact, as `x < 3.141592653589793` for `x < %pi`, and Maxima keeps the fact that each of `%e`, `%pi`, `%phi`, `%gamma` and `%catalan` equals its numerical value. `MFACT` now marks such facts approximate (`*APPROXIMATE-FACT*`), `CNTP` hides them from every search of the database while `*EXACT-SIGNS*` is true, and `LEARN` adds none while it is true, as for the temporary fact of `ABSARG1`. Each of the five constants also gets the exact fact that it is positive. Both specials are in `globals.lisp`, since `db.lisp` reads `*EXACT-SIGNS*`. A float value can have the wrong sign after cancellation, as `67*10^14*sqrt(2) - 9475230867899737` has (it is about -0.173, its float value 20.0), or be rounded to zero or to a real value, as with `acosh(1 - 10^-18)`, and there is none for `asin(exp(1000))`. So none of these is taken to be real or in a real domain, and neither is `1 + %i*(log(2) - 69314718055994531/10^17)*x` or `elliptic_pi(2, %pi/4 + 10^-18, 1/2)`, just beyond a pole. Where nothing exact decides, the call counts as not known to be real: `csign(f(bessel_y(0, %pi - 3)))` is `complex`, though the value is real. `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY`, such as a call with no sign rule, by `REAL-SIGN-ANY-CALL-P` directly, without taking its sign. That falls back on the fact database (`DCOMP`) only and takes no sign, so a chain such as `f(f(...f(%i)...))` is not signed again at every level. Any other argument is real if its sign in complex mode is real. `POS-ARG-P` and `NONNEG-ARG-P` take that sign too. While the outermost `REAL-CALL-P` runs, both keep their results in `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`, since nested calls such as `f(f(f(x)+1)+1)` would otherwise look at the same subexpression exponentially often. Timed on 300 `csign` calls each of `f` nested 100 deep, of `g(k, ..., x)` nested 100 deep, and of a sum of both with two more calls around them: master took 1.9 to 2.2, 3.1 to 3.8 and 42 to 45 ms, the final state 7.3 to 8.3, 9.0 to 10.7 and 65 to 74 ms (one run 106 ms), over six runs each. With a non-real argument innermost, 1000 calls on `f` nested 100 deep around `%i` or `log_gamma(x)` took 0.7 to 1.1 ms per 100 calls on master and 2.7 to 4.3 ms in the final state, over four runs each.
+- `COMPLEX-MODE-SIGN` takes the sign of an argument in complex mode. An error there, as from the numerical evaluation of a constant at a pole, gives `complex`. It binds `*EXACT-SIGNS*`, and then `SIGN1` and `SIGNDIFF` never evaluate a constant numerically: its sign comes from its form, the exact facts of the fact database and exact comparisons of numbers only. `LEARN` adds a derived fact for the numerical value of a constant in a fact, as `x < 3.141592653589793` for `x < %pi`, and Maxima keeps the fact that each of `%e`, `%pi`, `%phi`, `%gamma` and `%catalan` equals its numerical value. `MFACT` now marks such facts approximate (`*APPROXIMATE-FACT*`), `CNTP` hides them from every search of the database while `*EXACT-SIGNS*` is true, and `LEARN` adds none while it is true, as for the temporary fact of `ABSARG1`. Each of the five constants also gets the exact fact that it is positive. `assume()` can file a fact with the help of a numerical value in two more ways: `SPLITPROD` cancels a constant factor of an inequality by its sign, so that `assume(a*x > 0)` files `x > 0` for a positive `a`, and `LEARN-ABS` derives facts from one with `abs()` after a csign test. `WITH-FACT-SPLIT`, which `DADDGR`, `DADDGQ`, `DADDEQ` and `DADDNQ` now use, splits the fact a second time with `*EXACT-SIGNS*` bound and marks the fact approximate if the two splits differ (`NUMERICAL-SPLIT-P`), and `LEARN-ABS` marks its facts approximate unless an exact csign passes its test. So after `assume((sqrt(2) - 1)*y > 0)`, `csign(y)` stays `pos` but `csign(f(log(y)))` is `complex`, since nothing exact signs `sqrt(2) - 1`. `ABSARG1` assumes `arg # 0` while it works and forgot the fact that `assume` returned. For a constant `arg` that fact says `-arg # 0`, which `forget` splits into `arg # 0`, a fact that is not there. Under `*EXACT-SIGNS*` such a fact is learned, not found redundant, so it stayed: `csign(f(sin(x + sqrt(392 - 8*sqrt(2626)))))` left `notequal(8*sqrt(2626) - 392, 0)` in `facts()`. `ABSARG1` now forgets the pattern it assumed. Both specials are in `globals.lisp`, since `db.lisp` reads `*EXACT-SIGNS*`. A float value can have the wrong sign after cancellation, as `67*10^14*sqrt(2) - 9475230867899737` has (it is about -0.173, its float value 20.0), or be rounded to zero or to a real value, as with `acosh(1 - 10^-18)`, and there is none for `asin(exp(1000))`. So none of these is taken to be real or in a real domain, and neither is `1 + %i*(log(2) - 69314718055994531/10^17)*x` or `elliptic_pi(2, %pi/4 + 10^-18, 1/2)`, just beyond a pole. Where nothing exact decides, the call counts as not known to be real: `csign(f(bessel_y(0, %pi - 3)))` is `complex`, though the value is real. `REAL-ARG-P` decides an argument that `SIGN` would hand to `SIGN-ANY`, such as a call with no sign rule, by `REAL-SIGN-ANY-CALL-P` directly, without taking its sign. That falls back on the fact database (`DCOMP`) only and takes no sign, so a chain such as `f(f(...f(%i)...))` is not signed again at every level. Any other argument is real if its sign in complex mode is real. `POS-ARG-P` and `NONNEG-ARG-P` take that sign too. While the outermost `REAL-CALL-P` runs, both keep their results in `EQ` hash tables, `*SIGN-MEMO*` and `*REAL-MEMO*`, since nested calls such as `f(f(f(x)+1)+1)` would otherwise look at the same subexpression exponentially often. Timed on 300 `csign` calls each of `f` nested 100 deep, of `g(k, ..., x)` nested 100 deep, and of a sum of both with two more calls around them: master took 1.6 to 1.7, 2.6 to 2.7 and 35 to 36 ms, the final state 6.3 to 6.9, 7.6 to 8.3 and 56 to 58 ms, over six runs each. With a non-real argument innermost, 1000 calls on `f` nested 100 deep around `%i` or `log_gamma(x)` took 0.6 ms per 100 calls on master and 2.3 to 2.4 ms in the final state, over four runs each.
 - In complex mode under `*EXACT-SIGNS*`, `SIGNDIFF` takes `f(a) - f(b)` for an increasing or decreasing `f` to have the sign of `a - b` or `b - a`, and `abs(a) - a` to be `pz`, only if the values are known to be real (`SIGNDIFF-REAL-P`): `log(x) - log(2)` is `%i*%pi` at `x = -2`, and `abs(z) - z` is `1 - %i` at `z = %i`. A plain csign keeps both shortcuts, as on master, so `csign(log(x) - log(y))` stays `pnz`. Gruntz relies on that in `rtest_limit_gruntz` problem 118, which asks about `a + 1` without it.
 - `SIGN-SIN` and `SIGN-COS` in complex mode take the rectangular form of their argument only if it is not known to be real, and `SIGN-FROM-SUM-RANGE` tries `REAL-ARG-P` on a constant term before `$IMAGPART`. The rectangular form of a constant such as `asinh(1 + 10^-12)` has the square root of a large integer, whose factoring made `csign(f(sin(1 + asinh(1 + 10^-12))))` take about half a second.
+- `REAL-ARG-P` decides a call of sin or cos by `REAL-SIN/COS-P`: real if `REAL-CALL-P-1` finds its argument real, which takes no sign of the call, and otherwise as its sign in complex mode says. The results go into `*REAL-MEMO*`, which it binds if no outer `REAL-CALL-P` has. `SIGN-SIN` and `SIGN-COS` compare the argument with multiples of `%pi`, each comparison signs the argument again, and `REAL-ARG-P` took that sign at every level, so the work doubled per level: `csign(f(w))` for `w` ten levels of `cos` deep took over 100 ms, and thirty levels did not finish. Over four runs each, `csign(f(w))` with `w` ten levels of `cos` deep now takes 0.012 to 0.014 ms (master 0.002 ms, which takes no sign of the argument of `f`), and with `w` thirty levels deep 0.03 to 0.06 ms (master 0.003 to 0.005 ms). `csign(w)` for eleven levels of `sin`, or ten of `cos`, takes 22 to 25 ms, master 20 to 21 ms.
 - In `SIMPLIMTIMES`, csign answers `T` for any product with `%i` outside `abs`, which says nothing about zero. On `$limit`'s second try, the one that may ask, it now asks whether `abs` of the product is zero. If it is, every factor is free of the limit variable, and the factors are those of the expression itself, the limit is 0. Otherwise it declines as before. `SIMPLIMIT` passes the factors of the expression, and binds `*SIMPLIMIT-FACTORS*` to them so that `SIMPLIMTIMES` can tell. Other callers, such as `LIMIT2`, pass limits of the factors, which can vanish when the expression does not: for `%i*(a + x)/x` they are `%i*a` and `1/x`. Asking on the first try made other limits ask needless questions, such as problem 809 of `rtest16`, which master answers with `-w`.
 - `RISPLIT` (rectform) and `SIMP-CONJUGATE` read `REAL-VALUED-TEST` too, unless the function is declared complex. A declaration overrides what Maxima knows about a function, as in csign.
 
@@ -189,23 +190,82 @@ Insert:
               (not *exact-signs*)
 ```
 
-### 4.3 `src/compar.lisp`, in or after `(defun learn-numer (pat flag)`
+### 4.3 `src/compar.lisp`, in or after `(defun learn-abs (pat flag)`
 
 **Replace** this block:
 
 ```lisp
-                   (not (mnump (caddr patnew))))) ; relation can be number
+  (let (tmp pats)
+```
+
+with:
+
+```lisp
+  (let (tmp pats approximate)
+```
+
+### 4.4 `src/compar.lisp`, in or after `(defun learn-abs (pat flag)`
+
+**Replace** this block:
+
+```lisp
+               ;; Test this only when learning, too.
+               (or (not flag)
+                   (let ((d (if (member (caar pat) '(mlessp mleqp))
+                                (sub (cadr pat) (caddr pat))
+                                (sub (caddr pat) (cadr pat)))))
+                     (member ($csign (sub d ($substitute (neg tmp) tmp d)))
+                             '($pos $pz $zero))))
+```
+
+with:
+
+```lisp
+               ;; Test this only when learning, too. The derived facts are
+               ;; approximate if only a numerical value decides the test.
+               (or (not flag)
+                   (let* ((d (if (member (caar pat) '(mlessp mleqp))
+                                 (sub (cadr pat) (caddr pat))
+                                 (sub (caddr pat) (cadr pat))))
+                          (s (sub d ($substitute (neg tmp) tmp d))))
+                     (or (member (let ((*exact-signs* t)) ($csign s))
+                                 '($pos $pz $zero))
+                         (and (member ($csign s) '($pos $pz $zero))
+                              (setq approximate t)))))
+```
+
+### 4.5 `src/compar.lisp`, in or after `(defun learn-abs (pat flag)`
+
+**Replace** this block:
+
+```lisp
+                          pats)))
       (let ((*derived-fact* t))
 ```
 
 with:
 
 ```lisp
-                   (not (mnump (caddr patnew))))) ; relation can be number
+                          pats)))
+      (let ((*derived-fact* t)
+            (*approximate-fact* (or *approximate-fact* approximate)))
+```
+
+### 4.6 `src/compar.lisp`, in or after `(defun learn-numer (pat flag)`
+
+**Replace** this block:
+
+```lisp
+      (let ((*derived-fact* t))
+```
+
+with:
+
+```lisp
       (let ((*derived-fact* t) (*approximate-fact* t))
 ```
 
-### 4.4 `src/compar.lisp`, in or after `(defun sign1 (x)`
+### 4.7 `src/compar.lisp`, in or after `(defun sign1 (x)`
 
 **Insert** the code below right after this block:
 
@@ -219,7 +279,7 @@ Insert:
 	   (*exact-signs*)
 ```
 
-### 4.5 `src/compar.lisp`, in or after `(defun sign-from-sum-range (x)`
+### 4.8 `src/compar.lisp`, in or after `(defun sign-from-sum-range (x)`
 
 **Replace** this block:
 
@@ -234,7 +294,7 @@ with:
                     (or (real-arg-p term) (zerop1 ($imagpart term))))
 ```
 
-### 4.6 `src/compar.lisp`, in or after `(defun sign-any (x)`
+### 4.9 `src/compar.lisp`, in or after `(defun sign-any (x)`
 
 **Replace** this block:
 
@@ -301,8 +361,9 @@ with:
 ;; Whether the argument A of a function call is real as far as Complex Mode
 ;; can tell. An atom that has no sign, such as a string, and und and ind are
 ;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
-;; SIGN-ANY decides it, without the work of taking its sign. Any other
-;; expression is real if its sign says so.
+;; SIGN-ANY decides it, without the work of taking its sign, and a call of
+;; sin or cos as REAL-SIN/COS-P decides it. Any other expression is real if its
+;; sign says so.
 (defun real-arg-p (a)
   (cond ((atom a)
          (or (not (symbolp a))
@@ -317,7 +378,25 @@ with:
                  (when *real-memo*
                    (setf (gethash a *real-memo*) real))
                  real))))
+        ((member (caar a) '(%sin %cos))
+         (if *real-memo*
+             (real-sin/cos-p a)
+             (let ((*sign-memo* (make-hash-table :test 'eq))
+                   (*real-memo* (make-hash-table :test 'eq)))
+               (real-sin/cos-p a))))
         (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
+
+;; Whether the call A of sin or cos is real in Complex Mode. It is for a real
+;; argument, which takes far less work to find than the sign of A, which
+;; compares the argument with multiples of %pi. Otherwise the sign decides.
+(defun real-sin/cos-p (a)
+  (multiple-value-bind (memo found) (gethash a *real-memo*)
+    (if found
+        memo
+        (setf (gethash a *real-memo*)
+              (or (real-call-p-1 a)
+                  (not (member (complex-mode-sign a)
+                               '($complex $imaginary))))))))
 
 ;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
 (defun sign-any-call-p (x)
@@ -532,7 +611,7 @@ with:
                             (real-arg-p (car (last e))))))))
 ```
 
-### 4.7 `src/compar.lisp`, in or after `(defun sign-mplus (x &aux s o e m)`
+### 4.10 `src/compar.lisp`, in or after `(defun sign-mplus (x &aux s o e m)`
 
 **Insert** the code below right after this block, after a blank line:
 
@@ -552,7 +631,7 @@ Insert:
       (every #'real-arg-p l)))
 ```
 
-### 4.8 `src/compar.lisp`, in or after `(defun signdiff (x)`
+### 4.11 `src/compar.lisp`, in or after `(defun signdiff (x)`
 
 **Insert** the code below right after this block:
 
@@ -566,7 +645,7 @@ Insert:
                       (not *exact-signs*)
 ```
 
-### 4.9 `src/compar.lisp`, in or after `(defun signdiff (x)`
+### 4.12 `src/compar.lisp`, in or after `(defun signdiff (x)`
 
 **Replace** this block:
 
@@ -601,7 +680,7 @@ with:
                       (signdiff-real-p rhs))
 ```
 
-### 4.10 `src/compar.lisp`, in or after `(defun sign-sin (e) ; e = sin(x)`
+### 4.13 `src/compar.lisp`, in or after `(defun sign-sin (e) ; e = sin(x)`
 
 **Replace** this block:
 
@@ -617,7 +696,7 @@ with:
        (when (and *complexsign* (not (real-arg-p x)))
 ```
 
-### 4.11 `src/compar.lisp`, in or after `(defun sign-cos (e) ; e = cos(x)`
+### 4.14 `src/compar.lisp`, in or after `(defun sign-cos (e) ; e = cos(x)`
 
 **Replace** this block:
 
@@ -633,7 +712,85 @@ with:
        (when (and *complexsign* (not (real-arg-p x)))
 ```
 
-### 4.12 `src/compar.lisp`, in or after `(defun mfact (r x y)`
+### 4.15 `src/compar.lisp`, in or after `(defun dmark (x m)`
+
+**Replace** this block:
+
+```lisp
+(defun daddgr (flag x)
+  (with-compsplt (lhs rhs x)
+```
+
+with:
+
+```lisp
+;; Call FORMS with LHS and RHS bound to the splitting of X by SPLIT, as
+;; WITH-COMPSPLT does. The facts that FORMS learn are approximate if the split
+;; is (NUMERICAL-SPLIT-P).
+(defmacro with-fact-split ((lhs rhs x &optional (split 'compsplt)) &body forms)
+  (let ((v (gensym)))
+    `(let ((,v ,x))
+       (multiple-value-bind (,lhs ,rhs) (,split ,v)
+         (let ((*approximate-fact*
+                (or *approximate-fact*
+                    (numerical-split-p #',split ,v ,lhs ,rhs))))
+           ,@forms)))))
+
+;; Whether SPLIT split X into LHS and RHS by a sign that only a numerical value
+;; decides, as SPLITPROD does when it cancels a constant factor: whether the
+;; split differs where the signs of constants are exact.
+(defun numerical-split-p (split x lhs rhs)
+  (and (not *exact-signs*)
+       (multiple-value-bind (l r)
+           (let ((*exact-signs* t))
+             (funcall split x))
+         (not (and (alike1 l lhs) (alike1 r rhs))))))
+
+(defun daddgr (flag x)
+  (with-fact-split (lhs rhs x)
+```
+
+### 4.16 `src/compar.lisp`, in or after `(defun daddgr (flag x)`
+
+**Replace** this block:
+
+```lisp
+(defun daddgq (flag x)
+  (with-compsplt (lhs rhs x)
+```
+
+with:
+
+```lisp
+(defun daddgq (flag x)
+  (with-fact-split (lhs rhs x)
+```
+
+### 4.17 `src/compar.lisp`, in or after `(defun daddeq (flag x)`
+
+**Replace** this block:
+
+```lisp
+  (with-compsplt-eq (lhs rhs x)
+    (mdata flag 'meqp lhs rhs)
+    (list '($equal) lhs rhs)))
+
+(defun daddnq (flag x)
+  (with-compsplt-eq (lhs rhs x)
+```
+
+with:
+
+```lisp
+  (with-fact-split (lhs rhs x compsplt-eq)
+    (mdata flag 'meqp lhs rhs)
+    (list '($equal) lhs rhs)))
+
+(defun daddnq (flag x)
+  (with-fact-split (lhs rhs x compsplt-eq)
+```
+
+### 4.18 `src/compar.lisp`, in or after `(defun mfact (r x y)`
 
 **Insert** the code below right after this block:
 
@@ -647,7 +804,7 @@ Insert:
     (when *approximate-fact* (putprop f t 'approximate))
 ```
 
-### 4.13 `src/compar.lisp`, in or after `(defun initialize-numeric-constant (c)`
+### 4.19 `src/compar.lisp`, in or after `(defun initialize-numeric-constant (c)`
 
 **Replace** this block:
 
@@ -666,7 +823,7 @@ with:
     (learn `((mgreaterp) ,c 0) t)))
 ```
 
-### 4.14 `src/compar.lisp`, in or after `(eval-when (:load-toplevel :execute)`
+### 4.20 `src/compar.lisp`, in or after `(eval-when (:load-toplevel :execute)`
 
 **Insert** the code below right after this block:
 
@@ -688,7 +845,7 @@ Insert:
 	  (kind %inverse_jacobi_cd $complex) (kind %inverse_jacobi_dc $complex)
 ```
 
-### 4.15 `src/conjugate.lisp`, in or after `(defun simp-conjugate (e f z)`
+### 4.21 `src/conjugate.lisp`, in or after `(defun simp-conjugate (e f z)`
 
 **Insert** the code below right after this block, after a blank line:
 
@@ -705,7 +862,7 @@ Insert:
 	 e)
 ```
 
-### 4.16 `src/db.lisp`, in or after `(defun cntxt (dat con)`
+### 4.22 `src/db.lisp`, in or after `(defun cntxt (dat con)`
 
 **Replace** this block:
 
@@ -724,7 +881,7 @@ with:
 	((not (setq f (sel f con))))
 ```
 
-### 4.17 `src/globals.lisp`
+### 4.23 `src/globals.lisp`
 
 **Insert** the code below right after this block, after a blank line:
 
@@ -746,7 +903,7 @@ Insert:
   facts only.")
 ```
 
-### 4.18 `src/limit.lisp`, in or after `(defun abeq1 (bl)`
+### 4.24 `src/limit.lisp`, in or after `(defun abeq1 (bl)`
 
 **Insert** the code below right after this block, after a blank line:
 
@@ -763,7 +920,7 @@ Insert:
 (defvar *simplimit-factors* nil)
 ```
 
-### 4.19 `src/limit.lisp`, in or after `(defun simplimit (exp var val)`
+### 4.25 `src/limit.lisp`, in or after `(defun simplimit (exp var val)`
 
 **Replace** this block:
 
@@ -779,7 +936,7 @@ with:
        (simplimtimes (cdr exp))))
 ```
 
-### 4.20 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+### 4.26 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
 
 **Replace** this block:
 
@@ -794,7 +951,7 @@ with:
         (prod-varies nil))
 ```
 
-### 4.21 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+### 4.27 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
 
 **Replace** this block:
 
@@ -809,7 +966,7 @@ with:
                  prod-varies (or prod-varies (among var term))))
 ```
 
-### 4.22 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
+### 4.28 `src/limit.lisp`, in or after `(defun simplimtimes (exp)`
 
 **Replace** this block:
 
@@ -844,22 +1001,45 @@ with:
                     (t 0))))
 ```
 
-### 4.23 `src/rpart.lisp`, in or after `(defun risplit (l)`
+### 4.29 `src/rpart.lisp`, in or after `(defun absarg1 (arg)`
+
+**Replace** this block:
+
+```lisp
+	       (let ((fact (assume `(($notequal) ,arg 0))))
+	       (unwind-protect
+			(absarg arg)
+			(forget fact)))))
+```
+
+with:
+
+```lisp
+	       (let* ((pat `(($notequal) ,arg 0))
+		      (fact (assume pat)))
+	       (unwind-protect
+			(absarg arg)
+			;; Forget PAT, not FACT. For a constant ARG, FACT says
+			;; -ARG # 0, which FORGET splits into ARG # 0, a fact
+			;; that is not there.
+			(unless (atom fact) (forget pat))))))
+```
+
+### 4.30 `src/rpart.lisp`, in or after `(defun risplit (l)`
 
 **Insert** the code below right after this block:
 
 ```lisp
            ;; under its name, as csign takes it.
-           (cons l 0))
 ```
 
 Insert:
 
 ```lisp
+           (cons l 0))
           ((let ((test (safe-get (mop l) 'real-valued-test)))
              (and test (not (decl-complexp (mop l))) (funcall test l)))
            ;; A function that is real for these arguments, as csign finds.
-           (cons l 0))
 ```
 
 ## 5. Proposed test cases
@@ -1132,6 +1312,36 @@ block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
   forget(x > a),
   u);
 false$
+
+/* A fact whose constant factor only a numerical value signs:
+   9475230867899737^2 > 2*(67*10^14)^2, so a < 0 */
+block([a : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(a*x > 0),
+  u : [is(imagpart(elliptic_kc(1 - x)) = 0), csign(f(log(x)))],
+  forget(a*x > 0),
+  u);
+[false, complex]$
+
+/* A fact derived by a numerical sign from one with abs: x = -10, y = 0
+   satisfies the assumption */
+block([c : 67*10^14*sqrt(2) - 9475230867899737, u],
+  assume(c*abs(x) + y < 1),
+  u : csign(f(log(1 - c*x - y))),
+  forget(c*abs(x) + y < 1),
+  u);
+complex$
+
+/* cos of a real argument, nested 30 deep */
+block([w : x],
+  for i thru 30 do w : cos(w),
+  csign(f(w)));
+pnz$
+
+/* A fact assumed for a while about a constant of unknown sign goes again:
+   392 - 8*sqrt(2626) is about -17.96 */
+block([c : 392 - 8*sqrt(2626)],
+  [csign(f(sin(x + sqrt(c)))), facts()]);
+[complex, []]$
 ```
 
 **Modified**, `tests/rtest_abs.mac`, the two tests under `/* SF bug #2549: "function sqrt gives incorrect result" */`. There `z` is declared complex, so `f(z)` is not known to be real, and neither is `z(q)` or its derivative. Both old expectations simplify as if they were real, and both are wrong. With `f(z) = %i`, `sqrt(f(z)^2*conjugate(f(z))^2)` is `1`, but `abs(f(z))*sqrt(conjugate(f(z))^2)` is `%i`. With `z(q) = %i*q`, the derivative is `%i`, and the same happens. The expressions are now left alone. The comment saying "at least this result is not incorrect" holds for the new result.
@@ -1170,7 +1380,7 @@ New:
                              - jacobi_epsilon(subst(vals, u), subst(vals, m)))))],
 ```
 
-Run on a build of exactly this state: `rtest_sign`, `rtest_abs`, `rtest_elliptic`, `rtestconjugate`, `rtest_limit`, `rtest_limit_extra`, `rtest16`, `rtest_integrate`, `rtest_gamma`, `rtest_expintegral`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (7,527 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,952 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
+Run on a build of exactly this state: `rtest_sign`, `rtest_abs`, `rtest_elliptic`, `rtestconjugate`, `rtest_limit`, `rtest_limit_extra`, `rtest16`, `rtest_integrate`, `rtest_gamma`, `rtest_expintegral`, `rtest_limit_gruntz`, `rtest_maxmin`, `rtestsum`, `rtest_laplace` and `rtest_hypgeo` gave no unexpected errors (7,531 tests). The full suite, share tests included, on a build of the final state (all five handovers) gave 22,959 tests and failed only `share/stringproc/rtestprintf.mac` problem 38, which fails on master too.
 
 ## 6. Proposed Git commit message
 
@@ -1203,9 +1413,11 @@ argument is real, or in a function's real domain, is decided exactly,
 never from a numerical value, which can have the wrong sign after
 cancellation or be rounded to zero. Where nothing exact decides it, as
 for %pi - 3 > 0, the call counts as not known to be real. Facts that
-hold only for a numerical value, such as %pi = 3.141592653589793, which
-Maxima keeps for its constants, play no part in it, and log(x) - log(2)
-has the sign of x - 2 there only if both logarithms are real.
+hold only for a numerical value play no part in it: those Maxima keeps
+for its constants, such as %pi = 3.141592653589793, and those that
+assume() files with the help of one, as when assume(a*x > 0) files x > 0
+for a constant a that only a float value shows to be positive. log(x) -
+log(2) has the sign of x - 2 there only if both logarithms are real.
 
 limit(x*%i*a, x, inf) was infinity, which is wrong for a = 0. Now it
 asks whether a is zero, as limit(x*a, x, inf) asks for the sign of a,

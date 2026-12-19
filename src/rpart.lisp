@@ -572,10 +572,14 @@
 	   (setq arg arg1)
 	   (if implicit-real
 	       (progn (risplit-note-nonneg arg) (cons arg 0))
-	       (let ((fact (assume `(($notequal) ,arg 0))))
+	       (let* ((pat `(($notequal) ,arg 0))
+		      (fact (assume pat)))
 	       (unwind-protect
 			(absarg arg)
-			(forget fact)))))
+			;; Forget PAT, not FACT. For a constant ARG, FACT says
+			;; -ARG # 0, which FORGET splits into ARG # 0, a fact
+			;; that is not there.
+			(unless (atom fact) (forget pat))))))
 	  (t (absarg arg)))))
 
 ;;;	Main function
