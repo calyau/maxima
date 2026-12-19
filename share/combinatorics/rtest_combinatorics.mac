@@ -148,6 +148,34 @@ errcatch (perm_lex_rank ([]));
 perm_lex_rank ([1]);
 1;
 
+perm_lex_rank ([1, 2, 3, 4, 5, 6, 7]);
+1;
+
+perm_lex_rank ([7, 6, 5, 4, 3, 2, 1]);
+''(7!);
+
+(perms7_lexicographic: perms_lex (7),
+ which (e) := block ([l: lhs (e), x: rhs (e)],
+                     sublist_indices (l, lambda ([y], y = x)),
+                     if %% # [] then %%[1]),
+ 0);
+0;
+
+perm_lex_rank (P: [5, 4, 6, 3, 7, 1, 2]);
+''(which (perms7_lexicographic = P));
+
+perm_lex_rank (P: [3, 4, 1, 5, 2, 6, 7]);
+''(which (perms7_lexicographic = P));
+
+perm_lex_rank (P: [7, 3, 5, 1, 4, 6, 2]);
+''(which (perms7_lexicographic = P));
+
+perm_lex_rank (P: [2, 5, 4, 7, 3, 6, 1]);
+''(which (perms7_lexicographic = P));
+
+map (perm_lex_rank, perms7_lexicographic);
+''(makelist (i, i, 1, 7!));
+
 /* perm_lex_unrank(0, 0) triggers an invalid argument error; that seems OK. */
 errcatch (perm_lex_unrank (0, 0));
 [];
@@ -251,6 +279,18 @@ errcatch (perm_rank ([]));
 perm_rank ([1]);
 1;
 
+perm_rank ([1, 2, 3, 4, 5]);
+1;
+
+perm_rank ([1, 2, 3, 5, 4]);
+2;
+
+perm_rank ([1, 2, 5, 3, 4]);
+3;
+
+map (perm_rank, perms (5));
+''(makelist (i, i, 1, 5!));
+
 /* perm_unrank(0, 0) triggers an invalid argument error; that seems OK. */
 errcatch (perm_unrank (0, 0));
 [];
@@ -258,12 +298,60 @@ errcatch (perm_unrank (0, 0));
 perm_unrank (1, 1);
 [1];
 
+(perms7: perms (7), 0);
+0;
+
+(rr: [1, 2, 3, 1729, 5000, 7! - 2, 7! - 1, 7!],
+ map (lambda ([r], perm_unrank (7, r)), rr));
+''(makelist (perms7[r], r, rr));
+
 /* perms(0) triggers an invalid argument error; that seems OK. */
 errcatch (perms (0));
 [];
 
 perms (1);
 [[1]];
+
+perms (2);
+[[1, 2],
+ [2, 1]];
+
+perms (3);
+[[1, 2, 3], [1, 3, 2], [3, 1, 2],
+ [3, 2, 1], [2, 3, 1], [2, 1, 3]];
+
+perms (4);
+[
+ [1, 2, 3, 4],
+ [1, 2, 4, 3],
+ [1, 4, 2, 3],
+ [4, 1, 2, 3],
+
+ [4, 1, 3, 2],
+ [1, 4, 3, 2],
+ [1, 3, 4, 2],
+ [1, 3, 2, 4],
+
+ [3, 1, 2, 4],
+ [3, 1, 4, 2],
+ [3, 4, 1, 2],
+ [4, 3, 1, 2],
+
+ [4, 3, 2, 1],
+ [3, 4, 2, 1],
+ [3, 2, 4, 1],
+ [3, 2, 1, 4],
+
+ [2, 3, 1, 4],
+ [2, 3, 4, 1],
+ [2, 4, 3, 1],
+ [4, 2, 3, 1],
+
+ [4, 2, 1, 3],
+ [2, 4, 1, 3],
+ [2, 1, 4, 3],
+ [2, 1, 3, 4]
+ ];
 
 /* I wonder if perm_next([]) should trigger an invalid argument error;
  * I won't try to resolve that now.

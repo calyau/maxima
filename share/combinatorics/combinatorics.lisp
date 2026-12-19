@@ -168,6 +168,13 @@
     (or (and (integerp r) (>= r n1) (<= r n2))
         (merror (intl:gettext s) caller n1 n2 r))))
 
+;; probably want to call this anywhere an array permutation is needed
+(defun array-perm-from-list (pm)
+  (let ((pm-array (coerce (rest pm) 'vector)))
+    (dotimes (i (length pm-array))
+      (setf (aref pm-array i) (1- (aref pm-array i))))
+    pm-array))
+
 ;;; $permute permutes the elements of list (or set) lsm according
 ;;; to the permutation pm
 (defmfun $permute_list (pm lsm)
@@ -422,7 +429,8 @@
 ;;; $perm_lex_rank finds the position of the given permutation in
 ;;; the lexicographic ordering of permutations (from 1 to n!).
 ;;; Algorithm 2.15: from Kreher & Stinson (1999). Combinatorial Algorithms.
-(defmfun $perm_lex_rank (pm)
+
+(defmfun $perm_lex_rank_list (pm)
   (check-perm pm "perm_lex_rank") 
   (let ((r 1) (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to n do
@@ -431,6 +439,24 @@
               (when (> (nth i qm) (nth j qm))
                 (setf (nth i qm) (1- (nth i qm))))))
     r))
+
+(defmfun $perm_lex_rank_array (pm)
+  (check-perm-array pm "perm_lex_rank") 
+  (let ((r 0) (n (length pm)) (qm (copy-seq pm)))
+    (loop for j from 0 to (1- n) do
+         (incf r (* (aref qm j) (factorial (- n (1+ j)))))
+         (loop for i from (1+ j) to (1- n) do
+              (when (> (aref qm i) (aref qm j))
+                (setf (aref qm i) (1- (aref qm i))))))
+    r))
+
+#+nil (defmfun $perm_lex_rank (pm) ($perm_lex_rank_list pm))
+
+(defmfun $perm_lex_rank_via_perm_lex_rank_array (pm)
+  (let ((pm-array (array-perm-from-list pm)))
+    (1+ ($perm_lex_rank_array pm-array))))
+
+#-nil (defmfun $perm_lex_rank (pm) ($perm_lex_rank_via_perm_lex_rank_array pm))
 
 ;;; $perm_length finds the minimum number of adjacent transpositions
 ;;; necessary to write permutation p as a product of adjacent transpositions.
@@ -454,13 +480,6 @@
         (when (> (aref qm i) (aref qm j))
           (setf (aref qm i) (1- (aref qm i))))))
     d))
-
-;; probably want to call this anywhere an array permutation is needed
-(defun array-perm-from-list (pm)
-  (let ((pm-array (coerce (rest pm) 'vector)))
-    (dotimes (i (length pm-array))
-      (setf (aref pm-array i) (1- (aref pm-array i))))
-    pm-array))
 
 (defmfun $perm_length_via_perm_length_array (pm)
   (let ((pm-array (array-perm-from-list pm)))
@@ -633,7 +652,8 @@
 
 ;;; $perms returns a list of the permutations of order n
 ;;; in Trotter-Johnson ordering, using a simpler algorithm
-(defmfun $perms (n &optional r0 rf)
+
+(defmfun $perms_list (n &optional r0 rf)
   (check-pos-integer n "perms")
   (when r0 (check-integer-n1-n2 r0 1 (factorial n) "perms"))
   (when rf (check-integer-n1-n2 rf r0 (factorial n) "perms"))
@@ -654,18 +674,65 @@
                (push-array-mlist pa lpm))))
     `((mlist simp) ,@(nreverse lpm))))
 
+(defun array-1- (pa)
+  (dotimes (i (length pa)) (setf (aref pa i) (1- (aref pa i))))
+  pa)
+
+(defmfun $perms_array (n &optional r0 rf)
+  (check-pos-integer n "perms")
+  (when r0 (check-integer-n1-n2 r0 0 (1- (factorial n)) "perms"))
+  (when rf (check-integer-n1-n2 rf r0 (1- (factorial n)) "perms"))
+  (let*
+    ((pa (make-array n :element-type 'fixnum))
+     (n-perms (if (and r0 rf) (1+ (- rf r0)) (if r0 1 (factorial n))))
+     (lpm (make-array n-perms))
+     (j 0))
+    (if r0
+        (progn
+          (perm-unrank n r0 pa)
+          (setf (aref lpm j) (array-1- (copy-seq pa)))
+          (incf j)
+          (when rf
+            (loop for r from r0 to (- rf 1) do
+                 (array-adjacent-transposition pa (transposition-next n r))
+                 (setf (aref lpm j) (array-1- (copy-seq pa)))
+                 (incf j))))
+        (progn
+          (dotimes (i n) (setf (aref pa i) (1+ i)))
+          (setf (aref lpm j) (array-1- (copy-seq pa)))
+          (incf j)
+          (loop for r from 1 to (1- (factorial n)) do
+               (array-adjacent-transposition pa (transposition-next n r))
+               (setf (aref lpm j) (array-1- (copy-seq pa)))
+               (incf j))))
+    lpm))
+
+(defmfun $perms (n &optional r0 rf) ($perms_list n r0 rf))
+
 ;;; $perm_unrank finds the n-degree permutation with Trotter-Johnson rank r
-(defmfun $perm_unrank (n r)
+
+(defmfun $perm_unrank_list (n r)
   (check-pos-integer n "perm_unrank")
   (check-integer-n1-n2 r 1 (factorial n) "perm_unrank")
   (let ((pa (make-array n :element-type 'fixnum)))
     (perm-unrank n r pa)
     (concatenate 'list `((mlist simp)) pa)))
 
+(defmfun $perm_unrank_array (n r)
+  (check-pos-integer n "perm_unrank")
+  (check-integer-n1-n2 r 0 (1- (factorial n)) "perm_unrank")
+  (let ((pa (make-array n :element-type 'fixnum)))
+    (perm-unrank n (1+ r) pa)
+    (array-1- pa)
+    pa))
+
+(defmfun $perm_unrank (n r) ($perm_unrank_list n r))
+
 ;;; $perm_rank finds the position of the given permutation in
 ;;; the Trotter-Johnson ordering of permutations (from 1 to n!).
 ;;; Algorithm 2.17: from Kreher & Stinson (1999). Combinatorial Algorithms.
-(defmfun $perm_rank (pm)
+
+(defmfun $perm_rank_list (pm)
   (check-perm pm "perm_rank") 
   (let (i k (r 1) (n ($length pm)))
     (loop for j from 2 to n do
@@ -677,6 +744,27 @@
              (setq r (- (+ (* j r) 1) k))
              (setq r (+ (* j (1- r)) k))))
     r))
+
+(defmfun $perm_rank_array (pm)
+  (check-perm-array pm "perm_rank") 
+  (let (i k (r 1) (n (length pm)))
+    (loop for j from 2 to n do
+         (setq k 1 i 0)
+         (while (/= (1+ (aref pm i)) j)
+           (and (< (1+ (aref pm i)) j) (incf k))
+           (incf i))
+         (if (= (mod r 2) 1)
+             (setq r (- (+ (* j r) 1) k))
+             (setq r (+ (* j (1- r)) k))))
+    (1- r)))
+
+#+nil (defmfun $perm_rank (pm) ($perm_rank_list pm))
+
+(defmfun $perm_rank_via_perm_rank_array (pm)
+  (let ((pm-array (array-perm-from-list pm)))
+    (1+ ($perm_rank_array pm-array))))
+
+#-nil (defmfun $perm_rank (pm) ($perm_rank_via_perm_rank_array pm))
 
 ;;; perm-unrank returns the n-degree permutation in position r
 ;;; (from 1 to n!) in the Trotter-Johnson ordering of permutations.
