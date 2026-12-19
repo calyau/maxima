@@ -540,26 +540,6 @@
            (destructuring-bind (r . theta) (absarg1 base)
              (risplit-expt-general-form r theta alpha beta))))))))
 
-;; RISPLIT of the call L of %INTEGRATE, %DERIVATIVE, %LAPLACE or %SUM, which is
-;; linear in its first argument, by splitting that argument, or NIL. A
-;; derivative and an indefinite integral bind no variable. The other calls bind
-;; one, and the split holds when the limits of the sum or integral, or the
-;; parameter of the transform, are real. The variable then takes real values,
-;; integer ones in a sum from an integer, and BOUND-RESULT finds the split.
-(defun risplit-held (l)
-  (let* ((v (caddr l))
-         (others (cdddr l))
-         (ris (if (or (eq (caar l) '%derivative) (null others))
-                  (risplit (cadr l))
-                  (and (every #'real-arg-p others)
-                       (bound-result
-                        #'risplit (cadr l) v
-                        (and (eq (caar l) '%sum)
-                             (apparently-integer (car others))))))))
-    (and ris
-         (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
-               (simplify (list* (ncons (caar l)) (cdr ris) (cddr l)))))))
-
 (defun risplit-noun (l)
   (cons (simplify (list '(%realpart) l)) (simplify (list '(%imagpart) l))))
 
@@ -572,14 +552,10 @@
 	   (setq arg arg1)
 	   (if implicit-real
 	       (progn (risplit-note-nonneg arg) (cons arg 0))
-	       (let* ((pat `(($notequal) ,arg 0))
-		      (fact (assume pat)))
+	       (let ((fact (assume `(($notequal) ,arg 0))))
 	       (unwind-protect
 			(absarg arg)
-			;; Forget PAT, not FACT. For a constant ARG, FACT says
-			;; -ARG # 0, which FORGET splits into ARG # 0, a fact
-			;; that is not there.
-			(unless (atom fact) (forget pat))))))
+			(forget fact)))))
 	  (t (absarg arg)))))
 
 ;;;	Main function
@@ -607,7 +583,10 @@
 	  ((eq (caar l) 'bigfloat) (cons l 0)) ;All numbers are real.
 	  ((and (member (caar l) '(%integrate %derivative %laplace %sum) :test #'eq)
 		(freel (cddr l) '$%i)
-		(risplit-held l)))
+		(every #'real-arg-p (cdddr l)))
+	   (let ((ris (risplit (cadr l))))
+	     (cons (simplify (list* (ncons (caar l)) (car ris) (cddr l)))
+		   (simplify (list* (ncons (caar l)) (cdr ris) (cddr l))))))
           ((eq (caar l) '$conjugate)
            (cons (simplify (list '(%realpart) (cadr l)))
                  (mul -1 (simplify (list '(%imagpart) (cadr l))))))
@@ -721,6 +700,12 @@
          (when (freeof '$conjugate conjugate)
            (cons (mul (div 1 2) (add conjugate l))
                  (mul (div 1 2) '$%i (sub conjugate l)))))))
+;;; A MAJOR ASSUMPTION:
+;;;  All random functions are pure real, regardless of argument.
+;;;  This is evidently assumed by some of the integration functions.
+;;;  Perhaps the best compromise is to return 'realpart/'imagpart
+;;;   under the control of a switch set by the integrators.  First
+;;;   all such dependencies must be found in the integ
 	  ((and rp-polylogp (mqapplyp l) (eq (subfunname l) '$li))
 	   (when *risplit-noting* (setq *risplit-assumed* t))
 	   (cons l 0))

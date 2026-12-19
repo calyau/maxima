@@ -738,11 +738,8 @@
     (putprop dat con 'con))
   dat)
 
-;; Whether the datum F is in a context that is active. An approximate fact
-;; is in none while *EXACT-SIGNS* is true.
 (defun cntp (f)
-  (cond ((and *exact-signs* (zl-get f 'approximate)) nil)
-	((not (setq f (sel f con))))
+  (cond ((not (setq f (sel f con))))
 	((setq f (zl-get f 'cmark))
 	 (> f 0))))
 

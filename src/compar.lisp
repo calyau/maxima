@@ -624,7 +624,6 @@
               (learn-abs pat flag)))
         ;; Check for constant expression in pattern.
         ((and (not limitp)
-              (not *exact-signs*)
               (learn-numer pat flag)))
 	((zl-get (caar pat) (if flag 'learn 'unlearn))
 	 (funcall (zl-get (caar pat) (if flag 'learn 'unlearn)) pat))
@@ -644,7 +643,7 @@
 ;;; then learn x<a and -x<a too, as derived facts.
 
 (defun learn-abs (pat flag)
-  (let (tmp pats approximate)
+  (let (tmp pats)
     (when (and (isinop pat 'mabs)
                ;; Check the sign of a only when learning: It may be unknown by
                ;; the time of unlearning, which removes only derived facts.
@@ -661,17 +660,13 @@
                ;; the larger side, as for abs(x) + c < a or k*abs(x) < a with
                ;; k > 0, but not for 2 - abs(x) < 1, that is abs(x) > 1. Use
                ;; CSIGN, as the replacement can make the difference complex.
-               ;; Test this only when learning, too. The derived facts are
-               ;; approximate if only a numerical value decides the test.
+               ;; Test this only when learning, too.
                (or (not flag)
-                   (let* ((d (if (member (caar pat) '(mlessp mleqp))
-                                 (sub (cadr pat) (caddr pat))
-                                 (sub (caddr pat) (cadr pat))))
-                          (s (sub d ($substitute (neg tmp) tmp d))))
-                     (or (member (let ((*exact-signs* t)) ($csign s))
-                                 '($pos $pz $zero))
-                         (and (member ($csign s) '($pos $pz $zero))
-                              (setq approximate t)))))
+                   (let ((d (if (member (caar pat) '(mlessp mleqp))
+                                (sub (cadr pat) (caddr pat))
+                                (sub (caddr pat) (cadr pat)))))
+                     (member ($csign (sub d ($substitute (neg tmp) tmp d)))
+                             '($pos $pz $zero))))
                (setq pats (list ($substitute (cadr tmp) tmp pat)
                                 ($substitute (mul -1 (cadr tmp)) tmp pat)))
                ;; abs(x) < a holds iff x < a and -x < a both hold, so learn
@@ -683,8 +678,7 @@
                    (every #'(lambda (p)
                               (eq t (mevalp2 p (caar p) (cadr p) (caddr p))))
                           pats)))
-      (let ((*derived-fact* t)
-            (*approximate-fact* (or *approximate-fact* approximate)))
+      (let ((*derived-fact* t))
         (dolist (p pats)                ; learn additional facts
           (learn p flag))))
     nil))
@@ -726,7 +720,7 @@
     (when (and (not (alike (cdr pat) (cdr patnew)))
                (or (not (mnump (cadr patnew)))    ; not both sides of the
                    (not (mnump (caddr patnew))))) ; relation can be number
-      (let ((*derived-fact* t) (*approximate-fact* t))
+      (let ((*derived-fact* t))
         (learn patnew flag)))           ; learn additional fact
     nil))
 
@@ -1495,7 +1489,6 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (prog (dum exp)
      (setq dum (constp x) exp x)
      (cond ((or (numberp x) (ratnump x)))
-	   (*exact-signs*)
 	   ((eq dum 'bigfloat)
 	    (if (prog2 (setq dum ($bfloat x)) ($bfloatp dum))
 		(setq exp dum)))
@@ -1654,8 +1647,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
                        lo-incl (and lo-incl (cadr tlo))
                        hi (and hi thi (add hi (mul k (car thi))))
                        hi-incl (and hi-incl (cadr thi)))))
-              ((and (constp term)
-                    (or (real-arg-p term) (zerop1 ($imagpart term))))
+              ((and (constp term) (zerop1 ($imagpart term)))
                (setq lo (and lo (add lo term))
                      hi (and hi (add hi term))))
               (t
@@ -1713,132 +1705,45 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
           (setq sign '$complex minus nil evens nil odds (ncons x)))
 	(t
 	 (dcompare x 0)
-	 (cond ((and *complexsign*
-		     (member sign '($pnz $pn))
-		     (not (atom x))
-		     (not (real-call-p x)))
-		;; The facts leave open whether the call is real, and nothing
-		;; shows that it is.
-		(setq sign '$complex minus nil evens nil odds (ncons x)))
-	       (t
-		(if (and $assume_pos
-			 (member sign '($pnz $pz $pn) :test #'eq)
-			 (if $assume_pos_pred
-			     (let ((*x* x))
-			       (declare (special *x*))
-			       (is '(($assume_pos_pred) *x*)))
-			     (mapatom x)))
-		    (setq sign '$pos))
-		(setq minus nil evens nil
-		      odds (if (not (member sign '($pos $neg $zero) :test #'eq))
-			       (ncons x)))))))))
+	 (if (and $assume_pos
+		  (member sign '($pnz $pz $pn) :test #'eq)
+		  (if $assume_pos_pred
+		      (let ((*x* x))
+			(declare (special *x*))
+			(is '(($assume_pos_pred) *x*)))
+		      (mapatom x)))
+	     (setq sign '$pos))
+	 (setq minus nil evens nil
+	       odds (if (not (member sign '($pos $neg $zero) :test #'eq))
+			(ncons x)))
+	 ;; In complex mode a call is complex if the facts leave its sign open
+	 ;; and nothing shows that it is real.
+	 (when (and *complexsign*
+		    (member sign '($pnz $pn))
+		    (not (atom x))
+		    (not (real-call-p x)))
+	   (setq sign '$complex))))))
 
-;; While REAL-CALL-P runs, tables of what COMPLEX-MODE-SIGN and REAL-ARG-P
-;; have found, keyed by EQ, so that a subexpression shared by the arguments of
-;; several calls is looked at once.
-(defvar *sign-memo* nil)
-(defvar *real-memo* nil)
-
-;; The sign of E in Complex Mode, which tells whether E is real. An error gives
-;; $COMPLEX. The sign of a constant comes from its form only, by *EXACT-SIGNS*.
-;; A numerical value can have the wrong sign, after cancellation, or be rounded
-;; to zero or to a real value, and that would decide whether E is real or in a
-;; function's real domain.
-(defun complex-mode-sign (e)
-  (multiple-value-bind (memo found)
-      (if *sign-memo* (gethash e *sign-memo*) (values nil nil))
-    (if found
-        memo
-        (let ((sgn (let ((*complexsign* t) ($errormsg nil)
-                         (*exact-signs* t))
-                     (or (car (errcatch (sign* e))) '$complex))))
-          (when *sign-memo*
-            (setf (gethash e *sign-memo*) sgn))
-          sgn))))
-
-;; Whether the argument A of a function call is real as far as Complex Mode
-;; can tell. An atom that has no sign, such as a string, and und and ind are
-;; left to the function. A call that SIGN hands to SIGN-ANY is decided as
-;; SIGN-ANY decides it, without the work of taking its sign, and a call of
-;; sin or cos as REAL-SIN/COS-P decides it. Any other expression is real if its
-;; sign says so.
-(defun real-arg-p (a)
-  (cond ((atom a)
-         (or (not (symbolp a))
-             (member a '($und $ind))
-             (not (member (complex-mode-sign a) '($complex $imaginary)))))
-        ((sign-any-call-p a)
-         (multiple-value-bind (memo found)
-             (if *real-memo* (gethash a *real-memo*) (values nil nil))
-           (if found
-               memo
-               (let ((real (real-sign-any-call-p a)))
-                 (when *real-memo*
-                   (setf (gethash a *real-memo*) real))
-                 real))))
-        ((member (caar a) '(%sin %cos))
-         (if *real-memo*
-             (real-sin/cos-p a)
-             (let ((*sign-memo* (make-hash-table :test 'eq))
-                   (*real-memo* (make-hash-table :test 'eq)))
-               (real-sin/cos-p a))))
-        (t (not (member (complex-mode-sign a) '($complex $imaginary))))))
-
-;; Whether the call A of sin or cos is real in Complex Mode. It is for a real
-;; argument, which takes far less work to find than the sign of A, which
-;; compares the argument with multiples of %pi. Otherwise the sign decides.
-(defun real-sin/cos-p (a)
-  (multiple-value-bind (memo found) (gethash a *real-memo*)
-    (if found
-        memo
-        (setf (gethash a *real-memo*)
-              (or (real-call-p-1 a)
-                  (not (member (complex-mode-sign a)
-                               '($complex $imaginary))))))))
-
-;; Whether SIGN takes the sign of the expression X, not an atom, in SIGN-ANY.
-(defun sign-any-call-p (x)
-  (and (not (mnump x))
-       (not (specrepp x))
-       (symbolp (caar x))
-       (not (get (caar x) 'sign-function))
-       (not (and ($subvarp (mop x)) (get (mop (mop x)) 'sign-function)))
-       (not (kind-any-of (caar x) '($posfun $oddfun)))))
-
-;; Whether the call X, which SIGN-ANY signs, is real in Complex Mode. A
-;; declaration decides first, then REAL-CALL-P, then the facts, as in SIGN-ANY.
-;; A numerical value of the call never decides.
-(defun real-sign-any-call-p (x)
-  (let ((op (if (mqapplyp x) (subfunname x) (caar x))))
-    (cond ((decl-complex-kind op) nil)
-          ((real-call-p-1 x) t)
-          (t (member (dcomp x 0) '($pos $neg $zero $pz $nz))))))
-
-(defun pos-arg-p (a)
-  (eq (complex-mode-sign a) '$pos))
-
-(defun nonneg-arg-p (a)
-  (member (complex-mode-sign a) '($pos $pz $zero)))
-
-(defun pos-integer-arg-p (a)
-  (and (maxima-integerp a) (pos-arg-p a)))
+;; While the outermost REAL-CALL-P runs, what it has found for each call, keyed
+;; by EQ. Without it, csign would look at the calls in an expression such as
+;; f(f(f(x) + 1) + 1) exponentially often.
+(defvar *real-call-memo* nil)
 
 ;; Whether the call X of a function, or of a subscripted function, is real as
-;; far as Maxima can tell. A function declared real, or with the REAL-VALUED
+;; far as csign can tell. A function declared real, or with the REAL-VALUED
 ;; property, is real for every argument, one declared complex for none, and
-;; one with the REAL-VALUED-TEST property where its test says so, for a call
-;; that is not subscripted. Any other function is taken to be real for real
-;; arguments, as undeclared functions are, but not for others. A subscripted
-;; variable is real. A call that binds a variable, such as
-;; 'integrate(f(x), x, a, b), is decided by REAL-DUMMY-CALL-P. CSIGN,
-;; RECTFORM and CONJUGATE all decide by this. The outermost call binds
-;; *SIGN-MEMO* and *REAL-MEMO*.
+;; one with the REAL-VALUED-TEST property where its test says so. Any other
+;; function is real for real arguments, as csign takes an undeclared variable
+;; to be real. A subscripted variable is real. CSIGN, RECTFORM and CONJUGATE
+;; all decide by this.
 (defun real-call-p (x)
-  (if *sign-memo*
-      (real-call-p-1 x)
-      (let ((*sign-memo* (make-hash-table :test 'eq))
-            (*real-memo* (make-hash-table :test 'eq)))
-        (real-call-p-1 x))))
+  (if *real-call-memo*
+      (multiple-value-bind (real found) (gethash x *real-call-memo*)
+        (if found
+            real
+            (setf (gethash x *real-call-memo*) (real-call-p-1 x))))
+      (let ((*real-call-memo* (make-hash-table :test 'eq)))
+        (real-call-p x))))
 
 (defun real-call-p-1 (x)
   (let* ((subfunp (mqapplyp x))
@@ -1850,86 +1755,35 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
            t)
           ((and (symbolp op) (decl-complexp op))
            nil)
-          ((member op dummy-variable-operators)
-           (real-dummy-call-p x))
           (test (funcall test x))
           (t (every #'real-arg-p
                     (if subfunp
                         (append (subfunsubs x) (subfunargs x))
                         (cdr x)))))))
 
-;; Whether the call X of an operator that binds a variable, such as
-;; 'integrate(f(x), x, a, b) or 'at(f(x), x = a), is real: whether its
-;; arguments are real for any value the variable takes. Facts about a variable
-;; of the same name say nothing about those values, so the test takes the body
-;; with the variable replaced by a new one and leaves out the places that name
-;; it. The other arguments, such as the limits, must be real, and then the
-;; variable is real, and an integer in a sum or product from an integer, as
-;; APPARENTLY-INTEGER finds it. An indefinite integral binds no variable.
-(defun real-dummy-call-p (x)
-  (let ((op (caar x))
-        (args (cdr x)))
-    (cond ((and (eq op '%integrate) (null (cddr args)))
-           (every #'real-arg-p args))
-          ((eq op '%at)
-           (let* ((eqs (if ($listp (cadr args)) (cdadr args) (list (cadr args))))
-                  (vars (mapcar #'(lambda (e) (and (mequalp e) (cadr e))) eqs))
-                  (body (car args)))
-             (and (every #'(lambda (v) (and v (symbolp v))) vars)
-                  (every #'real-arg-p (mapcar #'caddr eqs))
-                  (progn
-                    (dolist (v vars)
-                      (setq body (maxima-substitute (gensym) v body)))
-                    (real-arg-p body)))))
-          (t
-           (and (symbolp (cadr args))
-                (not (get (cadr args) 'sysconst))
-                (every #'real-arg-p (cddr args))
-                (call-with-bound-variable
-                 #'real-arg-p (car args) (cadr args)
-                 (and (member op '(%sum %product))
-                      (apparently-integer (caddr args)))))))))
+;; The csign of E, or $COMPLEX if taking it signals an error.
+(defun complex-mode-sign (e)
+  (let (($errormsg nil))
+    (or (car (errcatch ($csign e))) '$complex)))
 
-;; FN of BODY, in which the symbol V is bound and takes real values, integer
-;; ones if INTEGERP. Facts about a variable of the same name say nothing about
-;; the values V takes, so FN gets BODY with V replaced by a new variable of the
-;; same name, in a context of its own, which has no facts but that one, and V
-;; goes back into the result without simplification, which would apply them
-;; again.
-(defun call-with-bound-variable (fn body v &optional integerp)
-  (let ((g (make-symbol (symbol-name v))))
-    (subst v g
-           (with-new-context (context)
-             (when integerp
-               (mkind g '$integer))
-             (funcall fn (maxima-substitute g v body))))))
+(defun real-arg-p (a)
+  (not (member (complex-mode-sign a) '($complex $imaginary))))
 
-;; FN of BODY as CALL-WITH-BOUND-VARIABLE finds it, for a result that goes back
-;; into an expression, or NIL. Simplifying the expression later sees V again,
-;; with whatever facts, declarations and properties it has, and could undo
-;; what the new variable gave. So there is a result only for a variable V that
-;; can be bound and has no properties, and that no fact mentions.
-(defun bound-result (fn body v integerp)
-  (and (symbolp v)
-       v
-       (not (get v 'sysconst))
-       (null (get v 'mprops))
-       (not (fact-mentions-p v))
-       (call-with-bound-variable fn body v integerp)))
+(defun pos-arg-p (a)
+  (eq (complex-mode-sign a) '$pos))
 
-;; Whether the fact database has a fact about the symbol V, or about an
-;; expression in which V occurs, in any context.
-(defun fact-mentions-p (v)
-  (or (get v 'data)
-      (some #'(lambda (node) (not (freeof v (car node)))) dobjects)))
+(defun nonneg-arg-p (a)
+  (member (complex-mode-sign a) '($pos $pz $zero)))
+
+(defun pos-integer-arg-p (a)
+  (and (maxima-integerp a) (pos-arg-p a)))
 
 ;; The REAL-VALUED-TEST property of a function that is real for some real
 ;; arguments but not for all: a function of the call that returns T when the
-;; arguments lie where the function is known to be real, apart from poles and
-;; other points where it is undefined, else NIL. It says nothing about the
-;; sign. REAL-CALL-P and SIMP-CONJUGATE read it.
-;; A function whose real domain has no simple test is declared complex
-;; instead, among the kind declarations at the end of this file.
+;; arguments lie where the function is known to be real, else NIL. It says
+;; nothing about the sign. A function whose real domain has no simple test is
+;; declared complex instead, among the kind declarations at the end of this
+;; file.
 (defun real-if-last-arg-nonneg (e)
   (nonneg-arg-p (car (last e))))
 
@@ -1948,13 +1802,6 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
     (and (real-arg-p a)
          (every #'real-arg-p zs)
          (or (pos-integer-arg-p a) (every #'nonneg-arg-p zs)))))
-
-;; Whether 1 - K*sin(t)^2, under the integral of an elliptic integral with
-;; amplitude PHI, stays nonnegative for t from 0 to PHI because |PHI| <= %pi/2
-;; and K*sin(PHI)^2 <= 1.
-(defun sin-squared-bounded-p (k phi)
-  (and (nonneg-arg-p (sub (div '$%pi 2) (take '(mabs) phi)))
-       (nonneg-arg-p (sub 1 (mul k (power (take '(%sin) phi) 2))))))
 
 ;; beta_incomplete(a, b, z) is real for real a and b and z in [0, 1], below 0
 ;; when a is a positive integer, and above 1 when b is one.
@@ -1999,22 +1846,16 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
    (list '%elliptic_kc #'(lambda (e) (pos-arg-p (sub 1 (cadr e)))))
    (list '%elliptic_ec #'(lambda (e) (nonneg-arg-p (sub 1 (cadr e)))))
    (list '%elliptic_f
-         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
-                         (and (real-arg-p phi)
-                              (or (pos-arg-p (sub 1 m))
-                                  (sin-squared-bounded-p m phi))))))
+         #'(lambda (e) (and (real-arg-p (cadr e))
+                            (pos-arg-p (sub 1 (caddr e))))))
    (list '%elliptic_e
-         #'(lambda (e) (destructuring-bind (phi m) (cdr e)
-                         (and (real-arg-p phi)
-                              (or (nonneg-arg-p (sub 1 m))
-                                  (sin-squared-bounded-p m phi))))))
+         #'(lambda (e) (and (real-arg-p (cadr e))
+                            (nonneg-arg-p (sub 1 (caddr e))))))
    (list '%elliptic_pi
          #'(lambda (e) (destructuring-bind (n phi m) (cdr e)
                          (and (real-arg-p phi)
-                              (or (pos-arg-p (sub 1 n))
-                                  (sin-squared-bounded-p n phi))
-                              (or (pos-arg-p (sub 1 m))
-                                  (sin-squared-bounded-p m phi))))))
+                              (pos-arg-p (sub 1 n))
+                              (pos-arg-p (sub 1 m))))))
    (list '%jacobi_theta
          #'(lambda (e) (destructuring-bind (j z q) (cdr e)
                          (and (real-arg-p j)
@@ -2104,14 +1945,6 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 	((strongp sign s))
 	(t (setq sign s evens e odds o minus m))))
 
-;; Whether SIGNDIFF may compare the values in L as real numbers. Where
-;; COMPLEX-MODE-SIGN decides whether something is real, they must be known to
-;; be real: log(x) - log(2) has the sign of x - 2 only where log(x) is real,
-;; and abs(z) - z is not real for z = %i.
-(defun signdiff-real-p (&rest l)
-  (or (not (and *complexsign* *exact-signs*))
-      (every #'real-arg-p l)))
-
 (defun signdiff (x)
   (setq sign '$pnz)
   (let ((swapped nil) (retval))
@@ -2132,26 +1965,22 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
           (cond ((or (equal rhs 0) (mplusp lhs)) nil)
                 ((and (not (mnump rhs))
                       (member (constp rhs) '(numer symbol) :test #'eq)
-                      (not *exact-signs*)
                       (numberp (setq dum (numer rhs)))
                       (prog2 (setq rhs dum) nil)))
                 ((mplusp rhs) nil)
                 ((and (dcompare lhs rhs) (member sign '($pos $neg $zero) :test #'eq)))
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
-                      (kindp (caar lhs) '$increasing)
-                      (signdiff-real-p lhs rhs))
+                      (kindp (caar lhs) '$increasing))
                  (sign (sub (cadr lhs) (cadr rhs)))
                  t)
                 ((and (not (atom lhs)) (not (atom rhs))
                       (eq (caar lhs) (caar rhs))
-                      (kindp (caar lhs) '$decreasing)
-                      (signdiff-real-p lhs rhs))
+                      (kindp (caar lhs) '$decreasing))
                  (sign (sub (cadr rhs) (cadr lhs)))
                  t)
                 ((and (not (atom lhs)) (eq (caar lhs) 'mabs)
-                      (alike1 (cadr lhs) rhs)
-                      (signdiff-real-p rhs))
+                      (alike1 (cadr lhs) rhs))
                  (setq sign '$pz minus nil odds nil evens nil) t)
                 ((signdiff-special lhs rhs))))))
     ;; ODDS, EVENS and MINUS describe the swapped difference, so MINUS flips
@@ -2862,8 +2691,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun sign-sin (e) ; e = sin(x)
      (let ((x (cadr e)) (y 0))
        ;; When *complexsign* is true, find the rectangular form of 
-       ;; the argument to sin, unless it is known to be real.
-       (when (and *complexsign* (not (real-arg-p x)))
+       ;; the argument to sin.
+       (when *complexsign*
           (setq x (risplit x))
           (setq y (cdr x)
                 x (car x)))
@@ -2899,8 +2728,8 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 (defun sign-cos (e) ; e = cos(x)
      (let ((x (cadr e)) (y 0))
        ;; When *complexsign* is true, find the rectangular form of 
-       ;; the argument to cos, unless it is known to be real.
-       (when (and *complexsign* (not (real-arg-p x)))
+       ;; the argument to cos.
+       (when *complexsign* 
           (setq x (risplit x))
           (setq y (cdr x)
                 x (car x)))
@@ -3649,49 +3478,27 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
         (push+sto (sel x +labs) meet)
         nil)))))))
 
-;; Call FORMS with LHS and RHS bound to the splitting of X by SPLIT, as
-;; WITH-COMPSPLT does. The facts that FORMS learn are approximate if the split
-;; is (NUMERICAL-SPLIT-P).
-(defmacro with-fact-split ((lhs rhs x &optional (split 'compsplt)) &body forms)
-  (let ((v (gensym)))
-    `(let ((,v ,x))
-       (multiple-value-bind (,lhs ,rhs) (,split ,v)
-         (let ((*approximate-fact*
-                (or *approximate-fact*
-                    (numerical-split-p #',split ,v ,lhs ,rhs))))
-           ,@forms)))))
-
-;; Whether SPLIT split X into LHS and RHS by a sign that only a numerical value
-;; decides, as SPLITPROD does when it cancels a constant factor: whether the
-;; split differs where the signs of constants are exact.
-(defun numerical-split-p (split x lhs rhs)
-  (and (not *exact-signs*)
-       (multiple-value-bind (l r)
-           (let ((*exact-signs* t))
-             (funcall split x))
-         (not (and (alike1 l lhs) (alike1 r rhs))))))
-
 (defun daddgr (flag x)
-  (with-fact-split (lhs rhs x)
+  (with-compsplt (lhs rhs x)
     (mdata flag 'mgrp lhs rhs)
     (if (or (mnump lhs) (constant lhs))
         (list '(mlessp) rhs lhs)
         (list '(mgreaterp) lhs rhs))))
 
 (defun daddgq (flag x)
-  (with-fact-split (lhs rhs x)
+  (with-compsplt (lhs rhs x)
     (mdata flag 'mgqp lhs rhs)
     (if (or (mnump lhs) (constant lhs))
         (list '(mleqp) rhs lhs)
         (list '(mgeqp) lhs rhs))))
 
 (defun daddeq (flag x)
-  (with-fact-split (lhs rhs x compsplt-eq)
+  (with-compsplt-eq (lhs rhs x)
     (mdata flag 'meqp lhs rhs)
     (list '($equal) lhs rhs)))
 
 (defun daddnq (flag x)
-  (with-fact-split (lhs rhs x compsplt-eq)
+  (with-compsplt-eq (lhs rhs x)
     (cond ((and (mtimesp lhs) (equal rhs 0))
            ;; A product is non-zero iff all factors are non-zero, so learn that
            ;; all factors are non-zero. Always learn, but unlearn only if ALL
@@ -3778,7 +3585,6 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
   (let ((f (datum (list r x y))))
     (cntxt f context)
     (when *derived-fact* (putprop f t 'derived))
-    (when *approximate-fact* (putprop f t 'approximate))
     (addf f x)
     (addf f y)))
 
@@ -4020,12 +3826,7 @@ TDNEG TDZERO TDPN) to store it, and also sets SIGN."
 
 (defun initialize-numeric-constant (c)
   (let ((context '$global) (%initiallearnflag t))
-    ;; C equals its numerical value only approximately, and signs ignore that
-    ;; fact while *EXACT-SIGNS* is true. Every constant in
-    ;; *BUILTIN-NUMERIC-CONSTANTS* is positive.
-    (let ((*approximate-fact* t))
-      (learn `((mequal) ,c ,(mget c '$numer)) t))
-    (learn `((mgreaterp) ,c 0) t)))
+    (learn `((mequal) ,c ,(mget c '$numer)) t)))
 
 (defun initialize-zeroab (c)
   "Adds database assumptions for $zeroa and $zerob to the global context"

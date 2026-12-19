@@ -270,31 +270,14 @@
            (list '($conjugate simp) (power x p))))))
 
 (defun conjugate-sum (e)
-  (let ((c (conjugate-bound e)))
-    (if c
-      (take '(%sum) c (second e) (third e) (fourth e))
-      (let ((s (simplifya (cons '(%sum) e) t)))
-        (if (and (not (atom s)) (eq (caar s) '%sum) (real-call-p s))
-          s
-          (list '($conjugate simp) s))))))
+  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
+    (take '(%sum) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%sum) e) t))))
 
 (defun conjugate-product (e)
-  (let ((c (conjugate-bound e)))
-    (if c
-      (take '(%product) c (second e) (third e) (fourth e))
-      (let ((s (simplifya (cons '(%product) e) t)))
-        (if (and (not (atom s)) (eq (caar s) '%product) (real-call-p s))
-          s
-          (list '($conjugate simp) s))))))
-
-;; The conjugate of the body of the sum or product whose arguments are E, or
-;; NIL. Its limits must be real, and its variable takes real values from the
-;; lower limit on, integer ones from an integer, as BOUND-RESULT finds it.
-(defun conjugate-bound (e)
-  (and (real-arg-p (third e))
-       (real-arg-p (fourth e))
-       (bound-result #'(lambda (b) (take '($conjugate) b)) (first e) (second e)
-                     (apparently-integer (third e)))))
+  (if (and ($featurep (third e) '$real) ($featurep (fourth e) '$real)) 
+    (take '(%product) (take '($conjugate) (first e)) (second e) (third e) (fourth e))
+    (list '($conjugate simp) (simplifya (cons '(%product) e) t))))
 
 (defun conjugate-asin (x)
   (setq x (car x))
@@ -526,8 +509,7 @@
 
 	((and (symbolp (mop e)) (get (mop e) 'real-valued)) e)
 
-	((let ((test (safe-get (mop e) 'real-valued-test)))
-	   (and test (not (decl-complexp (mop e))) (funcall test e)))
+	((and (safe-get (mop e) 'real-valued-test) (real-call-p e))
 	 ;; A function that is real for these arguments, as csign finds.
 	 e)
 

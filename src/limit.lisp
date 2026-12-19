@@ -2573,11 +2573,6 @@ ignoring dummy variables and array indices."
 	 (or (equal 1. bl) (equal bl -1.)))
 	(t (equal (getsignl (m1- `((mabs) ,bl))) 0))))
 
-;; While SIMPLIMIT takes the limit of a product, the list of its factors. Only
-;; then are the terms that SIMPLIMTIMES gets the factors of the expression
-;; itself, not limits taken already, as LIMIT2 passes them.
-(defvar *simplimit-factors* nil)
-
 (defun simplimit (exp var val)
  (let ((*preserve-direction* t) (op nil))
   (cond
@@ -2628,9 +2623,7 @@ ignoring dummy variables and array indices."
     ;; to rootscontract takes care of this case, almost surely there are
     ;; many other limit problems that need more than rootscontract.
     ((mplusp exp) (let (($rootsconmode nil)) ($rootscontract (simplimplus exp))))
-    ((mtimesp exp)
-     (let ((*simplimit-factors* (cdr exp)))
-       (simplimtimes (cdr exp))))
+    ((mtimesp exp)  (simplimtimes (cdr exp)))
     ((mexptp exp)  (simplimexpt (cadr exp) (caddr exp)
 				(limit (cadr exp) var val 'think)
 				(limit (caddr exp) var val 'think)))
@@ -2688,8 +2681,7 @@ ignoring dummy variables and array indices."
 
   (let ((prod 1) (num 1) (denom 1)
         (zf nil) (ind-flag nil) (inf-type nil)
-        (constant-zero nil) (constant-infty nil) (ind-prod 1)
-        (prod-varies nil))
+        (constant-zero nil) (constant-infty nil) (ind-prod 1))
     (dolist (term exp)
       (let* ((loginprod? (involve term '(%log)))
              (y (catch 'lip? (limit term var val 'think))))
@@ -2717,8 +2709,7 @@ ignoring dummy variables and array indices."
           ;; If the limit is not some form of infinity or
           ;; undefined/indeterminate.
           ((not (member y '($inf $minf $infinity $ind $und) :test #'eq))
-           (setq prod (m* prod y)
-                 prod-varies (or prod-varies (among var term))))
+           (setq prod (m* prod y)))
 
           ((eq y '$und) (return-from simplimtimes '$und))
           ((eq y '$ind)
@@ -2801,25 +2792,10 @@ ignoring dummy variables and array indices."
             ;; '$PN does not admit zero, so the product diverges whichever sign
             ;; it has. The exclusion of '$PN matters, because CSIGN answers '$PN
             ;; for (-1)^a, whose imaginary part is not provably nonzero.
-            ;; CSIGN answers T for any PROD with %i outside abs(), which says
-            ;; nothing about zero either: %i*a vanishes for a = 0. Declining
-            ;; can leave such a limit unevaluated, so on the second try of
-            ;; $LIMIT, which may ask (*GETSIGNL-ASKSIGN-OK*), ask whether PROD
-            ;; vanishes. If it does, the product vanishes when EXP holds the
-            ;; factors of the expression itself and all those in PROD are free
-            ;; of VAR. Else decline: the terms may be limits of an expression
-            ;; that does not vanish, as for %i*(a+x)/x as x -> 0.
-            (let ((sgn (csign prod)))
-              (cond ((not (and (member sgn '($pnz $pz $nz t))
-                               (not (eq t (mnqp 0 ($imagpart prod))))))
-                     '$infinity)
-                    ((or (not (eq sgn t)) (not *getsignl-asksign-ok*))
-                     (throw 'limit t))
-                    ((not (eq ($asksign (take '(mabs) prod)) '$zero))
-                     '$infinity)
-                    ((or prod-varies (not (eq exp *simplimit-factors*)))
-                     (throw 'limit t))
-                    (t 0))))
+            (if (and (member (csign prod) '($pnz $pz $nz))
+                     (not (eq t (mnqp 0 ($imagpart prod)))))
+              (throw 'limit t)
+              '$infinity))
            ; sign is '$zero, $pnz, $pz, etc
            (t (throw 'limit t)))))
       ;; Both zeros and infinities
