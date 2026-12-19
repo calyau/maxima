@@ -1026,6 +1026,8 @@ ignoring dummy variables and array indices."
 	      (return ans))
 	     ((and (not (infinityp val)) (setq ans (simplimsubst val exp)))
 	      (return ans))
+	     ((setq ans (limit-root-on-cut exp var val))
+	      (return ans))
 	     (t nil))
 ;;;NUMDEN* => (values numerator denominator)
        (multiple-value-bind (n dn)
@@ -1041,6 +1043,23 @@ ignoring dummy variables and array indices."
                 (throw 'lhospital nil)))
          (return (limit2 n dn var val))))))
 
+
+;; When EXP is a root B^R, with R a rational number other than an integer and
+;; the limit of B a finite point on the negative real axis, the limit of EXP
+;; depends on the side from which B approaches the branch cut. NUMDEN* would
+;; split EXP into factors whose limits lose that side, so let SIMPLIMEXPT
+;; decide it from the imaginary part of B. Return NIL for any other EXP, and
+;; when SIMPLIMEXPT cannot tell the side.
+(defun limit-root-on-cut (exp var val)
+  (when (and (mexptp exp) (ratnump (caddr exp)))
+    (let ((bl (catch 'limit (limit (cadr exp) var val 'think))) (ans))
+      (when (and bl (not (eq bl t))
+                 (not (amongl '($inf $minf $infinity $ind $und) bl))
+                 (on-negative-real-axisp (ridofab bl)))
+        (setq ans (catch 'limit
+                    (simplimexpt (cadr exp) (caddr exp) (ridofab bl)
+                                 (caddr exp))))
+        (if (eq ans t) nil ans)))))
 
 ;; If e/f is free of var (a special), return true. This code 
 ;; assumes that f is not zero. First, we test if e & f
@@ -2546,6 +2565,11 @@ ignoring dummy variables and array indices."
 			      y (cdr bas))
 			(setq xlim (limit x var val 'think))
 			(setq ylim (limit y var val 'think))
+			;; A zero limit with no side: let BEHAVIOR find the side.
+			(when (and (eql ylim 0) (not (eql 0 y)))
+			  (setq ylim (case (behavior y var val)
+				       (1 '$zeroa)
+				       (-1 '$zerob))))
 			(cond ((eql 0 y) (ftake 'mexpt bl el))		        
 			      ((eq ylim '$zeroa)
 			        (mul (ftake 'mexpt (mul -1 xlim) el)
@@ -5085,9 +5109,11 @@ ignoring dummy variables and array indices."
 
 ;; gruntz algorithm for limit of exp as var goes to positive infinity
 (defun limitinf (exp var)
-  (prog (($exptsubst nil))
+  (prog (($exptsubst nil) (ans))
 	(cond ((freeof var exp)
-	       (return exp)))
+	       (return exp))
+	      ((setq ans (limitinf-root-on-cut exp var))
+	       (return ans)))
 	(destructuring-let* ((c0-e0 (mrv-leadterm exp var nil))
 			     (c0 (car c0-e0))
 			     (e0 (cadr c0-e0))
@@ -5104,6 +5130,24 @@ ignoring dummy variables and array indices."
 				       ;; example: gruntz(n^n/(n^n+(n-1)^n), n, inf);
 				       (tay-error " infinite recursion in limitinf" exp))
 				   (return (limitinf c0 var)))))))
+
+;; The series that MRV-LEADTERM takes of a root B^R, with R a rational number
+;; other than an integer, ignores the side from which B approaches a point
+;; on the negative real axis, the branch cut of B^R. For such a root, take
+;; the side from the sign of the imaginary part of B instead, as VAR tends
+;; to inf. Return NIL for any other EXP, and when that sign is not known.
+(defun limitinf-root-on-cut (exp var)
+  (when (and (mexptp exp) (ratnump (caddr exp)))
+    (let ((bl (catch 'taylor-catch (limitinf (cadr exp) var)))
+          (r (caddr exp))
+          (y) (sgn))
+      (when (and bl
+                 (not (amongl '($inf $minf $infinity $ind $und) bl))
+                 (on-negative-real-axisp bl)
+                 (not (eql 0 (setq y (cdr (trisplit (cadr exp))))))
+                 (member (setq sgn (catch 'taylor-catch (mrv-sign y var)))
+                         '(1 -1)))
+        (mul (power (neg bl) r) (power '$%e (mul sgn '$%i '$%pi r)))))))
 
 ;; user-level function equivalent to $limit.
 ;; direction must be specified if limit point is not infinite
