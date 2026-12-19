@@ -713,6 +713,14 @@
       '$negative
       '$positive))
 
+;; True when R = c*x^2+b*x+a is c times the square of a linear form
+;; with non-real coefficients, for real X. The formulas below that
+;; take D = 0 assume real coefficients.
+(defun nonreal-square-p (c b a x)
+  (and (not (decl-complexp x))
+       (zerop1 ($ratsimp (add (mul b b) (mul -4 c a))))
+       (member ($csign (polfoo c b a x)) '($complex $imaginary))))
+
 ;; Integrate 1/sqrt(c*x^2+b*x+a).
 ;;
 ;; G&R 2.261 gives the following, where R = c*x^2+b*x+a and D =
@@ -731,6 +739,14 @@
 ;;   1/sqrt(c)*log(2*c*x+b)
 ;;
 (defun den1 (c b a x)
+  (when (nonreal-square-p c b a x)
+    ;; R = c*(x+b/(2*c))^2. With expr = 2*c*x+b, expr/sqrt(R) is
+    ;; constant where sqrt(R) is analytic, and the integral is
+    ;; expr/(2*c*sqrt(R))*log(expr).
+    (let ((expr (add (mul 2 c x) b)))
+      (return-from den1
+	(mul* expr (inv (mul 2 c (power (polfoo c b a x) 1//2)))
+	      `((%log) ,expr)))))
   (let* ((expr (add (mul 2 c x) b)) ;; expr = 2*c*x+b
 	 (signc (checksigntm (power c -1)))
 	 (signb (checksigntm (power b 2)))
@@ -1155,6 +1171,13 @@
     (prog (signdiscrim
 	   (signa (checksigntm (simplifya a nil)))
 	   exp1)
+       (when (and (not (zerop1 a)) (nonreal-square-p c b a x))
+	 ;; del = 0, and exp2/sqrt(R) is constant where sqrt(R) is
+	 ;; analytic. The integral is
+	 ;;
+	 ;;   -exp2/(2*a*sqrt(R))*log(exp2*exp3)
+	 (return (mul* -1 exp2 (inv (mul 2 a (power (polfoo c b a x) 1//2)))
+		       `((%log) ,(augmult (mul exp3 exp2))))))
        (when (eq signa '$zero)
 	 (return (noconstquad '((1 1)) 0 c b x)))
        (setq signdiscrim (signdis3 c b a signa ec-1)
