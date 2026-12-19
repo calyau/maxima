@@ -209,7 +209,7 @@ Block (the second-to-last line starts with a tab):
 
 ### src/irinte.lisp: DEN1DEN1 handles the non-real square first
 
-**Insert** this block **after** the three lines (inside DEN1DEN1; the second
+**Insert** this block **after** the three lines (inside DEN1DEN1. The second
 and third lines start with a tab)
 
 ```lisp
