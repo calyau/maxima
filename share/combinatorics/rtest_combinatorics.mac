@@ -31,6 +31,15 @@
  0);
 0;
 
+(array_from_list (l) := fillarray (make_array (any, length (l)), l),
+ array_from_nested_list (l) :=
+    block ([a: make_array (any, length (l))],
+           for i:0 thru length (l) - 1
+               do a[i]: fillarray (make_array (any, length (l[i + 1])), l[i + 1]),
+           a),
+ 0);
+0;
+
 cyclep ([], 0);
 true;
 
@@ -183,6 +192,39 @@ errcatch (perm_lex_unrank (0, 0));
 perm_lex_unrank (1, 1);
 [1];
 
+perm_lex_unrank (2, 1);
+[1, 2];
+
+perm_lex_unrank (2, 2);
+[2, 1];
+
+perm_lex_unrank (3, 1);
+[1, 2, 3];
+
+perm_lex_unrank (3, 3!);
+[3, 2, 1];
+
+makelist (perm_lex_unrank (4, k), k, 1, 4!);
+''(perms_lex (4));
+
+perm_lex_unrank_array (1, 1 - 1);
+''(array_from_list ([1] - 1));
+
+perm_lex_unrank_array (2, 1 - 1);
+''(array_from_list ([1, 2] - 1));
+
+perm_lex_unrank_array (2, 2 - 1);
+''(array_from_list ([2, 1] - 1));
+
+perm_lex_unrank_array (3, 1 - 1);
+''(array_from_list ([1, 2, 3] - 1));
+
+perm_lex_unrank_array (3, 3! - 1);
+''(array_from_list ([3, 2, 1] - 1));
+
+array_from_list (makelist (perm_lex_unrank_array (4, k - 1), k, 1, 4!));
+''(perms_lex_array (4));
+
 perm_length ([]);
 0;
 
@@ -253,6 +295,58 @@ errcatch (perms_lex (0));
 perms_lex (1);
 [[1]];
 
+perms_lex (2);
+[[1, 2], [2, 1]];
+
+perms_lex (3);
+[[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]];
+
+perms_lex (4);
+[[1, 2, 3, 4], [1, 2, 4, 3], [1, 3, 2, 4], [1, 3, 4, 2], [1, 4, 2, 3], [1, 4, 3, 2],
+ [2, 1, 3, 4], [2, 1, 4, 3], [2, 3, 1, 4], [2, 3, 4, 1], [2, 4, 1, 3], [2, 4, 3, 1],
+ [3, 1, 2, 4], [3, 1, 4, 2], [3, 2, 1, 4], [3, 2, 4, 1], [3, 4, 1, 2], [3, 4, 2, 1],
+ [4, 1, 2, 3], [4, 1, 3, 2], [4, 2, 1, 3], [4, 2, 3, 1], [4, 3, 1, 2], [4, 3, 2, 1]];
+
+perms_lex (4, 1);
+[[1, 2, 3, 4]];
+
+perms_lex (4, 4!);
+[[4, 3, 2, 1]];
+
+perms_lex (4, 15);
+[[3, 2, 1, 4]];
+
+perms_lex (4, 15, 20);
+[[3, 2, 1, 4], [3, 2, 4, 1], [3, 4, 1, 2], [3, 4, 2, 1], [4, 1, 2, 3], [4, 1, 3, 2]];
+
+perms_lex_array (1);
+''(array_from_nested_list ([[1]] - 1));
+ 
+perms_lex_array (2);
+''(array_from_nested_list ([[1, 2], [2, 1]] - 1));
+
+perms_lex_array (3);
+''(array_from_nested_list ([[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]] - 1));
+
+perms_lex_array (4);
+''(array_from_nested_list (
+[[1, 2, 3, 4], [1, 2, 4, 3], [1, 3, 2, 4], [1, 3, 4, 2], [1, 4, 2, 3], [1, 4, 3, 2],
+ [2, 1, 3, 4], [2, 1, 4, 3], [2, 3, 1, 4], [2, 3, 4, 1], [2, 4, 1, 3], [2, 4, 3, 1],
+ [3, 1, 2, 4], [3, 1, 4, 2], [3, 2, 1, 4], [3, 2, 4, 1], [3, 4, 1, 2], [3, 4, 2, 1],
+ [4, 1, 2, 3], [4, 1, 3, 2], [4, 2, 1, 3], [4, 2, 3, 1], [4, 3, 1, 2], [4, 3, 2, 1]] - 1));
+
+perms_lex_array (4, 0);
+''(array_from_nested_list ([[1, 2, 3, 4]] - 1));
+
+perms_lex_array (4, 4! - 1);
+''(array_from_nested_list ([[4, 3, 2, 1]] - 1));
+
+perms_lex_array (4, 14);
+''(array_from_nested_list ([[3, 2, 1, 4]] - 1));
+
+perms_lex_array (4, 14, 19);
+''(array_from_nested_list ([[3, 2, 1, 4], [3, 2, 4, 1], [3, 4, 1, 2], [3, 4, 2, 1], [4, 1, 2, 3], [4, 1, 3, 2]] - 1));
+
 /* perm_lex_next([]) should trigger an invalid argument error, I think, or maybe return false;
  * at present it triggers a Lisp error, "Invalid index -1 for (SIMPLE-ARRAY FIXNUM (0))".
  * I won't try to resolve that for now.
@@ -261,6 +355,18 @@ errcatch (perm_lex_next ([]));
  */
 
 perm_lex_next ([1]);
+false;
+
+perm_lex_next ([1, 2, 3]);
+[1, 3, 2];
+
+perm_lex_next ([3, 2, 1]);
+false;
+
+(p: [1, 2, 3, 4], cons (p,  makelist (p: perm_lex_next (p), 4! - 1)));
+''(perms_lex (4));
+
+perm_lex_next (p);
 false;
 
 /* perm_rank([]) should maybe trigger an invalid argument error; not sure.
@@ -353,6 +459,100 @@ perms (4);
  [2, 1, 3, 4]
  ];
 
+perms (4, 1);
+[[1, 2, 3, 4]];
+
+perms (4, 4!);
+[[2, 1, 3, 4]];
+
+perms (4, 15);
+[[3, 2, 4, 1]];
+
+perms (4, 15, 20);
+[[3, 2, 4, 1],
+ [3, 2, 1, 4],
+ [2, 3, 1, 4],
+ [2, 3, 4, 1],
+ [2, 4, 3, 1],
+ [4, 2, 3, 1]];
+
+perms (4, 1, 4!);
+''(perms (4));
+
+apply (append, makelist (perms (4, k), k, 1, 4!));
+''(perms (4));
+
+perms_array (1);
+''(array_from_nested_list ([[1]] - 1));
+
+perms_array (2);
+''(array_from_nested_list ([[1, 2],
+ [2, 1]] - 1));
+
+perms_array (3);
+''(array_from_nested_list ([[1, 2, 3], [1, 3, 2], [3, 1, 2],
+ [3, 2, 1], [2, 3, 1], [2, 1, 3]] - 1));
+
+perms_array (4);
+''(array_from_nested_list ([
+ [1, 2, 3, 4],
+ [1, 2, 4, 3],
+ [1, 4, 2, 3],
+ [4, 1, 2, 3],
+
+ [4, 1, 3, 2],
+ [1, 4, 3, 2],
+ [1, 3, 4, 2],
+ [1, 3, 2, 4],
+
+ [3, 1, 2, 4],
+ [3, 1, 4, 2],
+ [3, 4, 1, 2],
+ [4, 3, 1, 2],
+
+ [4, 3, 2, 1],
+ [3, 4, 2, 1],
+ [3, 2, 4, 1],
+ [3, 2, 1, 4],
+
+ [2, 3, 1, 4],
+ [2, 3, 4, 1],
+ [2, 4, 3, 1],
+ [4, 2, 3, 1],
+
+ [4, 2, 1, 3],
+ [2, 4, 1, 3],
+ [2, 1, 4, 3],
+ [2, 1, 3, 4]
+ ] - 1));
+
+perms_array (4, 1 - 1);
+''(array_from_nested_list ([[1, 2, 3, 4]] - 1));
+
+perms_array (4, 4! - 1);
+''(array_from_nested_list ([[2, 1, 3, 4]] - 1));
+
+perms_array (4, 15 - 1);
+''(array_from_nested_list ([[3, 2, 4, 1]] - 1));
+
+perms_array (4, 15 - 1, 20 - 1);
+''(array_from_nested_list ([[3, 2, 4, 1],
+ [3, 2, 1, 4],
+ [2, 3, 1, 4],
+ [2, 3, 4, 1],
+ [2, 4, 3, 1],
+ [4, 2, 3, 1]] - 1));
+
+perms_array (4, 0, 4! - 1);
+''(perms_array (4));
+
+/* This is a little convoluted. Oh well. */
+
+(makelist (perms_array (4, k - 1), k, 1, 4!),
+ map (lambda ([a], a[0]), %%),
+ array_from_list (%%));
+''(perms_array (4));
+
 /* I wonder if perm_next([]) should trigger an invalid argument error;
  * I won't try to resolve that now.
  */
@@ -361,6 +561,27 @@ false;
 
 perm_next ([1]);
 false;
+
+perm_next ([1, 2]);
+[2, 1];
+
+perm_next ([2, 1]);
+false;
+
+perm_next ([1, 2, 3]);
+[1, 3, 2];
+
+perm_next ([1, 3, 2]);
+[3, 1, 2];
+
+perm_next ([3, 1, 2]);
+[3, 2, 1];
+
+block ([L, p: [1, 2, 3]], L: [p], while (p: perm_next (p)) # false do push (p, L), reverse (L));
+''(perms (3));
+
+block ([L, p: [1, 2, 3, 4]], L: [p], while (p: perm_next (p)) # false do push (p, L), reverse (L));
+''(perms (4));
 
 /* random_perm(0) triggers an invalid argument error;
  * I suspect it should return [].
