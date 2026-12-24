@@ -651,8 +651,11 @@
     (concatenate 'list '((mlist simp)) pa)))
 
 (defmfun $perm_lex_next_array (pm)
-  (check-perm pm "perm_lex_next") 
-  (let* ((n (length pm)) (pa (array-1+ (copy-seq pm))))
+  (check-perm-array pm "perm_lex_next") 
+  (let*
+    ((n (length pm))
+     (pa (make-array n :element-type 'fixnum)))
+    (dotimes (i n) (setf (aref pa i) (1+ (aref pm i))))
     (unless (perm-lex-next n pa)
       (return-from $perm_lex_next_array nil))
     (array-1- pa)))

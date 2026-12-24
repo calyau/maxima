@@ -49,11 +49,110 @@ true;
 cyclep ([1], 1);
 true;
 
+cyclep ([1, 2, 3], 2);
+false;
+
+cyclep ([1, 2, 3], 3);
+true;
+
+cyclep ([1, 2, 3], 4);
+true;
+
+cyclep ([10, 8, 6, 4, 2, 9, 7, 5, 3, 1], 10);
+true;
+
+cyclep ([10, 8, 6, 4, 2, 9, 7, 5, 3, 0], 10);
+false;
+
+cyclep ([10, 8, 6, 4, 2, 9, 7, 5, 3, 2], 10);
+false;
+
+array_cyclep (array_from_list ([]), 0);
+true;
+
+array_cyclep (array_from_list ([]), 1);
+true;
+
+array_cyclep (array_from_list ([1] - 1), 1);
+true;
+
+array_cyclep (array_from_list ([1, 2, 3] - 1), 2);
+false;
+
+array_cyclep (array_from_list ([1, 2, 3] - 1), 3);
+true;
+
+array_cyclep (array_from_list ([1, 2, 3] - 1), 4);
+true;
+
+array_cyclep (array_from_list ([10, 8, 6, 4, 2, 9, 7, 5, 3, 1] - 1), 10);
+true;
+
+array_cyclep (array_from_list ([10, 8, 6, 4, 2, 9, 7, 5, 3, 0] - 1), 10);
+false;
+
+array_cyclep (array_from_list ([10, 8, 6, 4, 2, 9, 7, 5, 3, 2] - 1), 10);
+false;
+
 permp ([]);
 true;
 
 permp ([1]);
 true;
+
+permp ([1, 2, 3]);
+true;
+
+permp ([2, 3]);
+false;
+
+permp ([4, 2, 3, 1]);
+true;
+
+permp ([4, 2, 4, 3, 1]);
+false;
+
+permp ([9, 7, 5, 3, 1, 8, 6, 4, 2]);
+true;
+
+permp ([9, 7, 5, 3, 1, 8, 6, 4, 2, 0]);
+false;
+
+permp ([9, 7, 5, 10, 3, 1, 8, 6, 4, 2]);
+true;
+
+permp ([9, 7, 5, 10, 1, 8, 4, 2]);
+false;
+
+array_permp (array_from_list ([] - 1));
+true;
+
+array_permp (array_from_list ([1] - 1));
+true;
+
+array_permp (array_from_list ([1, 2, 3] - 1));
+true;
+
+array_permp (array_from_list ([2, 3] - 1));
+false;
+
+array_permp (array_from_list ([4, 2, 3, 1] - 1));
+true;
+
+array_permp (array_from_list ([4, 2, 4, 3, 1] - 1));
+false;
+
+array_permp (array_from_list ([9, 7, 5, 3, 1, 8, 6, 4, 2] - 1));
+true;
+
+array_permp (array_from_list ([9, 7, 5, 3, 1, 8, 6, 4, 2, 0] - 1));
+false;
+
+array_permp (array_from_list ([9, 7, 5, 10, 3, 1, 8, 6, 4, 2] - 1));
+true;
+
+array_permp (array_from_list ([9, 7, 5, 10, 1, 8, 4, 2] - 1));
+false;
 
 permult ([], []);
 [];
@@ -66,6 +165,12 @@ perm_inverse ([]);
 
 perm_inverse ([1]);
 [1];
+
+perm_inverse_array (array_perm_from_list_perm ([]));
+''(array_perm_from_list_perm ([]));
+
+perm_inverse_array (array_perm_from_list_perm ([1]));
+''(array_perm_from_list_perm ([1]));
 
 permute ([], []);
 [];
@@ -88,6 +193,57 @@ apply_cycles ([[]], [a, b, c]);
 
 apply_cycles ([[1]], '[a, b, c]);
 [a, b, c];
+
+apply_cycles ([[1, 3, 2]], '[a, b, c]);
+[c, a, b];
+
+apply_cycles ([[1, 3, 2]], '[a, b, c, d, e]);
+[c, a, b, d, e];
+
+apply_cycles ([[1, 3, 2], [4, 5]], '[a, b, c, d, e]);
+[c, a, b, e, d];
+
+apply_cycles ([[2, 3, 5, 7], [4, 8], [5, 10], [1, 6]], '[a, b, c, d, e,  f, g, h, i, j]);
+[f, c, j, h, g,  a, b, d, i, e];
+
+apply_cycles ([[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]], '[a, b, c, d, e, f, g]);
+[d, e, f, g, a, b, c];
+
+(a0: make_array (any, 0),
+ apply_cycles_array (a0, a0));
+''a0;
+
+(a3: array_from_list ('[a, b, c]),
+ apply_cycles_array (a0, a3));
+''a3;
+
+/* this next one should perhaps be a no-op, not sure;
+ * at present it triggers an error.
+ * I won't try to resolve that now.
+apply_cycles_array (array_from_list ([a0]), a3);
+''a3; /* <-- not sure */
+ */
+
+apply_cycles_array (array_from_nested_list ([[1]] - 1), a3);
+''a3;
+
+a3;
+''(array_from_list ('[a, b, c]));
+
+apply_cycles_array (array_from_nested_list ([[1, 3, 2]] - 1), a3);
+''(array_from_list ('[c, a, b]));
+
+apply_cycles_array (array_from_nested_list ([[1, 3, 2]] - 1), a5: array_from_list ('[a, b, c, d, e]));
+''(array_from_list ('[c, a, b, d, e]));
+
+apply_cycles_array (array_from_nested_list ([[1, 3, 2], [4, 5]] - 1), a5);
+''(array_from_list ('[c, a, b, e, d]));
+
+apply_cycles_array (array_from_nested_list ([[2, 3, 5, 7], [4, 8], [5, 10], [1, 6]] - 1), array_from_list ('[a, b, c, d, e,  f, g, h, i, j]));
+''(array_from_list ('[f, c, j, h, g,  a, b, d, i, e]));
+
+apply_cycles_array (array_from_nested_list ([[1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]] - 1), array_from_list ('[a, b, c, d, e, f, g]));
+''(array_from_list ('[d, e, f, g, a, b, c]));
 
 /* pretty sure this next one should be a no-op;
  * at present it triggers an error.
@@ -115,11 +271,43 @@ perm_undecomp (permute ([5, 2, 3, 4, 1], L), 20);
 perm_undecomp (permute ([4, 3, 1, 5, 2], L), 20);
 ''R;
 
+/* pretty sure this next one should be a no-op;
+ * at present it triggers an error.
+ * I won't try to resolve it now.
+perm_undecomp_array (array_from_nested_list ([[], []] - 1), 0);
+[];
+ */
+
+perm_undecomp_array (array_from_nested_list ([[1], [1]] - 1), 1);
+''(array_perm_from_list_perm ([1]));
+
+R_array: perm_undecomp_array (L_array: array_from_nested_list ([[1, 2, 3, 5], [7, 11, 13, 17, 19], [4, 6, 8, 9], [10, 12, 14, 15], [16, 18, 20]] - 1), 20);
+''(array_perm_from_list_perm ([2, 3, 5, 6, 1, 8, 11, 9, 4, 12, 13, 14, 17, 15, 10, 18, 19, 20, 7, 16]));
+
+/* perm_undecomp_array is invariant wrt permutations of its first argument when the constituent cycles are disjoint;
+ * also, invariant wrt to rotations of the constituent cycles (whether disjoint or not -- TRUE??).
+ */
+
+perm_undecomp_array (permute_array (array_perm_from_list_perm ([4, 2, 3, 5, 1]), L_array), 20);
+''R_array;
+
+perm_undecomp_array (permute_array (array_perm_from_list_perm ([5, 2, 3, 4, 1]), L_array), 20);
+''R_array;
+
+perm_undecomp_array (permute_array (array_perm_from_list_perm ([4, 3, 1, 5, 2]), L_array), 20);
+''R_array;
+
 perm_cycles ([]);
 [];
 
 perm_cycles ([1]);
 [];
+
+perm_cycles_array (array_from_list ([] - 1));
+''(array_from_list ([]));
+
+perm_cycles_array (array_from_list ([1] - 1));
+''(array_from_list ([]));
 
 /* inverse permutation is composed of cycles traversed in the opposite direction. */
 
@@ -147,6 +335,12 @@ perm_cycles (R);
 
 perm_cycles (R_inverse);
 ''(sort (map (canonicalize_cycle, L1)));
+
+perm_cycles_array (array_from_list (R - 1));
+''(array_from_nested_list (sort (map (canonicalize_cycle, L - 1))));
+
+perm_cycles_array (array_from_list (R_inverse - 1));
+''(array_from_nested_list (sort (map (canonicalize_cycle, L1 - 1))));
 
 /* perm_lex_rank([]) returns 1, but maybe it should be an error;
  * I won't try to resolve it now.
@@ -184,6 +378,40 @@ perm_lex_rank (P: [2, 5, 4, 7, 3, 6, 1]);
 
 map (perm_lex_rank, perms7_lexicographic);
 ''(makelist (i, i, 1, 7!));
+
+/* perm_lex_rank_array(array_from_list([])) returns 0, but maybe it should be an error;
+ * I won't try to resolve it now.
+errcatch (perm_lex_rank_array (array_from_list ([])));
+[];
+ */
+
+perm_lex_rank_array (array_perm_from_list_perm ([1]));
+0;
+
+perm_lex_rank_array (array_perm_from_list_perm ([1, 2, 3, 4, 5, 6, 7]));
+0;
+
+perm_lex_rank_array (array_perm_from_list_perm ([7, 6, 5, 4, 3, 2, 1]));
+''(7! - 1);
+
+(perms7_array_lexicographic_list: listarray (perms_lex_array (7)),
+ 0);
+0;
+
+perm_lex_rank_array (P: array_perm_from_list_perm ([5, 4, 6, 3, 7, 1, 2]));
+''(which (perms7_array_lexicographic_list = P) - 1);
+
+perm_lex_rank_array (P: array_perm_from_list_perm ([3, 4, 1, 5, 2, 6, 7]));
+''(which (perms7_array_lexicographic_list = P) - 1);
+
+perm_lex_rank_array (P: array_perm_from_list_perm ([7, 3, 5, 1, 4, 6, 2]));
+''(which (perms7_array_lexicographic_list = P) - 1);
+
+perm_lex_rank_array (P: array_perm_from_list_perm ([2, 5, 4, 7, 3, 6, 1]));
+''(which (perms7_array_lexicographic_list = P) - 1);
+
+map (perm_lex_rank_array, perms7_array_lexicographic_list);
+''(makelist (i - 1, i, 1, 7!));
 
 /* perm_lex_unrank(0, 0) triggers an invalid argument error; that seems OK. */
 errcatch (perm_lex_unrank (0, 0));
@@ -231,6 +459,12 @@ perm_length ([]);
 perm_length ([1]);
 0;
 
+perm_length_array (array_perm_from_list_perm ([]));
+0;
+
+perm_length_array (array_perm_from_list_perm ([1]));
+0;
+
 perm_decomp ([]);
 [];
 
@@ -261,6 +495,36 @@ perm_decomp ([3, 2, 1, 6, 5, 4, 9, 8, 7]);
  [5, 6], [4, 5], [5, 6],
  [8, 9], [7, 8], [8, 9]];
 
+perm_decomp_array (array_from_list ([] - 1));
+''(array_from_nested_list ([] - 1));
+
+perm_decomp_array (array_from_list ([1] - 1));
+''(array_from_nested_list ([] - 1));
+
+perm_decomp_array (array_from_list ([1, 2, 3, 4, 5] - 1));
+''(array_from_nested_list ([] - 1));
+
+perm_decomp_array (array_from_list ([2, 1, 4, 3, 6, 5, 7, 10, 9, 8] - 1));
+''(array_from_nested_list ([[1, 2], [3, 4], [5, 6], [9, 10], [8, 9], [9, 10]] - 1));
+
+perm_decomp_array (array_from_list ([5, 4, 3, 2, 1] - 1));
+''(array_from_nested_list ([[4, 5], [3, 4], [2, 3], [1, 2], [4, 5], [3, 4], [2, 3], [4, 5], [3, 4], [4, 5]] - 1));
+
+perm_decomp_array (array_from_list ([1, 2, 3, 4, 5, 10, 9, 8, 7, 6] - 1));
+''(array_from_nested_list ([[9, 10], [8, 9], [7, 8], [6, 7], [9, 10], [8, 9], [7, 8], [9, 10], [8, 9], [9, 10]] - 1));
+
+perm_decomp_array (array_from_list ([5, 4, 3, 2, 1, 10, 9, 8, 7, 6] - 1));
+''(array_from_nested_list ([[4, 5], [3, 4], [2, 3], [1, 2], [4, 5], [3, 4], [2, 3], [4, 5], [3, 4], [4, 5], 
+ [9, 10], [8, 9], [7, 8], [6, 7], [9, 10], [8, 9], [7, 8], [9, 10], [8, 9], [9, 10]] - 1));
+
+perm_decomp_array (array_from_list ([1, 2, 3, 6, 5, 4, 7, 8, 9] - 1));
+''(array_from_nested_list ([[5, 6], [4, 5], [5, 6]] - 1));
+
+perm_decomp_array (array_from_list ([3, 2, 1, 6, 5, 4, 9, 8, 7] - 1));
+''(array_from_nested_list ([[2, 3], [1, 2], [2, 3],
+ [5, 6], [4, 5], [5, 6],
+ [8, 9], [7, 8], [8, 9]] - 1));
+
 perm_parity ([]);
 0;
 
@@ -276,6 +540,21 @@ perm_parity ([1]);
 makelist (perm_parity (perm_undecomp (rest (cc, k), 10)), k, 1, length (cc));
 ''(makelist (mod (length (cc) - k, 2), k, 1, length (cc)));
 
+perm_parity_array (array_perm_from_list_perm ([]));
+0;
+
+perm_parity_array (array_perm_from_list_perm ([1]));
+0;
+
+(cc: [[9, 10], [7, 8], [6, 7], [7, 8], [8, 9], [5, 6], [6, 7], [4, 5],
+      [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [3, 4], [4, 5], [2, 3], [3, 4]],
+ P_array: perm_undecomp_array (array_from_nested_list (cc - 1), 10),
+ perm_parity_array (P_array));
+''(mod (length (cc), 2));
+
+makelist (perm_parity_array (perm_undecomp_array (array_from_nested_list (rest (cc - 1, k)), 10)), k, 1, length (cc));
+''(makelist (mod (length (cc) - k, 2), k, 1, length (cc)));
+
 map (perm_length, makelist (makelist (k, k, 1, n), n, 1, 10));
 [0, 0, 0, 0, 0,  0, 0, 0, 0, 0];
 
@@ -286,6 +565,18 @@ makelist (perm_length (perm_undecomp (rest (cc, k), 10)), k, 1, length (cc));
 ''(makelist (length (cc) - k, k, 1, length (cc)));
 
 makelist (perm_length (perm_undecomp (rest (cc, k), 15)), k, 1, length (cc));
+''(makelist (length (cc) - k, k, 1, length (cc)));
+
+map (perm_length_array, makelist (array_perm_from_list_perm (makelist (k, k, 1, n)), n, 1, 10));
+[0, 0, 0, 0, 0,  0, 0, 0, 0, 0];
+
+perm_length_array (P_array: array_perm_from_list_perm (P));
+''(length (cc));
+
+makelist (perm_length_array (perm_undecomp_array (array_from_nested_list (rest (cc, k) - 1), 10)), k, 1, length (cc));
+''(makelist (length (cc) - k, k, 1, length (cc)));
+
+makelist (perm_length_array (perm_undecomp_array (array_from_nested_list (rest (cc, k) - 1), 15)), k, 1, length (cc));
 ''(makelist (length (cc) - k, k, 1, length (cc)));
 
 /* perms_lex(0) triggers an invalid argument error; that seems OK. */
@@ -369,15 +660,36 @@ false;
 perm_lex_next (p);
 false;
 
-/* perm_rank([]) should maybe trigger an invalid argument error; not sure.
- * At present it returns 1.
- * I won't try to resolve that now.
-errcatch (perm_rank ([]));
+/* at present, perm_lex_next_array(array_from_list([])) triggers a Lisp error,
+ * saying "Invalid index -1 for (SIMPLE-ARRAY FIXNUM (0))".
+ * Not sure what the right result is. I won't try to resolve it now.
+ *
+errcatch (perm_lex_next_array (array_perm_from_list_perm ([])));
 [];
  */
 
-/* perm_rank([]) returns 1, but maybe it should be an error;
- * I won't try to resolve it now.
+perm_lex_next_array (array_perm_from_list_perm ([1]));
+false;
+
+perm_lex_next_array (array_perm_from_list_perm ([1, 2, 3]));
+''(array_perm_from_list_perm ([1, 3, 2]));
+
+perm_lex_next_array (array_perm_from_list_perm ([3, 2, 1]));
+false;
+
+(p: array_perm_from_list_perm ([1, 2, 3, 4]),
+ a4: make_array (any, 4!),
+ a4[0]: p,
+ for k thru 4! - 1 do a4[k]: (p: perm_lex_next_array (p)),
+ a4);
+''(perms_lex_array (4));
+
+perm_lex_next_array (p);
+false;
+
+/* perm_rank([]) should maybe trigger an invalid argument error; not sure.
+ * At present it returns 1.
+ * I won't try to resolve that now.
 errcatch (perm_rank ([]));
 [];
  */
@@ -397,6 +709,28 @@ perm_rank ([1, 2, 5, 3, 4]);
 map (perm_rank, perms (5));
 ''(makelist (i, i, 1, 5!));
 
+/* perm_rank_array(array_perm_from_list_perm ([])) should maybe trigger an invalid argument error; not sure.
+ * At present it returns 0.
+ * I won't try to resolve that now.
+errcatch (perm_rank_array (array_perm_from_list_perm ([])));
+[];
+ */
+
+perm_rank_array (array_perm_from_list_perm ([1]));
+0;
+
+perm_rank_array (array_perm_from_list_perm ([1, 2, 3, 4, 5]));
+0;
+
+perm_rank_array (array_perm_from_list_perm ([1, 2, 3, 5, 4]));
+1;
+
+perm_rank_array (array_perm_from_list_perm ([1, 2, 5, 3, 4]));
+2;
+
+map (perm_rank_array, listarray (perms_array (5)));
+''(makelist (i - 1, i, 1, 5!));
+
 /* perm_unrank(0, 0) triggers an invalid argument error; that seems OK. */
 errcatch (perm_unrank (0, 0));
 [];
@@ -410,6 +744,20 @@ perm_unrank (1, 1);
 (rr: [1, 2, 3, 1729, 5000, 7! - 2, 7! - 1, 7!],
  map (lambda ([r], perm_unrank (7, r)), rr));
 ''(makelist (perms7[r], r, rr));
+
+/* perm_unrank_array(0, 0) triggers an invalid argument error; that seems OK. */
+errcatch (perm_unrank_array (0, 0));
+[];
+
+perm_unrank_array (1, 0);
+''(array_perm_from_list_perm ([1]));
+
+(perms_array7: perms_array (7), 0);
+0;
+
+(rr: [1, 2, 3, 1729, 5000, 7! - 2, 7! - 1, 7!] - 1,
+ map (lambda ([r], perm_unrank_array (7, r)), rr));
+''(makelist (perms_array7[r], r, rr));
 
 /* perms(0) triggers an invalid argument error; that seems OK. */
 errcatch (perms (0));
@@ -583,6 +931,36 @@ block ([L, p: [1, 2, 3]], L: [p], while (p: perm_next (p)) # false do push (p, L
 block ([L, p: [1, 2, 3, 4]], L: [p], while (p: perm_next (p)) # false do push (p, L), reverse (L));
 ''(perms (4));
 
+/* I wonder if perm_next_array(array_perm_from_list_perm([])) should trigger an invalid argument error;
+ * I won't try to resolve that now.
+ */
+perm_next_array (array_perm_from_list_perm ([]));
+false;
+
+perm_next_array (array_perm_from_list_perm ([1]));
+false;
+
+perm_next_array (array_perm_from_list_perm ([1, 2]));
+''(array_perm_from_list_perm ([2, 1]));
+
+perm_next_array (array_perm_from_list_perm ([2, 1]));
+false;
+
+perm_next_array (array_perm_from_list_perm ([1, 2, 3]));
+''(array_perm_from_list_perm ([1, 3, 2]));
+
+perm_next_array (array_perm_from_list_perm ([1, 3, 2]));
+''(array_perm_from_list_perm ([3, 1, 2]));
+
+perm_next_array (array_perm_from_list_perm ([3, 1, 2]));
+''(array_perm_from_list_perm ([3, 2, 1]));
+
+block ([L, p: array_perm_from_list_perm ([1, 2, 3])], L: [p], while (p: perm_next_array (p)) # false do push (p, L), array_from (reverse (L)));
+''(perms_array (3));
+
+block ([L, p: array_perm_from_list_perm ([1, 2, 3, 4])], L: [p], while (p: perm_next_array (p)) # false do push (p, L), array_from (reverse (L)));
+''(perms_array (4));
+
 /* random_perm(0) triggers an invalid argument error;
  * I suspect it should return [].
  * I won't try to resolve that now.
@@ -607,17 +985,29 @@ perm_inverse ([1, 2, 3]);
 perm_inverse ([3, 2, 1]);
 [3, 2, 1];
 
+perm_inverse_array (array_perm_from_list_perm ([1, 2, 3]));
+''(array_perm_from_list_perm ([1, 2, 3]));
+
+perm_inverse_array (array_perm_from_list_perm ([3, 2, 1]));
+''(array_perm_from_list_perm ([3, 2, 1]));
+
 permute ([1, 3, 2], '[xx, yy, zz]);
 [xx, zz, yy];
 
 perm_inverse ([1, 3, 2]);
 [1, 3, 2];
 
+perm_inverse_array (array_perm_from_list_perm ([1, 3, 2]));
+''(array_perm_from_list_perm ([1, 3, 2]));
+
 permute (P: [2, 3, 4, 5, 6, 7, 8, 1], L: ["foo", "bar", "baz", "quux", "mumble", "blurf", "blarg", "argh"]);
 ["bar", "baz", "quux", "mumble", "blurf", "blarg", "argh", "foo"];
 
 perm_inverse (P);
 [8, 1, 2, 3, 4, 5, 6, 7];
+
+perm_inverse_array (array_perm_from_list_perm (P));
+''(array_perm_from_list_perm ([8, 1, 2, 3, 4, 5, 6, 7]));
 
 permult (P, P);
 ''(permute (P, P));
@@ -628,11 +1018,17 @@ permute (P2: permult (P, P), L);
 perm_inverse (P2);
 [7, 8, 1, 2, 3, 4, 5, 6];
 
+perm_inverse_array (P2_array: array_perm_from_list_perm (P2));
+''(array_perm_from_list_perm ([7, 8, 1, 2, 3, 4, 5, 6]));
+
 permute (Q: [1, 2, 6, 5, 4, 3, 7, 8], L: [11, 22, 33, 44, 55, 66, 77, 88]);
 [11, 22, 66, 55, 44, 33, 77, 88];
 
 perm_inverse (Q);
 ''Q;
+
+perm_inverse_array (Q_array: array_perm_from_list_perm (Q));
+''(Q_array);
 
 permult (P2, Q);
 ''(permute (P2, Q));
@@ -649,6 +1045,9 @@ permute (permult (P2, Q), L);
 perm_inverse (permult (P2, Q));
 ''(permult (perm_inverse (Q), perm_inverse (P2)));
 
+perm_inverse_array (permult_array (P2_array, Q_array));
+''(permult_array (perm_inverse_array (Q_array), perm_inverse_array (P2_array)));
+
 permute (permult (Q, P2, Q), L);
 [66, 55, 88, 77, 33, 44, 11, 22];
 
@@ -664,6 +1063,18 @@ perm_inverse (permult (Q, P2, Q));
 is (perm_inverse (R) = R_inverse);
 true;
 
+perm_inverse_array (permult_array (Q_array, P2_array, Q_array));
+''(permult_array (perm_inverse_array (permult_array (P2_array, Q_array)), perm_inverse_array (Q_array)));
+
+perm_inverse_array (permult_array (Q_array, P2_array, Q_array));
+''(permult_array (perm_inverse_array (Q_array), perm_inverse_array (permult_array (Q_array, P2_array))));
+
+perm_inverse_array (permult_array (Q_array, P2_array, Q_array));
+''(permult_array (perm_inverse_array (Q_array), perm_inverse_array (P2_array), perm_inverse_array (Q_array)));
+
+is (perm_inverse_array (R_array: array_perm_from_list_perm (R)) = R_inverse_array: array_perm_from_list_perm (R_inverse));
+true;
+
 L: makelist (i^2, i, 0, 19);
 [0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361];
 
@@ -677,10 +1088,16 @@ permute (R_inverse, permute (R, L));
 ''L;
 
 permult (perm_inverse (R), R);
-''(makelist (i, i, 1, 20));
+''(I20: makelist (i, i, 1, 20));
 
 permult (R, perm_inverse (R));
-''(makelist (i, i, 1, 20));
+''I20;
+
+permult_array (perm_inverse_array (R_array), R_array);
+''(I20_array: array_perm_from_list_perm (I20));
+
+permult_array (R_array, perm_inverse_array (R_array));
+''I20_array;
 
 /* verify array versions of functions yield same results as list versions,
  * except that array permutations have elements 0 through n - 1 instead of 1 through n.
