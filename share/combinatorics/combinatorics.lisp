@@ -205,9 +205,7 @@
      (result-array ($permute_array pm-array lsm-array)))
     (cons '(mlist) (coerce result-array 'list))))
 
-#+nil (defmfun $permute (pm lsm) ($permute_list pm lsm))
-
-#-nil (defmfun $permute (pm lsm) ($permute_via_permute_array pm lsm))
+(defmfun $permute (pm lsm) ($permute_via_permute_array pm lsm))
 
 ;;; $permult multiplies permutation pm by the permutations in list lmpm
 (defmfun $permult_list (pm &rest lmpm)
@@ -231,8 +229,6 @@
       product-perm)
     (copy-seq pm)))
 
-#+nil (defmfun $permult (pm &rest lmpm) (apply '$permult_list pm lmpm))
-
 (defmfun $permult_via_permult_array (pm &rest lmpm)
   (let*
     ((pm-array (array-perm-from-list pm))
@@ -240,7 +236,7 @@
      (result-array (apply '$permult_array pm-array lmpm-arrays)))
     (list-perm-from-array result-array)))
 
-#-nil (defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
+(defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
   
 ;;; $perm_inverse computes the inverse of permutation p
 (defmfun $perm_inverse_list (pm)
@@ -264,9 +260,7 @@
      (result-array ($perm_inverse_array pm-array)))
     (list-perm-from-array result-array)))
 
-#+nil (defmfun $perm_inverse (pm) ($perm_inverse_list pm))
-
-#-nil (defmfun $perm_inverse (pm) ($perm_inverse_via_perm_inverse_array pm))
+(defmfun $perm_inverse (pm) ($perm_inverse_via_perm_inverse_array pm))
 
 ;;; $apply_cycles permutes the elements of list (or set) lsm according to the
 ;;; list of cycles lmcm, applying the cycles on the end of the list first
@@ -293,12 +287,9 @@
     (dotimes (j (length lmcm))
       (let ((cm (aref lmcm (- (1- (length lmcm)) j))))
         (check-cycle-array cm n "apply_cycles")
-        #+nil (format t "HEY apply_cycles_array, j = ~d, CM = ~s, R = ~s~%" j cm r)
         (setq m (length cm))
         (setq tmp (aref r (aref cm 0)))
-        #+nil (format t "HEY apply_cycles_array, TMP = ~s~%" tmp)
         (loop for i from 1 to (1- m) do
-              #+nil (format t "HEY apply_cycles_array, I = ~d, (AREF CM (1- I)) = ~s, (AREF CM I) = ~s~%" i (aref cm (1- i)) (aref cm i))
               (setf (aref r (aref cm (1- i))) (aref r (aref cm i))))
         (setf (aref r (aref cm (1- m))) tmp)))
     r))
@@ -315,9 +306,7 @@
       ((result ($apply_cycles_array lmcm-array lsm-array)))
       (cons '(mlist) (coerce result 'list)))))
 
-#+nil (defmfun $apply_cycles (lmcm lsm) ($apply_cycles_list lmcm lsm))
-
-#-nil (defmfun $apply_cycles (lmcm lsm) ($apply_cycles_via_apply_cycles_array lmcm lsm))
+(defmfun $apply_cycles (lmcm lsm) ($apply_cycles_via_apply_cycles_array lmcm lsm))
 
 ;;; $perm_undecomp converts a list of cycles into a permutation,
 ;;; equal to their product, by applying $apply_cycles to [1, 2,..., n]
@@ -346,9 +335,7 @@
       ((result ($perm_undecomp_array lmcm-array n)))
       (list-perm-from-array result))))
 
-#+nil (defmfun $perm_undecomp (lmcn n) ($perm_undecomp_list lmcm n))
-
-#-nil (defmfun $perm_undecomp (lmcm n) ($perm_undecomp_via_perm_undecomp_array lmcm n))
+(defmfun $perm_undecomp (lmcm n) ($perm_undecomp_via_perm_undecomp_array lmcm n))
 
 ;;; $perm_cycles decomposes permutation p into a product of canonical
 ;;; cycles: with lower indices first.
@@ -399,9 +386,7 @@
     (let ((result ($perm_cycles_array pm-array)))
       (cons '(mlist) (mapcar (lambda (l) (list-perm-from-array l)) (coerce result 'list))))))
 
-#+nil (defmfun $perm_cycles (pm) ($perm_cycles_list pm))
-
-#-nil (defmfun $perm_cycles (pm) ($perm_cycles_via_perm_cycles_array pm))
+(defmfun $perm_cycles (pm) ($perm_cycles_via_perm_cycles_array pm))
 
 ;;; $perm_lex_rank finds the position of the given permutation in
 ;;; the lexicographic ordering of permutations (from 1 to n!).
@@ -427,13 +412,11 @@
                 (setf (aref qm i) (1- (aref qm i))))))
     r))
 
-#+nil (defmfun $perm_lex_rank (pm) ($perm_lex_rank_list pm))
-
 (defmfun $perm_lex_rank_via_perm_lex_rank_array (pm)
   (let ((pm-array (array-perm-from-list pm)))
     (1+ ($perm_lex_rank_array pm-array))))
 
-#-nil (defmfun $perm_lex_rank (pm) ($perm_lex_rank_via_perm_lex_rank_array pm))
+(defmfun $perm_lex_rank (pm) ($perm_lex_rank_via_perm_lex_rank_array pm))
 
 ;;; $perm_length finds the minimum number of adjacent transpositions
 ;;; necessary to write permutation p as a product of adjacent transpositions.
@@ -462,9 +445,7 @@
   (let ((pm-array (array-perm-from-list pm)))
     ($perm_length_array pm-array)))
 
-#+nil (defmfun $perm_length (pm) ($perm_length_list pm))
-
-#-nil (defmfun $perm_length (pm) ($perm_length_via_perm_length_array pm))
+(defmfun $perm_length (pm) ($perm_length_via_perm_length_array pm))
 
 ;;; $perm_decomp finds the minimum set of adjacent transpositions
 ;;; whose product equals permutation pm.
@@ -497,8 +478,6 @@
         (incf i))
       result-array)))
 
-#+nil (defmfun $perm_decomp (pm) ($perm_decomp_list pm))
-
 (defmfun $perm_decomp_via_perm_decomp_array (pm)
   (let*
     ((pm-array (array-perm-from-list pm))
@@ -508,7 +487,7 @@
       (push (coerce (aref result i) 'list) result-list))
     (cons '(mlist) (mapcar (lambda (pq) (list-perm-from-array pq)) (reverse result-list)))))
 
-#-nil (defmfun $perm_decomp (pm) ($perm_decomp_via_perm_decomp_array pm))
+(defmfun $perm_decomp (pm) ($perm_decomp_via_perm_decomp_array pm))
 
 ;;; $perm_parity finds the parity of permutation p (0 or 1).
 
@@ -543,13 +522,11 @@
           (setf i (aref p i) (bit a i) 1))))
     (mod (- n c) 2)))
 
-#+nil (defmfun $perm_parity (pm) ($perm_parity_list pm))
-          
 (defmfun $perm_parity_via_perm_parity_array (pm)
   (let ((pm-array (array-perm-from-list pm)))
     ($perm_parity_array pm-array)))
 
-#-nil (defmfun $perm_parity (pm) ($perm_parity_via_perm_parity_array pm))
+(defmfun $perm_parity (pm) ($perm_parity_via_perm_parity_array pm))
 
 ;;; $perms_lex returns a list of permutations of degree n in lexicographic order
 
@@ -782,13 +759,11 @@
              (setq r (+ (* j (1- r)) k))))
     (1- r)))
 
-#+nil (defmfun $perm_rank (pm) ($perm_rank_list pm))
-
 (defmfun $perm_rank_via_perm_rank_array (pm)
   (let ((pm-array (array-perm-from-list pm)))
     (1+ ($perm_rank_array pm-array))))
 
-#-nil (defmfun $perm_rank (pm) ($perm_rank_via_perm_rank_array pm))
+(defmfun $perm_rank (pm) ($perm_rank_via_perm_rank_array pm))
 
 ;;; perm-unrank returns the n-degree permutation in position r
 ;;; (from 1 to n!) in the Trotter-Johnson ordering of permutations.
@@ -846,15 +821,13 @@
     (rotatef (aref qm (1- i)) (aref qm i))
     qm))
 
-#+nil (defmfun $perm_next (pm) ($perm_next_list pm))
-
 (defmfun $perm_next_via_perm_next_array (pm)
   (let*
     ((pm-array (array-perm-from-list pm))
      (result ($perm_next_array pm-array)))
     (when result (list-perm-from-array result))))
 
-#-nil (defmfun $perm_next (pm) ($perm_next_via_perm_next_array pm))
+(defmfun $perm_next (pm) ($perm_next_via_perm_next_array pm))
 
 ;;; $random_perm generates a random permutation of degree n, using algorithm
 ;;; 5.4 from Reingold, Nievergelt and Deo. Combinatorial algorithms: theory and
@@ -880,6 +853,4 @@
     (dotimes (i n) (push (1+ (aref array-pm i)) list-pm))
     (cons '(mlist) (reverse list-pm))))
 
-#-nil (defmfun $random_perm (n) ($random_perm_via_random_perm_array n))
-
-#+nil (defmfun $random_perm (n) ($random_perm_list n))
+(defmfun $random_perm (n) ($random_perm_via_random_perm_array n))
