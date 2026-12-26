@@ -1234,9 +1234,14 @@
            ;; Gcl Version_2_7_2pre15 has a buggy sort function that
            ;; doesn't actually sort the args here.  But 2.6.14 works.
            ;; Use stable-sort which works fine everywhere.
+           ;;
+           ;; The args can be complex numbers with a zero imaginary
+           ;; part, which < does not accept, so use their real parts.
 	   (destructuring-bind (xn yn zn)
-	       (stable-sort (list xn yn zn) #'<)
-	     (let* ((pn (+ yn (* (- zn yn) (/ (- yn xn) (+ yn qn)))))
+	       (stable-sort (list (realpart xn) (realpart yn) (realpart zn))
+			    #'<)
+	     (let* ((qn (realpart qn))
+		    (pn (+ yn (* (- zn yn) (/ (- yn xn) (+ yn qn)))))
 		    (s (- (* (- pn yn) (bf-rj1 xn yn zn pn))
 			  (* 3 (bf-rf xn yn zn)))))
 	       (setf s (+ s (* 3 (sqrt (/ (* xn yn zn)
@@ -1281,7 +1286,7 @@
 	   (expt (sin phi) 2))))
     (t
      (let ((y (- 1 (* m
-		      (expt (sin phi) 2)))))
+		      (sqr (sin phi))))))
        (cond
 	 ((> (abs y) limit)
 	  ;; For |y| > LIMIT, we don't need to do extra precision.
@@ -1994,12 +1999,12 @@
 			      (or (minusp p)
                                   (< n -1))))
 		    (- (* sin-phi
-                          (bf-rf (expt cos-phi 2)
+                          (bf-rf (sqr cos-phi)
                                  k2sin
                                  1.0))
 		       (* (/ nn 3)
-                          (expt sin-phi 3)
-			  (bf-rj (expt cos-phi 2)
+                          (cube sin-phi)
+			  (bf-rj (sqr cos-phi)
                                  k2sin
                                  1.0
                                  p))))
@@ -2017,23 +2022,23 @@
 			   (w (/ m n))
 			   (q (bf-1-m*sin^2 phi w)))
 		      (- (* sin-phi
-			    (bf-rc (* (expt cos-phi 2)
+			    (bf-rc (* (sqr cos-phi)
                                       k2sin)
                                    (* p q)))
 			 (* (/ w 3)
-                            (expt sin-phi 3)
-			    (bf-rj (expt cos-phi 2)
+                            (cube sin-phi)
+			    (bf-rj (sqr cos-phi)
                                    k2sin 1.0 q)))))
 		   (t
 		    (let* ((v (/ (- 1 m)
                                  (- 1 n)))
-			   (r (+ (expt cos-phi 2)
-                                 (* v (expt sin-phi 2)))))
+			   (r (+ (sqr cos-phi)
+                                 (* v (sqr sin-phi)))))
 		      (/ (- (* sin-phi
-                               (bf-rf (expt cos-phi 2) k2sin 1.0))
+                               (bf-rf (sqr cos-phi) k2sin 1.0))
 			    (* (/ (* n v) 3)
-                               (expt sin-phi 3)
-			       (bf-rj (expt cos-phi 2) k2sin 1.0 r))
+                               (cube sin-phi)
+			       (bf-rj (sqr cos-phi) k2sin 1.0 r))
 			    (* n sin-phi (abs cos-phi)
 			       (bf-rc k2sin (* p r))))
 			 (- 1 n))))))))

@@ -168,6 +168,8 @@
 	   #:epsilon
 	   #:%pi
 	   #:%e
+	   #:sqr
+	   #:cube
 	   ;; CL equivalents
 	   #:+
 	   #:-
