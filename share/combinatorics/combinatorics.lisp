@@ -172,18 +172,12 @@
   (dotimes (i (length pa)) (setf (aref pa i) (1- (aref pa i))))
   pa)
 
-(defun array-1+ (pa)
-  (dotimes (i (length pa)) (setf (aref pa i) (1+ (aref pa i))))
-  pa)
-
-;; probably want to call this anywhere an array permutation is needed
 (defun array-perm-from-list (pm)
   (let ((pm-array (coerce (rest pm) 'vector)))
     (dotimes (i (length pm-array))
       (setf (aref pm-array i) (1- (aref pm-array i))))
     pm-array))
 
-;; probably want to call this anywhere a list permutation is needed
 (defun list-perm-from-array (pm)
   (cons '(mlist) (mapcar '1+ (coerce pm 'list))))
 
@@ -206,19 +200,10 @@
 
 (defmfun $permute_via_permute_array (pm lsm)
   (let*
-    ((n (1- (length pm)))
-     (pm-array (make-array n))
-     (lsm-array (make-array n)))
-    (do
-      ((i 0 (1+ i))
-       (pm (rest pm) (rest pm))
-       (lsm (rest lsm) (rest lsm)))
-      ((= i n)
-       (let ((result) (result-array ($permute_array pm-array lsm-array)))
-         (dotimes (i n) (push (aref result-array i) result))
-         (cons '(mlist) (reverse result))))
-      (setf (aref pm-array i) (1- (car pm))) ;; 0-based indexing for Lisp array vs 1-based indexing for Maxima list
-      (setf (aref lsm-array i) (car lsm)))))
+    ((pm-array (array-perm-from-list pm))
+     (lsm-array (coerce (rest lsm) 'vector))
+     (result-array ($permute_array pm-array lsm-array)))
+    (cons '(mlist) (coerce result-array 'list))))
 
 #+nil (defmfun $permute (pm lsm) ($permute_list pm lsm))
 
@@ -250,21 +235,10 @@
 
 (defmfun $permult_via_permult_array (pm &rest lmpm)
   (let*
-    ((n (1- (length pm)))
-     (pm-array (make-array n))
-     (lmpm-arrays (loop for x in lmpm collect (make-array n))))
-    (do
-      ((i 0 (1+ i))
-       (pm (rest pm) (rest pm))
-       (lmpm-list-tuples (apply 'mapcar 'list (mapcar 'rest lmpm)) (rest lmpm-list-tuples)))
-      ((= i n)
-       (let ((result) (result-array (apply '$permult_array pm-array lmpm-arrays)))
-         (dotimes (i n) (push (1+ (aref result-array i)) result))
-         (cons '(mlist) (reverse result))))
-      ;; 0-based indexing for Lisp array vs 1-based indexing for Maxima list
-      (setf (aref pm-array i) (1- (car pm)))
-      (let ((lmpm-1 (car lmpm-list-tuples)))
-        (mapcar (lambda (a x) (setf (aref a i) (1- x))) lmpm-arrays lmpm-1)))))
+    ((pm-array (array-perm-from-list pm))
+     (lmpm-arrays (mapcar 'array-perm-from-list lmpm))
+     (result-array (apply '$permult_array pm-array lmpm-arrays)))
+    (list-perm-from-array result-array)))
 
 #-nil (defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
   
@@ -286,16 +260,9 @@
 
 (defmfun $perm_inverse_via_perm_inverse_array (pm)
   (let*
-    ((n (1- (length pm)))
-     (pm-array (make-array n)))
-    (do
-      ((i 0 (1+ i))
-       (pm (rest pm) (rest pm)))
-      ((= i n)
-       (let ((result) (result-array ($perm_inverse_array pm-array)))
-         (dotimes (i n) (push (1+ (aref result-array i)) result))
-         (cons '(mlist) (reverse result))))
-      (setf (aref pm-array i) (1- (car pm)))))) ;; 0-based indexing for Lisp array vs 1-based indexing for Maxima list
+    ((pm-array (array-perm-from-list pm))
+     (result-array ($perm_inverse_array pm-array)))
+    (list-perm-from-array result-array)))
 
 #+nil (defmfun $perm_inverse (pm) ($perm_inverse_list pm))
 
@@ -342,7 +309,7 @@
      (lmcm-array (make-array (length lmcm-list)))
      (lsm-array (coerce (rest lsm) 'vector)))
     (dotimes (i (length lmcm-array))
-      (setf (aref lmcm-array i) (coerce (mapcar '1- (rest (car lmcm-list))) 'vector))
+      (setf (aref lmcm-array i) (array-perm-from-list (car lmcm-list)))
       (setq lmcm-list (rest lmcm-list)))
     (let
       ((result ($apply_cycles_array lmcm-array lsm-array)))
@@ -373,11 +340,11 @@
     ((lmcm-list (rest lmcm))
      (lmcm-array (make-array (length lmcm-list))))
     (dotimes (i (length lmcm-array))
-      (setf (aref lmcm-array i) (coerce (mapcar '1- (rest (car lmcm-list))) 'vector))
+      (setf (aref lmcm-array i) (array-perm-from-list (car lmcm-list)))
       (setq lmcm-list (rest lmcm-list)))
     (let
       ((result ($perm_undecomp_array lmcm-array n)))
-      (cons '(mlist) (mapcar '1+ (coerce result 'list))))))
+      (list-perm-from-array result))))
 
 #+nil (defmfun $perm_undecomp (lmcn n) ($perm_undecomp_list lmcm n))
 
@@ -428,11 +395,9 @@
       result-array)))
 
 (defmfun $perm_cycles_via_perm_cycles_array (pm)
-  (let ((pm-array (coerce (rest pm) 'vector)))
-    (dotimes (i (length pm-array))
-      (setf (aref pm-array i) (1- (aref pm-array i))))
+  (let ((pm-array (array-perm-from-list pm)))
     (let ((result ($perm_cycles_array pm-array)))
-      (cons '(mlist) (mapcar (lambda (l) (cons '(mlist) (mapcar '1+ (coerce l 'list)))) (coerce result 'list))))))
+      (cons '(mlist) (mapcar (lambda (l) (list-perm-from-array l)) (coerce result 'list))))))
 
 #+nil (defmfun $perm_cycles (pm) ($perm_cycles_list pm))
 
@@ -541,7 +506,7 @@
      (result-list))
     (dotimes (i (length result))
       (push (coerce (aref result i) 'list) result-list))
-    (cons '(mlist) (mapcar (lambda (pq) (cons '(mlist) (mapcar '1+ pq))) (reverse result-list)))))
+    (cons '(mlist) (mapcar (lambda (pq) (list-perm-from-array pq)) (reverse result-list)))))
 
 #-nil (defmfun $perm_decomp (pm) ($perm_decomp_via_perm_decomp_array pm))
 
@@ -581,9 +546,7 @@
 #+nil (defmfun $perm_parity (pm) ($perm_parity_list pm))
           
 (defmfun $perm_parity_via_perm_parity_array (pm)
-  (let ((pm-array (coerce (rest pm) 'vector)))
-    (dotimes (i (length pm-array))
-      (setf (aref pm-array i) (1- (aref pm-array i))))
+  (let ((pm-array (array-perm-from-list pm)))
     ($perm_parity_array pm-array)))
 
 #-nil (defmfun $perm_parity (pm) ($perm_parity_via_perm_parity_array pm))
