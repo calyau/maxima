@@ -183,7 +183,7 @@
 
 ;;; $permute permutes the elements of list (or set) lsm according
 ;;; to the permutation pm
-(defmfun $permute_list (pm lsm)
+(defun permute_list (pm lsm)
   (check-perm pm "permute") 
 ;  (check-list-or-set lsm "permute")
   (check-list-length lsm ($length pm) "permute")
@@ -208,7 +208,7 @@
 (defmfun $permute (pm lsm) ($permute_via_permute_array pm lsm))
 
 ;;; $permult multiplies permutation pm by the permutations in list lmpm
-(defmfun $permult_list (pm &rest lmpm)
+(defun permult_list (pm &rest lmpm)
   (check-perm pm "permult") 
   (let ((n ($length pm)) (rm (copy-list pm)))
     ;; multiplies the current product, rm, by each of the permutations in lmpm
@@ -239,7 +239,7 @@
 (defmfun $permult (pm &rest lmpm) (apply '$permult_via_permult_array pm lmpm))
   
 ;;; $perm_inverse computes the inverse of permutation p
-(defmfun $perm_inverse_list (pm)
+(defun perm_inverse_list (pm)
       (check-perm pm "perm_inverse") 
   (let ((inverse (copy-list pm)))
     ;; if the element pm[j] of the permutation is equal to i, then
@@ -265,7 +265,7 @@
 ;;; $apply_cycles permutes the elements of list (or set) lsm according to the
 ;;; list of cycles lmcm, applying the cycles on the end of the list first
 
-(defmfun $apply_cycles_list (lmcm lsm)
+(defun apply_cycles_list (lmcm lsm)
   (check-list lmcm "apply_cycles")
   (check-list-or-set lsm "apply_cycles")
   (let ((n ($length lsm)) (r (copy-list lsm)) m tmp)
@@ -311,7 +311,7 @@
 ;;; $perm_undecomp converts a list of cycles into a permutation,
 ;;; equal to their product, by applying $apply_cycles to [1, 2,..., n]
 
-(defmfun $perm_undecomp_list (lmcm n)
+(defun perm_undecomp_list (lmcm n)
   (check-list lmcm "perm_undecomp")
   (check-pos-integer n "perm_undecomp")
   ($apply_cycles
@@ -339,7 +339,7 @@
 
 ;;; $perm_cycles decomposes permutation p into a product of canonical
 ;;; cycles: with lower indices first.
-(defmfun $perm_cycles_list (pm)
+(defun perm_cycles_list (pm)
   (check-perm pm "perm_cycles")
   (let* (i j k cm (n ($length pm)) (result '((mlist simp)))
          (v (make-array n :element-type 'bit :initial-element 1)))
@@ -392,7 +392,7 @@
 ;;; the lexicographic ordering of permutations (from 1 to n!).
 ;;; Algorithm 2.15: from Kreher & Stinson (1999). Combinatorial Algorithms.
 
-(defmfun $perm_lex_rank_list (pm)
+(defun perm_lex_rank_list (pm)
   (check-perm pm "perm_lex_rank") 
   (let ((r 1) (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to n do
@@ -421,7 +421,7 @@
 ;;; $perm_length finds the minimum number of adjacent transpositions
 ;;; necessary to write permutation p as a product of adjacent transpositions.
 
-(defmfun $perm_length_list (pm)
+(defun perm_length_list (pm)
   (check-perm pm "perm_length") 
   (let ((d 0) (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to n do
@@ -450,7 +450,7 @@
 ;;; $perm_decomp finds the minimum set of adjacent transpositions
 ;;; whose product equals permutation pm.
 
-(defmfun $perm_decomp_list (pm)
+(defun perm_decomp_list (pm)
   (check-perm pm "perm_decomp") 
   (let (lcm (n ($length pm)) (qm (copy-list pm)))
     (loop for j from 1 to (1- n) do
@@ -491,7 +491,7 @@
 
 ;;; $perm_parity finds the parity of permutation p (0 or 1).
 
-(defmfun $perm_parity_list (pm)
+(defun perm_parity_list (pm)
   (check-perm pm "perm_parity") 
   (perm-parity-list ($length pm) (rest pm)))
 
@@ -530,7 +530,7 @@
 
 ;;; $perms_lex returns a list of permutations of degree n in lexicographic order
 
-(defmfun $perms_lex_list (n &optional r0 rf)
+(defun perms_lex_list (n &optional r0 rf)
   (check-pos-integer n "perms_lex")
   (when r0 (check-integer-n1-n2 r0 1 (factorial n) "perms_lex"))
   (when rf (check-integer-n1-n2 rf r0 (factorial n) "perms_lex"))
@@ -578,16 +578,16 @@
             (incf j))))
     lpm))
 
-(defmfun $perms_lex (n &optional r0 rf) ($perms_lex_list n r0 rf))
+(defmfun $perms_lex (n &optional r0 rf) (perms_lex_list n r0 rf))
 
 ;;; $perm_lex_next finds the next permutation in lexicographic order
 
-(defmfun $perm_lex_next_list (pm)
+(defun perm_lex_next_list (pm)
   (check-perm pm "perm_lex_next") 
   (let* ((n ($length pm)) (pa (make-array n :element-type 'fixnum)))
     (setq pa (coerce (rest pm) '(vector fixnum)))
     (unless (perm-lex-next n pa)
-      (return-from $perm_lex_next_list nil))
+      (return-from perm_lex_next_list nil))
     (concatenate 'list '((mlist simp)) pa)))
 
 (defmfun $perm_lex_next_array (pm)
@@ -600,11 +600,11 @@
       (return-from $perm_lex_next_array nil))
     (array-1- pa)))
 
-(defmfun $perm_lex_next (pm) ($perm_lex_next_list pm))
+(defmfun $perm_lex_next (pm) (perm_lex_next_list pm))
 
 ;;; $perm_lex_unrank finds the n-degree permutation with lexicographic rank r
 
-(defmfun $perm_lex_unrank_list (n r)
+(defun perm_lex_unrank_list (n r)
   (check-pos-integer n "perm_lex_unrank")
   (check-integer-n1-n2 r 1 (factorial n) "perm_lex_unrank")
   (let ((pa (make-array n :element-type 'fixnum)))
@@ -618,7 +618,7 @@
     (perm-lex-unrank n (1+ r) pa)
     (array-1- pa)))
 
-(defmfun $perm_lex_unrank (n r) ($perm_lex_unrank_list n r))
+(defmfun $perm_lex_unrank (n r) (perm_lex_unrank_list n r))
 
 ;;; perm-lex-next finds next permutation in the lexicographic order.
 ;;; Based on Algorithm 2.14 from Kreher & Stinson (1999). Combinatorial
@@ -658,7 +658,7 @@
 ;;; $perms returns a list of the permutations of order n
 ;;; in Trotter-Johnson ordering, using a simpler algorithm
 
-(defmfun $perms_list (n &optional r0 rf)
+(defun perms_list (n &optional r0 rf)
   (check-pos-integer n "perms")
   (when r0 (check-integer-n1-n2 r0 1 (factorial n) "perms"))
   (when rf (check-integer-n1-n2 rf r0 (factorial n) "perms"))
@@ -708,11 +708,11 @@
                (incf j))))
     lpm))
 
-(defmfun $perms (n &optional r0 rf) ($perms_list n r0 rf))
+(defmfun $perms (n &optional r0 rf) (perms_list n r0 rf))
 
 ;;; $perm_unrank finds the n-degree permutation with Trotter-Johnson rank r
 
-(defmfun $perm_unrank_list (n r)
+(defun perm_unrank_list (n r)
   (check-pos-integer n "perm_unrank")
   (check-integer-n1-n2 r 1 (factorial n) "perm_unrank")
   (let ((pa (make-array n :element-type 'fixnum)))
@@ -727,13 +727,13 @@
     (array-1- pa)
     pa))
 
-(defmfun $perm_unrank (n r) ($perm_unrank_list n r))
+(defmfun $perm_unrank (n r) (perm_unrank_list n r))
 
 ;;; $perm_rank finds the position of the given permutation in
 ;;; the Trotter-Johnson ordering of permutations (from 1 to n!).
 ;;; Algorithm 2.17: from Kreher & Stinson (1999). Combinatorial Algorithms.
 
-(defmfun $perm_rank_list (pm)
+(defun perm_rank_list (pm)
   (check-perm pm "perm_rank") 
   (let (i k (r 1) (n ($length pm)))
     (loop for j from 2 to n do
@@ -805,10 +805,10 @@
 
 ;;; $perm_next finds the next permutation in Trotter-Johnson ordering
 
-(defmfun $perm_next_list (pm)
+(defun perm_next_list (pm)
   (check-perm pm "perm_next") 
   (let ((n ($length pm)) (r ($perm_rank pm)) (qm (copy-list pm)) i)
-    (when (= r (factorial n)) (return-from $perm_next_list nil))
+    (when (= r (factorial n)) (return-from perm_next_list nil))
     (setq i (transposition-next n r))
     (rotatef (nth i qm) (nth (1+ i) qm))
     qm))
@@ -833,7 +833,7 @@
 ;;; 5.4 from Reingold, Nievergelt and Deo. Combinatorial algorithms: theory and
 ;;; practice. 1977
 
-(defmfun $random_perm_list (n)
+(defun random_perm_list (n)
   (check-pos-integer n "random_perm")
   (let ((pm (cons '(mlist) (loop for i from 1 to n collecting i))))
     (loop for i from n downto 2 do
