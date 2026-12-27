@@ -3728,6 +3728,16 @@ block([translate : false, r],
 [float, false]$
 
 
+/* Bug #5543: "translated makelist(expr, n) returns the values in reverse order" */
+
+block([r],
+  tr_makelist_f () := block([tr_makelist_i : 0], makelist(tr_makelist_i : tr_makelist_i + 1, 3)),
+  r : [translate(tr_makelist_f), tr_makelist_f()],
+  kill(tr_makelist_f, tr_makelist_i),
+  r);
+[[tr_makelist_f], [1, 2, 3]]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;

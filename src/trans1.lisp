@@ -174,7 +174,7 @@
                 (setq ,nn ($float ,nn))
                 (if (numberp ,nn)
                     (do ((,|0| 1 (add 1 ,|0|)) (,sum nil))
-                        ((> ,|0| ,nn) (cons '(mlist) ,sum))
+                        ((> ,|0| ,nn) (cons '(mlist) (nreverse ,sum)))
                       (setq ,sum
                             (cons ,(cdr (tr-local-exp exp)) ,sum)))
                     (merror
