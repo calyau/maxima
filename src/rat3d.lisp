@@ -248,10 +248,26 @@ L = ((A_1 ... A_N) (B_1 ... B_N) (C_1 ... C_N) ...), returns a list
 	((not (integerp (setq n (mratcheck n)))) (list '($inrt) x n))
 	(t (car (iroot (abs x) n)))))
 
+;; Where IROOT starts, an integer larger than a^(1/n): a power of two or, for
+;; an a of more than 64 bits, a floating-point estimate of the root, if that is
+;; smaller and exact arithmetic confirms that it is larger than the root.
+(defun iroot-start (a n)
+  (let* ((len (integer-length a))
+         (upper (expt 2 (1+ (truncate len n)))))
+    (if (or (<= len 64) (<= n 1))
+      upper
+      (let* ((shift (- len 64))
+             (lg (/ (+ shift (log (float (ash a (- shift)) 1d0) 2d0)) n))
+             (e (max 0 (- (floor lg) 52)))
+             (x (ash (1+ (floor (* (expt 2d0 (- lg e)) (+ 1 1d-8)))) e)))
+        (if (and (< x upper) (> (expt x n) a))
+          x
+          upper)))))
+
 (defun iroot (a n)   ; computes a^(1/n)  see Fitch, SIGSAM Bull Nov 74
   (cond ((< (integer-length a) n) (list 1 (1- a)))
 	(t				;assumes integer a>0 n>=2
-	 (do ((x (expt 2 (1+ (truncate (integer-length a) n)))
+	 (do ((x (iroot-start a n)
 		 (- x (truncate (+ n1 bk) n)))
 	      (n1 (1- n)) (xn) (bk))
 	     (nil)
