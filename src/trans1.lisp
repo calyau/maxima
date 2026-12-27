@@ -190,6 +190,7 @@
                    (do ((,lil (cdr ,nn) (cdr ,lil))
                         (,sum nil) (,x))
                        ((null ,lil) (cons '(mlist) (nreverse ,sum)))
+                     (declare (special ,x))
                      (setq
                       ,x (car ,lil)
                       ,sum 

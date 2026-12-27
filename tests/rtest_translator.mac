@@ -3738,6 +3738,22 @@ block([r],
 [[tr_makelist_f], [1, 2, 3]]$
 
 
+/* Bug #5544: "translated makelist(expr, x, list) does not bind x for functions called from expr" */
+
+block([translate : false, r],
+  local(f1, f2, f3, f4, h),
+  h() := mlv1^2,
+  f1(l) := makelist(h(), mlv1, l),
+  f2(l) := makelist(sum(mlv2^k, k, 0, 2), mlv2, l),
+  f3(l) := makelist(makelist(lambda([], mlv3 + mlv4)(), mlv4, l), mlv3, l),
+  f4(l) := makelist((mlv5 : mlv5 + 10, mlv5), mlv5, l),
+  translate_or_lose(f1, f2, f3, f4),
+  r : [f1([1, 2, 3]), f2([1, 2]), f3([1, 2]), f4([1, 2])],
+  kill(f1, f2, f3, f4, h),
+  r);
+[[1, 4, 9], [3, 7], [[2, 3], [3, 4]], [11, 12]]$
+
+
 /*** KILLING THESE FUNCTIONS SHOULD BE THE LAST TEST IN THIS FILE ***/
 (kill (translate_or_lose, compile_or_lose), 0);
 0;
