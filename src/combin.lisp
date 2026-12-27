@@ -47,7 +47,9 @@
   (if (atom e) e (simplify (makegamma1 ($makefact e)))))
 
 (defmfun $minfactorial (e)
-  (let (*mfactl *factlist)
+  ;; With $KEEPFLOAT = NIL, RATSIMP turns 2.0 into an integer and 1.5
+  ;; into a fraction, and NUMBERP tells these apart.
+  (let (*mfactl *factlist $keepfloat $ratprint)
     (labels
 	((evfact (e)
 	   (cond ((atom e) e)
