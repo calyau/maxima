@@ -2186,6 +2186,18 @@ map(lambda([l], not freeof(ind, und, l)),
 [720, 36]$
 
 
+/* Bug #5969: "limit() wrong at poles of gamma and factorial with decimals" */
+
+[limit((x-0.5)*gamma(x-1.5), x, 0.5), limit((x+1)*gamma(x), x, -1.0), limit(x!*(x+1), x, -1.0)];
+[-1, -1, 1]$
+
+limit((x+1)*gamma(0.5*x-0.5), x, -1);
+-2.0$
+
+is(abs(limit(binomial(0.5, x)/(x-1.5), x, 1.5) + 2/3) < 1e-12);
+true$
+
+
 /**************************************/
 /* Leave this at the end of the file! */
 /**************************************/

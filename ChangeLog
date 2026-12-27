@@ -429,6 +429,7 @@ Bug fixes for numbered bugs:
 * \#5950 laplace() fails on atan(2*a*t), bessel_k(0, 2*a*t) and similar
 * \#5967 Derivatives of beta and binomial contain factorials that should cancel
 * \#5968 limit and minfactorial hang for some factorials with decimals
+* \#5969 limit() wrong at poles of gamma and factorial with decimals
 
 Bug fixes for unnumbered bugs:
 ------------------------------
