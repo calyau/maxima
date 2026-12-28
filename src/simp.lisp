@@ -1664,7 +1664,7 @@
 ;;  The second argument is the POWER to which the expression is
 ;;  to be raised within the product.
 
-(defun tms (factor power product &aux tem)
+(defun tms (factor power product)
   (let ((*rulesw* nil)
 	(z nil))
     (when (mplusp product) (setq product (list '(mtimes simp) product)))
@@ -1680,8 +1680,8 @@
 	  ((and (null product)
 		(or (and (mtimesp factor) (equal power 1))
 		    (and (setq product (list '(mtimes) 1)) nil)))
-	   (setq tem (append '((mtimes)) (if (mnump (cadr factor)) nil '(1))
-			     (cdr factor) nil)))
+	   (append '((mtimes)) (if (mnump (cadr factor)) nil '(1))
+			     (cdr factor) nil))
 	  ((mtimesp factor)
 	   (do ((factor-list (cdr factor) (cdr factor-list)))
 	       ((or (null factor-list) (zerop1 product))  product)
