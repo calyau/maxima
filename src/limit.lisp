@@ -1324,6 +1324,9 @@ ignoring dummy variables and array indices."
 			 (cdr exp))))))
 
 (defun reflect (arg)
+  (when (has-float arg)
+    ;; x-2 for x-2.0, so that the sine is exactly 0 at a pole.
+    (setq arg (let ($keepfloat $ratprint) (sratsimp arg))))
   (m* -1
       '$%pi
       (m^ (list (ncons 'mfactorial)
@@ -1358,6 +1361,7 @@ ignoring dummy variables and array indices."
 
 	((eq (caar e) 'mfactorial)
 		(let ((n (limit (cadr e) var val 'think)))
+		  (setq n (or (integer-representation-p n) n)) ;; -2 for -2.0
 	 	  (cond ((eq n '$inf)
 				  (stirling (add 1 (cadr e))))
 		        ((and (integerp n) (< n 0))

@@ -162,7 +162,7 @@ declare (%R_K, dimensional);
 declare (%R_K, constant);
 qput (%R_K, "von Klitzing constant $h/e^2 = \\mu_0 c/(2 \\alpha)$", description);
 declare_constvalue (%R_K, 25812.807557 ` ohm);
-qput (%R_K, 6.8-10, RSU);
+qput (%R_K, 6.8e-10, RSU);
 texput (%R_K, "R_K");
 
 declare (%mu_B, physical_constant);

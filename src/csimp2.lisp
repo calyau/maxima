@@ -378,11 +378,12 @@
 ;; Derivative of beta function
 ;;   https://en.wikipedia.org/wiki/Beta_function
 ;;   https://functions.wolfram.com/GammaBetaErf/Beta/
+;; The noun, because kill(beta) restores this rule without simplifying it.
 (defgrad %beta ($a $b)
   ;; derivative wrt a
-  #$$-(beta(a,b)*(psi[0](b+a)-psi[0](a)))$
+  #$$-('beta(a,b)*(psi[0](b+a)-psi[0](a)))$
   ;; derivative wrt b
-  #$$-(beta(a,b)*(psi[0](b+a)-psi[0](b)))$)
+  #$$-('beta(a,b)*(psi[0](b+a)-psi[0](b)))$)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 

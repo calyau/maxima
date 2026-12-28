@@ -320,8 +320,8 @@
 	       ((freel (cddr e) x) (diff%deriv (cons (sdiff (cadr e) x) (cddr e))))
 	       (t (diff%deriv (list e x 1)))))
 	((member (caar e) '(%binomial %beta) :test #'eq)
-	 (let ((efact ($makefact e)))
-	   (mul2 (factor (sdiff efact x)) (div e efact))))
+	 ;; Factor the logarithmic derivative, not E itself.
+	 (mul2 e (factor (div (sdiffgrad e x) e))))
 	((eq (caar e) '%integrate) (diffint e x))
 	((eq (caar e) '%laplace) (difflaplace e x))
 ; This rule is not correct. We cut it out.

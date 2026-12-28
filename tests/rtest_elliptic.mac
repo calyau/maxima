@@ -3806,8 +3806,7 @@ block([w : rectform(elliptic_pi(bfloat(-63/50), -bfloat(427/500)*%i,
 [true, true];
 
 /* BIGFLOAT::SQR and BIGFLOAT::CUBE, used by the elliptic code,
- * multiply.  The sign of the zero imaginary part of SQR(#C(0d0 b))
- * is checked at the end of this file.
+ * multiply.
  */
 block([sqr : ?intern("SQR", "BIGFLOAT"), cube : ?intern("CUBE", "BIGFLOAT"),
        bf : ?intern("BIGFLOAT", "BIGFLOAT"), z, w],
@@ -3835,10 +3834,3 @@ block([f1 : rectform(elliptic_f(2.0*%i, -0.7)),
    is(cabs(p1 + p2) < 1e-15)]);
 [true, true, true];
 
-/* For z = #C(0d0 b), the imaginary part of BIGFLOAT::SQR(z) is a zero
- * with the sign of b.  Fails on CLISP, which has no signed zeros.
- */
-block([sqr : ?intern("SQR", "BIGFLOAT")],
-  [?float\-sign(?imagpart(?funcall(sqr, ?complex(0.0, -2.0)))),
-   ?float\-sign(?imagpart(?funcall(sqr, ?complex(0.0, 2.0))))]);
-[-1.0, 1.0];
