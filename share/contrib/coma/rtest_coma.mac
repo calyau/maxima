@@ -1,0 +1,568 @@
+/* Tests for COMA, the control engineering package by Wilhelm Haager.
+ *
+ * Every expected value was derived without COMA: by hand, from the
+ * Routh-Hurwitz conditions, by ilt or integrate, by evaluating G(%i*w)
+ * directly, or numerically (quad_qagi, a bigfloat matrix exponential,
+ * find_root).  The comment above a test names the source of its value.
+ * Floating-point results are compared with a stated tolerance.
+ */
+
+(kill(all), 0);
+0$
+
+(coma_test_saved_fpprintprec : fpprintprec, load("coma"), 0);
+0$
+
+(close_to(x, ref, tol) :=
+   is(lmax(map(abs, flatten([float(rectform(x - ref))]))) < tol),
+ 0);
+0$
+
+/* ===== Poles, zeros, stability ===== */
+
+/* (s+1)/(s^2+3*s+2) = (s+1)/((s+1)*(s+2)) */
+close_to(sort(poles((s+1)/(s^2+3*s+2))), [-2, -1], 1e-12);
+true$
+
+close_to(zeros((s+1)/(s^2+3*s+2)), [-1], 1e-12);
+true$
+
+/* s^2+2*s+5 = (s+1)^2+4: poles -1 +/- 2*%i */
+block([p : poles(1/(s^2+2*s+5))],
+  close_to([sort(map(realpart, p)), sort(map(imagpart, p))],
+           [[-1, -1], [-2, 2]], 1e-12));
+true$
+
+block([z : zeros((s^2+4)/(s+1))],
+  close_to([map(realpart, z), sort(map(imagpart, z))], [[0, 0], [-2, 2]],
+           1e-12));
+true$
+
+map(length, poles([1/(s^2+1), 1/(s+1)]));
+[2, 1]$
+
+/* Hurwitz determinants H2, H3 of a3*s^3+a2*s^2+a1*s+a0 = s^3+2*s^2+3*s+1:
+   H2 = a2*a1 - a3*a0 = 5, H3 = a0*H2 = 5 */
+hurwitz(s^3+2*s^2+3*s+1);
+[5, 5]$
+
+/* s^3+s^2+s+2: H2 = 1*1 - 1*2 < 0, unstable; s^2+1: poles +/- %i */
+stablep([1/(s^3+2*s^2+3*s+1), 1/(s^3+s^2+s+2), 1/(s^2+1)]);
+[true, false, false]$
+
+/* a zero in the right half plane does not matter, a pole at 0 does */
+[stablep((s-1)/(s+1)), stablep(1/(s*(s+1)))];
+[true, false]$
+
+/* s^3+3*s^2+2*s+K: H2 = 3*2 - K = 0 at K = 6; then s^2 = -2/1 */
+stability_limit(K/(s^3+3*s^2+2*s+K), K);
+[[K = 6, omega = sqrt(2)]]$
+
+/* s^3+a*s^2+2*s+1: H2 = 2*a - 1 = 0 at a = 1/2; then omega^2 = 2 */
+stability_limit(1/(s^3+a*s^2+2*s+1), a);
+[[a = 1/2, omega = sqrt(2)]]$
+
+/* poles -1/2 +/- %i*sqrt(3)/2 */
+close_to(damping(1/(s^2+s+1)), 1/2, 1e-12);
+true$
+
+/* poles -1 +/- 2*%i: damping ratio = 1/abs(-1+2*%i) */
+close_to(damping_ratio(1/(s^2+2*s+5)), 1/sqrt(5), 1e-12);
+true$
+
+/* rightmost poles -1/2 and -3; real poles have damping ratio 1 */
+close_to([damping([1/(s^2+s+1), 1/(s+3)]),
+          damping_ratio([1/(s^2+s+1), 1/((s+1)*(s+2))])],
+         [[1/2, 3], [1/2, 1]], 1e-12);
+true$
+
+/* ===== Transfer function utilities ===== */
+
+/* Fw = Fo/(1+Fo) */
+ratsimp(closed_loop(1/(s*(s+1))) - 1/(s^2+s+1));
+0$
+
+ratsimp(closed_loop(k/(s+a)) - k/(s+a+k));
+0$
+
+ratsimp(closed_loop([1/s, 2/(s+1)]) - [1/(s+1), 2/(s+3)]);
+[0, 0]$
+
+/* Fo = Fw/(1-Fw) */
+ratsimp(open_loop(1/(s^2+s+1)) - 1/(s^2+s));
+0$
+
+/* with a time delay, Fo/(1+Fo) is the series Fo - Fo^2 + ... */
+ratsimp(closed_loop(exp(-s)/(s+1), 2)
+        - (exp(-s)/(s+1) - exp(-2*s)/(s+1)^2));
+0$
+
+/* Pade approximants of exp(-x), x = T*s: [0/1], [1/2], [2/2] */
+ratsimp(time_delay(T, 1) - 1/(1+T*s));
+0$
+
+ratsimp(time_delay(T, 2) - (1-T*s/3)/(1+2*T*s/3+T^2*s^2/6));
+0$
+
+ratsimp(time_delay(T, 2, 2)
+        - (1-T*s/2+T^2*s^2/12)/(1+T*s/2+T^2*s^2/12));
+0$
+
+time_delay(T, 0);
+1$
+
+/* standard control elements, as defined in the COMA manual */
+ratsimp([tf(pt1, k, T1) - k/(1+s*T1),
+         tf(pt2, k, D, omega_n) - k/(1+2*D*s/omega_n+s^2/omega_n^2),
+         tf(pi, kr, Tn) - kr*(1+1/(s*Tn)),
+         tf(pid, kr, Tn, Tv) - kr*(1+1/(s*Tn)+s*Tv),
+         tf(allpass, k, T1) - k*(1-s*T1)/(1+s*T1),
+         tf(pidt1, prod, Ta, Tb, Ti, T1)
+           - (1+s*Ta)*(1+s*Tb)/(s*Ti*(1+s*T1))]);
+[0, 0, 0, 0, 0, 0]$
+
+/* Butterworth polynomials: s^2+sqrt(2)*s+1, (s+1)*(s^2+s+1) */
+close_to(coefficient_list(expand(denom(tf(butterworth, 2))), s),
+         [1, sqrt(2), 1], 1e-12);
+true$
+
+close_to(coefficient_list(expand(denom(tf(butterworth, 3))), s),
+         [1, 2, 2, 1], 1e-12);
+true$
+
+/* Bessel: theta3(s) = s^3+6*s^2+15*s+15, frequency-normalized by
+   s -> 15^(1/3)*s and divided by 15 */
+close_to(coefficient_list(expand(denom(tf(bessel, 3))), s),
+         [1, 15^(1/3), 6/15^(1/3), 1], 1e-12);
+true$
+
+/* ISE optimum, second order: the step error of 1/(s^2+2*z*s+1) has
+   ISE = z + 1/(4*z), minimal at z = 1/2 */
+ratsimp(tf(ise, 2) - 1/(s^2+s+1));
+0$
+
+/* third order: ISE(a,b) = (a*b^2+a^2-b)/(2*a*b-2) for
+   1/(s^3+a*s^2+b*s+1) (table of Newton, Gould, Kaiser) is stationary
+   at a = 1, b = 2 */
+ratsimp(tf(ise, 3) - 1/(s^3+s^2+2*s+1));
+0$
+
+/* second argument scales the frequency: s -> s/2 */
+ratsimp(rationalize(tf(ise, 3, 2)) - 1/(s^3/8+s^2/4+s+1));
+0$
+
+/* optimal a1 in 1/(s^2+a1*s+1), minimized independently:
+   ITSE = z^2 + 1/(8*z^2) (integrate), so a1 = 2^(1/4);
+   IAE and ISTSE by golden-section search on exact integrals */
+close_to(coeff(denom(tf(itse, 2)), s, 1), 2^(1/4), 1e-5);
+true$
+
+close_to(coeff(denom(tf(iae, 2)), s, 1), 1.324772, 1e-5);
+true$
+
+close_to(coeff(denom(tf(istse, 2)), s, 1), 1.334622, 1e-5);
+true$
+
+[tftype(1/(1+s)), tftype(1/s), tftype(1/(s*(1+s))), tftype(1+s),
+ tftype(s/(1+s)), tftype((1+s)/s), tftype((1+s+s^2)/s), tftype(5),
+ tftype(1/(1+s)^2), tftype(s), tftype(1/s^2), tftype((1+s)/(1+2*s)),
+ tftype(s^2), tftype((1+s)^2), tftype(s/(1+s)^2), tftype(1/(1+s)^3)];
+[PT1, I, IT1, PD, DT1, PI, PID, P, PT2, D, I2, PDT1, D2, PD2, DT2, PT3]$
+
+tftype([1/(1+s), 1/s]);
+[PT1, I]$
+
+/* sum_form(F, n): n = 1, 2 make the leading or the constant numerator
+   coefficient 1, n = 3, 4 the denominator one */
+block([F : (2*s+3)/(4*s^3+5*s^2+6*s+7),
+       cl : lambda([f], [coefficient_list(expand(num(f)), s),
+                         coefficient_list(expand(denom(f)), s)])],
+  close_to(map(cl, [sum_form(F, 1), sum_form(F, 2), sum_form(F, 3),
+                    sum_form(F, 4), sum_form(F)]),
+           [[[3/2, 1], [7/2, 3, 5/2, 2]],
+            [[1, 2/3], [7/3, 2, 5/3, 4/3]],
+            [[3/4, 1/2], [7/4, 3/2, 5/4, 1]],
+            [[3/7, 2/7], [1, 6/7, 5/7, 4/7]],
+            [[3/7, 2/7], [1, 6/7, 5/7, 4/7]]], 1e-12));
+true$
+
+/* product_form: equal to F; the real pole is the root of the
+   denominator in [-2, -1] */
+block([F : (2*s+3)/(4*s^3+5*s^2+6*s+7), r, P1],
+  r : find_root(4*s^3+5*s^2+6*s+7, s, -2, -1),
+  P1 : product_form(F, 1),
+  [close_to(map(lambda([v], subst(s = v, product_form(F)) - subst(s = v, F)),
+                [1/2, 2, %i]), 0, 1e-12),
+   close_to(map(lambda([v], subst(s = v, P1) - subst(s = v, F)),
+                [1/2, 2, %i]), 0, 1e-12),
+   close_to(subst(s = r, denom(P1)), 0, 1e-12),
+   sort(map(lambda([u], hipow(u, s)), args(denom(P1))))]);
+[true, true, true, [1, 2]]$
+
+/* 1/(s*(s+1)*(s+2)) = 1/(2*s) - 1/(s+1) + 1/(2*(s+2)) */
+ratsimp(rationalize(npartfrac(1/(s*(s+1)*(s+2))))
+        - (1/(2*s) - 1/(s+1) + 1/(2*(s+2))));
+0$
+
+/* similarity theorem: s -> s/2 makes the leading coefficient 1 */
+ratsimp(rationalize(normalize(1/(4*s^2+2*s+1))) - 1/(s^2+s+1));
+0$
+
+ratsimp(rationalize(normalize(1/(s^2+s+1), 2)) - 1/(s^2/4+s/2+1));
+0$
+
+gentranf(c, 1, d, 2);
+(c[1]*s+c[0])/(d[2]*s^2+d[1]*s+d[0])$
+
+[coefficient_list(3*s^2+2, s), coefficient_list(z^3-1)];
+[[2, 0, 3], [-1, 0, 0, 1]]$
+
+[ntfp(1/(s+1)), ntfp(1/(s+a)), ntfp([1/(s+1), exp(-s)/(s+1)])];
+[true, false, [true, true]]$
+
+/* ===== Electrical networks ===== */
+
+/* RC low pass */
+ratsimp(impedance_chain(R, 1/(s*C)) - 1/(1+s*R*C));
+0$
+
+/* two RC sections, node equations solved by hand:
+   U1/Ue = (1+x)/(x^2+3*x+1), U2/Ue = 1/(x^2+3*x+1), x = s*R*C */
+ratsimp(impedance_chain(R, 1/(s*C), 2, full)
+        - [(1+s*R*C), 1]/(s^2*R^2*C^2+3*s*R*C+1));
+[0, 0]$
+
+/* four sections: 1/A of the product of four ABCD matrices
+   matrix([1,R],[0,1]) . matrix([1,0],[s*C,1]) */
+ratsimp(impedance_chain(R, 1/(s*C), 4)
+        - 1/(C^4*R^4*s^4+7*C^3*R^3*s^3+15*C^2*R^2*s^2+10*C*R*s+1));
+0$
+
+/* series R1, shunt R2, R3 to a short circuit: current divider */
+ratsimp([transconductance(R1) - 1/R1,
+         transconductance(R1, R2, R3) - R2/(R1*R2+R1*R3+R2*R3)]);
+[0, 0]$
+
+ratsimp([R1//R2 - R1*R2/(R1+R2),
+         R1//R2//R3 - R1*R2*R3/(R1*R2+R1*R3+R2*R3)]);
+[0, 0]$
+
+close_to([2 /_ 90, 230 /_ 120], [2*%i, -115+115*sqrt(3)*%i], 1e-10);
+true$
+
+block([c : cisform(1+%i)], close_to(args(c), [sqrt(2), 45], 1e-12));
+true$
+
+/* ===== State space ===== */
+
+/* C . (s*I-A)^^-1 . B for the companion matrix of s^2+3*s+2 */
+block([A : matrix([0,1],[-2,-3]), B : matrix([0],[1]), C : matrix([1,0])],
+  ratsimp([transfer_function([A, B, C]) - 1/(s^2+3*s+2),
+           transfer_function(A, B, C) - 1/(s^2+3*s+2)]));
+[0, 0]$
+
+block([A : matrix([0,1],[-2,-3]), B : matrix([0],[1]), C : matrix([1,0])],
+  [systemp([A, B, C]), nsystemp([A, B, C]), systemp([A, B]),
+   systemp([matrix([a]), matrix([1]), matrix([1])]),
+   nsystemp([matrix([a]), matrix([1]), matrix([1])])]);
+[true, true, false, true, false]$
+
+/* y = F1*u + F2*(u - F3*y) */
+ratsimp(transfer_function([x1 = F1*u, x2 = F2*(u-x3), x3 = F3*y,
+                           y = x1+x2], [x1, x2, x3, y], u, y)
+        - (F1+F2)/(1+F2*F3));
+0$
+
+/* canonical forms of (s+3)/(s^2+3*s+2) */
+controller_canonical_form((s+3)/(s^2+3*s+2));
+[matrix([0,1],[-2,-3]), matrix([0],[1]), matrix([3,1]), 0]$
+
+observer_canonical_form((s+3)/(s^2+3*s+2));
+[matrix([0,-2],[1,-3]), matrix([3],[1]), matrix([0,1]), 0]$
+
+/* biproper: 2*s^2+1 = 2*(s^2+3*s+2) - 6*s - 3 */
+controller_canonical_form((2*s^2+1)/(s^2+3*s+2));
+[matrix([0,1],[-2,-3]), matrix([0],[1]), matrix([-3,-6]), 2]$
+
+ratsimp([transfer_function(controller_canonical_form((s+3)/(s^2+3*s+2))),
+         transfer_function(observer_canonical_form((s+3)/(s^2+3*s+2))),
+         transfer_function(controller_canonical_form(
+                             (2*s^2+1)/(s^2+3*s+2)))]
+        - [(s+3)/(s^2+3*s+2), (s+3)/(s^2+3*s+2), (2*s^2+1)/(s^2+3*s+2)]);
+[0, 0, 0]$
+
+/* [B, A.B] and [C; C.A] */
+block([A : matrix([0,1],[-2,-3]), B : matrix([0],[1]), C : matrix([1,0])],
+  [controllability_matrix(A, B), observability_matrix([A, B, C])]);
+[matrix([0,1],[1,-3]), matrix([1,0],[0,1])]$
+
+/* ===== Frequency response ===== */
+
+/* |1/(1+2*%i)| = 1/sqrt(5) */
+close_to(subst(omega = 2, magnitude(1/(s+1))), 1/sqrt(5), 1e-12);
+true$
+
+close_to(subst(omega = 1, magnitude(5*(1+5*s)/((1+3*s)*(1+s)))),
+         cabs(5*(1+5*%i)/((1+3*%i)*(1+%i))), 1e-12);
+true$
+
+close_to(subst(omega = 1, magnitude([1/(s+1), 2/(s+1)])),
+         [1/sqrt(2), sqrt(2)], 1e-12);
+true$
+
+/* straight-line Bode asymptote of 10/(1+s): 10 below omega = 1,
+   10/omega above */
+block([m : magnitude(asymptotic(10/(1+s)))],
+  close_to([ev(m, omega = 1/10), ev(m, omega = 10)], [10, 1], 1e-12));
+true$
+
+/* phase in degrees, compared with carg(G(%i*omega)) */
+close_to(subst(omega = 1, phase(1/(s*(s+1)))), -135, 1e-12);
+true$
+
+close_to(subst(omega = 1, phase((s+1)/(s*(s+10)))),
+         carg((1+%i)/(%i*(10+%i)))*180/%pi, 1e-12);
+true$
+
+/* above the resonance the phase continues below -90 toward -180:
+   G(2*%i) = 1/(-3+0.2*%i) */
+close_to(subst(omega = 2, phase(1/(s^2+0.1*s+1))),
+         -carg(-3+0.2*%i)*180/%pi, 1e-10);
+true$
+
+phase(1/s^3);
+-270$
+
+/* all-pass: arg((1-%i)/(1+%i)) = -%pi/2 */
+close_to(subst(omega = 1, phase(tf(allpass, 1, 1))), -90, 1e-12);
+true$
+
+/* delay exp(-2*s) adds -2*omega rad */
+close_to(subst(omega = 1, phase(exp(-2*s)/(s+1))), -45 - 360/%pi, 1e-12);
+true$
+
+/* |G(%i*w)| = 1 for 1/(s*(s+1)): w^4 + w^2 - 1 = 0 */
+close_to(gain_crossover(1/(s*(s+1))), sqrt((sqrt(5)-1)/2), 1e-6);
+true$
+
+close_to(phase_margin(1/(s*(s+1))),
+         90 - atan(sqrt((sqrt(5)-1)/2))*180/%pi, 1e-5);
+true$
+
+/* (w^2+1)*(w^2+4) = 100 */
+close_to(gain_crossover(10/((s+1)*(s+2))), sqrt((sqrt(409)-5)/2), 1e-6);
+true$
+
+/* G(%i*sqrt(2)) = -1/6 for 1/(s*(s+1)*(s+2)) */
+phase_crossover(1/(s*(s+1)*(s+2)));
+sqrt(2)$
+
+close_to(gain_margin([1/(s*(s+1)*(s+2)), 2/(s*(s+1)*(s+2))]), [6, 3],
+         1e-10);
+true$
+
+/* crossover: w^2*(w^2+1)*(w^2+4) = 4 */
+block([w : find_root(w^2*(w^2+1)*(w^2+4) - 4, w, 0.1, 2)],
+  close_to(phase_margin(2/(s*(s+1)*(s+2))),
+           90 - (atan(w) + atan(w/2))*180/%pi, 1e-5));
+true$
+
+/* no crossover: phase above -90, magnitude below 1/2 */
+[phase_crossover(1/(s+1)), gain_margin(1/(s+1)), gain_crossover(1/(s+2)),
+ phase_margin(1/(s+2))];
+[false, false, false, false]$
+
+/* ===== Time responses ===== */
+
+/* 1/(s*(s+1)) = 1/s - 1/(s+1) */
+nilt(1/(s*(s+1)));
+(1-%e^-t)*unit_step(t)$
+
+/* shift theorem */
+nilt(exp(-2*s)/(s*(s+1)));
+(1-%e^(2-t))*unit_step(t-2)$
+
+ev(nilt(1/(s+1)), unit_step_included = false);
+%e^-t$
+
+nilt(1/(p+1), p, t);
+%e^-t*unit_step(t)$
+
+/* step response of 1/(s^2+s+1) */
+block([y : nilt(1/(s*(s^2+s+1)))],
+  close_to(map(lambda([v], subst(t = v, y)), [1/2, 2, 5]),
+           map(lambda([v], 1 - exp(-v/2)*(cos(sqrt(3)*v/2)
+                                         + sin(sqrt(3)*v/2)/sqrt(3))),
+               [1/2, 2, 5]), 1e-12));
+true$
+
+/* poles from allroots: impulse and step response of 1/(s^3+2*s^2+3*s+1)
+   compared with C . expm(A*t) . B (companion form, bigfloat Taylor
+   series at fpprec 40) */
+block([y : nilt(1/(s^3+2*s^2+3*s+1)), ys : nilt(1/(s*(s^3+2*s^2+3*s+1)))],
+  close_to([subst(t = 1, y), subst(t = 2, y), subst(t = 1, ys),
+            subst(t = 3, ys), subst(t = -1, y)],
+           [0.22458894569414804, 0.31312695128842521,
+            0.094564775008429869, 0.65042010990770612, 0], 1e-12));
+true$
+
+block([y : ev(nilt(1/(s^3+2*s^2+3*s+1)), try_symbolic = false)],
+  close_to(subst(t = 2, y), 0.31312695128842521, 1e-12));
+true$
+
+/* ===== Integral performance indexes ===== */
+
+/* e(t) = exp(-t): int e^2 = 1/2, int t*e^2 = 1/4, int t^2*e^2 = 1/4,
+   int exp(2*t/4)*e^2 = 2/3 */
+[ise(1/(s+1)), itse(1/(s+1)), istse(1/(s+1)), iese(1/(s+1), 1/4)];
+[1/2, 1/4, 1/4, 2/3]$
+
+/* e(t) = exp(-t/2)*(cos(sqrt(3)*t/2) + sin(sqrt(3)*t/2)/sqrt(3)),
+   the step error of 1/(s^2+s+1); integrate gives 1, 3/4, 5/4 */
+[ise((s+1)/(s^2+s+1)), itse((s+1)/(s^2+s+1)), istse((s+1)/(s^2+s+1))];
+[1, 3/4, 5/4]$
+
+ratsimp(ise((s+2*z)/(s^2+2*z*s+1)) - (z + 1/(4*z)));
+0$
+
+/* table of Newton, Gould, Kaiser; at a = 1, b = 2 the value 3/2 agrees
+   with quad_qagi of |E(%i*w)|^2/%pi over [0, inf) */
+ratsimp(ise((s^2+a*s+b)/(s^3+a*s^2+b*s+1)) - (a*b^2+a^2-b)/(2*a*b-2));
+0$
+
+close_to([ev(ise((s+1)/(s^2+s+1)), try_symbolic = false),
+          ev(itse((s+1)/(s^2+s+1)), try_symbolic = false)], [1, 3/4], 1e-8);
+true$
+
+/* e(t) = exp(-t): int e = 1, int t*e = 1, int t^2*e = 2,
+   int exp(t/2)*e = 2 */
+close_to([iae(1/(s+1)), itae(1/(s+1)), istae(1/(s+1)), ieae(1/(s+1), 1/2)],
+         [1, 1, 2, 2], 1e-8);
+true$
+
+/* same e(t) as above.  IAE summed exactly over the half periods
+   (geometric series): 1 + 2*exp(%pi/(3*sqrt(3)))/(exp(%pi/sqrt(3)) - 1).
+   ITAE 2.941708134864510 and ISTAE 11.60557564618925 from exact
+   antiderivatives summed over 80 half periods.  QUADPACK on |e(t)|,
+   which has kinks, is accurate to about 1e-6 relative here. */
+close_to([iae((s+1)/(s^2+s+1)), itae((s+1)/(s^2+s+1)),
+          istae((s+1)/(s^2+s+1))/10],
+         [1 + 2*exp(%pi/(3*sqrt(3)))/(exp(%pi/sqrt(3)) - 1),
+          2.941708134864510, 1.160557564618925], 1e-5);
+true$
+
+/* ===== Controller design ===== */
+
+/* magnitude optimum: the w^2 and w^4 Taylor coefficients of
+   |Fw(%i*w)|^2 - 1 vanish (taylor and solve on Fw by hand) */
+gain_optimum(1/((1+4*s)*(1+s)), kr*(1+1/(s*Tn)));
+[kr = 17/8, Tn = 85/21]$
+
+gain_optimum(2/((1+5*s)*(1+s)^2*(1+0.3*s)), kr*(1+1/(s*Tn)));
+[kr = 206057/349320, Tn = 206057/40190]$
+
+/* I controller: w^2 coefficient Ti^2 - 4*Ti*7.3 vanishes at Ti = 146/5 */
+member(Ti = 146/5, flatten([gain_optimum(2/((1+5*s)*(1+s)^2*(1+0.3*s)),
+                                         1/(s*Ti))]));
+true$
+
+/* ===== Discrete-time algorithms ===== */
+
+/* backward Euler s = (1-q)/T, q = 1/z, for 1/(1+s), T = 1/2:
+   x[k] = (u[k] + 2*x[k-1])/3 */
+block([a : eulerb(1/(1+s), 0.5), r],
+  r : expand(rhs(first(a))),
+  [lhs(first(a)),
+   close_to([coeff(r, u[k]), coeff(r, x[k-1]), second(a)], [1/3, 2/3, 1/2],
+            1e-12)]);
+[x[k], true]$
+
+/* forward Euler s = (1-q)/(q*T): x[k] = (u[k-1] + x[k-1])/2 */
+block([r : expand(rhs(first(eulerf(1/(1+s), 0.5))))],
+  close_to([coeff(r, u[k-1]), coeff(r, x[k-1]), coeff(r, u[k])],
+           [1/2, 1/2, 0], 1e-12));
+true$
+
+/* Tustin s = 2*(1-q)/(T*(1+q)): x[k] = (u[k] + u[k-1] + 3*x[k-1])/5 */
+block([r : expand(rhs(first(tustin(1/(1+s), 0.5))))],
+  close_to([coeff(r, u[k]), coeff(r, u[k-1]), coeff(r, x[k-1])],
+           [1/5, 1/5, 3/5], 1e-12));
+true$
+
+/* step response of the backward Euler recursion: 1 - (2/3)^(k+1) */
+close_to(algorithm_step_response(eulerb(1/(1+s), 0.5), 3),
+         [[0, 1/3], [1/2, 5/9], [1, 19/27], [3/2, 65/81]], 1e-12);
+true$
+
+[algorithmp([x[k] = 3*u+x[k-1], 5]), algorithmp([x = 3*u, 5])];
+[true, false]$
+
+/* sample and hold: t^2 at t = 1, 1.5 for t in [1, 1.5) and [1.5, 2) */
+map(lambda([v], subst(t = v, stepf(t^2, 1/2))), [13/10, 17/10]);
+[1, 9/4]$
+
+[ev(stepf([[0,1], [0.5,2], [1,3], [2,2]]), t = 1.9),
+ ev(stepf([0, 1, 2, 3]), t = 2.5)];
+[3, 2]$
+
+/* ===== Data processing, identification ===== */
+
+/* centred window of 3; end values repeated */
+close_to(moving_average([1, 2, 3, 4, 5], 3), [4/3, 2, 3, 4, 14/3], 1e-12);
+true$
+
+/* least squares on points lying exactly on 1+2*x and on 1+x^2 */
+block([p1 : regan([[0,1], [1,3], [2,5]], [1, x]),
+       p2 : regan([[0,1], [1,2], [2,5], [3,10]], [1, x, x^2])],
+  close_to([coefficient_list(p1, x), coefficient_list(p2, x)],
+           [[1, 2], [1, 0, 1]], 1e-10));
+true$
+
+/* nonlinear least squares on points of 3*t^2+1/2 */
+block([pl : makelist([i/2, float(3*(i/2)^2+1/2)], i, 0, 10), r],
+  r : regan(pl, a*t^2+b, t),
+  close_to(coefficient_list(r, t), [1/2, 0, 3], 1e-8));
+true$
+
+/* step response of 2/(1+3*s) is 2*(1-exp(-t/3)) */
+block([pl : makelist([i, float(2*(1-exp(-i/3)))], i, 0, 10), r],
+  r : identify(pt1, pl),
+  close_to([assoc('k, r), assoc('T1, r)], [2, 3], 1e-6));
+true$
+
+/* step response of 4/(s^2+2*s+4) (k = 1, D = 1/2, omega_n = 2) is
+   1 - exp(-t)*(cos(sqrt(3)*t) + sin(sqrt(3)*t)/sqrt(3)) */
+block([pl : makelist([i/4, float(1 - exp(-i/4)*(cos(sqrt(3)*i/4)
+                                               + sin(sqrt(3)*i/4)/sqrt(3)))],
+                     i, 0, 32), r],
+  r : identify(pt2, pl),
+  close_to([assoc('k, r), assoc('D, r), assoc('omega_n, r)], [1, 1/2, 2],
+           1e-6));
+true$
+
+/* ===== Helpers ===== */
+
+[chop(1.0e-12+x), chop(1.0e-5, 1e-4), chop(0.5)];
+[x, 0, 0.5]$
+
+sort(numbers(2*x+3));
+[2, 3]$
+
+[contains("^", sin(x)+y^2), contains(cos, sin(x)),
+ contains_any([cos, sin], sin(x)), contains_all([cos, sin], sin(x))];
+[true, false, true, false]$
+
+/* period 2: t^2 at t = 3 is 1^2 */
+subst(t = 3, periodic(t^2, 2));
+1$
+
+fullermap(lambda([u], u+1), 5);
+6$
+
+/* load("coma") sets fpprintprec to 5; restore it and remove the
+   package's functions, operators and variables */
+(fpprintprec : coma_test_saved_fpprintprec, kill(all), 0);
+0$
+
+[facts(), contexts];
+[[], [initial, global]]$

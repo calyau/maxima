@@ -1,7 +1,7 @@
 /* ======================================================================= */
-/* coma.mac                                                          V 2.1 */
+/* coma.mac                                                         V 2.51 */
 /* ----------------------------------------------------------------------- */
-/* COntrol engineering with MAxima            (c) Wilhelm Haager 2009-2019 */
+/* COntrol engineering with MAxima            (c) Wilhelm Haager 2009-2026 */
 /* ----------------------------------------------------------------------- */
 /*                                                                         */
 /*  This program is free software; you can redistribute it and/or modify   */
@@ -46,18 +46,38 @@
 /*  - 2018-02-26  stable_area enhanced                                     */
 /*  - 2018-03-16  bugfix in product_form, gain_margin and time_delay       */
 /*  - 2018-12-03  (basic) treatment of time delays; function fullermap     */
-/*  - 2018-12-16  "nilt" extended, new variable "try_symbolic_ilt"         */
+/*  - 2018-12-16  "nilt" extended, new variable "try_symbolic"             */
 /*  - 2019-01-03  "closed_loop" for time delayed systems                   */
 /*  - 2019-01-09  Digital algorithms added                                 */
 /*  - 2019-01-28  "normalize" and "tf" added                               */
-/*  - 2019-02-24  "stable_ares" depicted as transparent "region"           */
+/*  - 2019-02-24  "stable_area" depicted as transparent "region"           */
 /*  - 2019-03-26  "moving average" and "regan" added                       */
 /*  - 2019-05-08  "periodic" added                                         */
 /*  - 2019-05-21  "add_noise", "mult_noise" added                          */
+/*  - 2019-06-15  "animate" added                                          */
+/*  - 2019-09-12  "regan" improved                                         */
+/*  - 2019-09-17  "transconductance" added                                 */
+/*  - 2019-09-21  "identify" added                                         */
+/*  - 2019-10-04  new "gain_crossover", "phase_margin" etc.                */
+/*  - 2019-10-04  "periodic" improved                                      */
+/*  - 2020-03-03  nonlinear regression added to "regan"                    */
+/*  - 2020-04-22  xlabel and ylabel in bode_plot enabled                   */
+/*  - 2020-04-24  absval renamed to magnitude                              */
+/*  - 2020-05-02  Plot range in Bode-Plots changed                         */
+/*  - 2020-05-12  x-axis in Hz enabled in Bode-Plots                       */
+/*  - 2020-05-15  phase_crossover improved (delete unappropriate values)   */
+/*  - 2020-06-09  regan and identify enhanced                              */
+/*  - 2020-07-11  tf(generic) changed                                      */
+/*  - 2020-07-16  "iese" and "istse" added                                 */
+/*  - 2020-12-12  plethora of integral performance indexes added           */
+/*  - 2020-12-26  "tf_morph" added                                         */
+/*  - 2021-01-05  optional argument "full" added to impedance_chain        */
 /* ======================================================================= */
 
-disp("coma v.2.1 (Wilhelm Haager, 2019-05-21)")$
-load("draw");  /* not necessary any more but beneficial (2013-11-16) */
+disp("coma v.2.52 (Wilhelm Haager, 2026-11-22)")$
+load(draw);  /* not necessary any more but beneficial (2013-11-16) */
+load(operatingsystem);
+load(minpack);
 
 /* ======================================================================= */
 /* Some functions to avoid really weird errors (2018-02-24,2018-03-05)     */
@@ -79,47 +99,107 @@ coma_defaults:[grid=true, wx=true, dimensions=[700,400],
    fill_color=[red,blue,dark-green,goldenrod,violet,gray40,dark-cyan,
              orange,brown,sea-green]
    ];
+coma_defaults:[grid=true, wx=true, dimensions=[700,400], /* gridlines removed 2019_12_05 */
+   user_preamble="set tics font 'courier new,10'",
+   color=[red,blue,dark-green,goldenrod,violet,gray40,dark-cyan,
+         orange,brown,sea-green],
+   fill_color=[red,blue,dark-green,goldenrod,violet,gray40,dark-cyan,
+             orange,brown,sea-green]
+   ];
 
 /* ======================================================================= */
 /* Messages                                                                */
 /* ======================================================================= */
-_COMA_msg:[0,0,0];
-_COMA_msg[1]:"*** COMA error *** Coefficients must be numeric";
+_COMA_msg:[0,0,0,0,0];
+_COMA_msg[1]:"*** COMA error *** Coefficients of transfer function must be numeric";
 _COMA_msg[2]:"*** COMA error *** yrange must be a list of TWO ranges";
 _COMA_msg[3]:"*** COMA warning *** Delay time ignored";
+_COMA_msg[4]:"*** COMA error *** ylabel must be a list of TWO strings";
+_COMA_msg[5]:"*** COMA error *** Invalid order";
 
 /* ======================================================================= */
 /* Plot Functions                                                          */
 /* ======================================================================= */
 
 /* ----------------------------------------------------------------------- */
+/* animate - makes an animation with ffmpeg        (2019-06-15)            */
+/* ----------------------------------------------------------------------- */
+animate(g,p,li,[opts]):=
+block([ arguments:args(g),newargs,
+        operator:op(g),
+        tempdir:"c:/junk",
+        currdir:getcurrentdirectory(),
+        files:[],
+        verbose:2,
+        ll:length(li),
+        framerate,filename,videofile,png,
+        starttime,remainingtime,percent,keeppng,ffmpegcommand,start,end,ii
+      ],
+  keeppng:assoc('keeppng,opts,false),
+  framerate:assoc('framerate,opts,25),
+  videofile:assoc('file_name,opts,"animation.mp4"),
+  png:assoc('png,opts,"file"),
+  start:assoc('start,opts,1),
+  end:assoc('end,opts,ll),
+  if string(operator)="wxdraw2d" then operator:draw2d
+  elseif string(operator)="wxdraw3d" then operator:draw3d,
+  if not member(string(operator),["draw2d","draw3d"]) then arguments:endcons(wx=false,arguments),
+  if verbose>0 then wxstatusbar("Create the frames ..."),
+  starttime:elapsed_real_time(),
+  ii:0,
+  for i:start thru end do
+  (
+    ii:ii+1,
+    if i=start then wxstatusbar(sconcat("Frame ",i," of ",end))
+           else wxstatusbar(sconcat("Frame ",i,"/",end,"  (",round((end-i+1)*
+                (elapsed_real_time()-starttime)/(ii-1))," seconds remaining)")),
+    filename:sconcat(png,"-",string(i)),
+    push(sconcat(filename,".png"),files),
+    newargs:ev(append(arguments,['terminal=pngcairo,
+      'file_name=sconcat(maxima_tempdir,"/",filename)]),ev(p)=li[i]),
+    ev(apply(operator,newargs),nouns)
+  ),
+  if verbose>0 then wxstatusbar("Generate the movie ..."),
+  if ssearch("/",videofile)=false then videofile:sconcat(currdir,videofile),
+  ffmpegcommand:sconcat("ffmpeg -y -start_number ",start," -i ",maxima_tempdir,"/",png,"-%d.png  -r ",framerate," -loop -1 ",videofile),
+  if verbose>1 then disp(ffmpegcommand),
+  system(ffmpegcommand),
+  if keeppng=false then
+  (
+    if verbose>0 then wxstatusbar("Delete temporary files ..."),
+    for file in files do delete_file(sconcat(maxima_tempdir,"/",file))
+  ),
+  if verbose>0 then wxstatusbar("done.")
+)$
+
+/* ----------------------------------------------------------------------- */
 /* plot - plots functions in one and two variables (2015-10-24)            */
 /* ----------------------------------------------------------------------- */
 plot(f,[opts]) :=
 block(
-  [x,x1,x2,y,y1,y2,defs,hli,fli,h,n,t,wxx,varli,
+  [_x1,_x2,y,_y1,_y2,defs,hli,fli,_n,_t,wxx,_varli,
     wxplot_size:assoc(dimensions,coma_defaults),ratprint:false],
   opts:flatten(opts),
   defs:[ ],
-  [x1,x2]:assoc('xrange,opts,[0,1]),
-  [y1,y2]:assoc('yrange,opts,[0,1]),
-  varli:map(lambda([u],if _COMA_go(u) then [t] else listofvars(u)),flatten([f])),
-  varli:map(lambda([u],delete(s,u)),varli),
-  varli:map(lambda([u],if u=[] then u:[t] else u),varli), /* 10/2015 fuer Treppenfunktion */
-  varli:map(sort,varli),
-  n:apply(max,map(length,varli)),
-  if n>2 then return(false),
+  [_x1,_x2]:assoc('xrange,opts,[0,1]),
+  [_y1,_y2]:assoc('yrange,opts,[0,1]),
+  _varli:map(lambda([u],if _COMA_go(u) then [_t] else listofvars(u)),flatten([f])),
+  _varli:map(lambda([u],delete(s,u)),_varli),
+  _varli:map(lambda([u],if u=[] then u:[_t] else u),_varli), /* 10/2015 fuer Treppenfunktion */
+  _varli:map(sort,_varli),
+  _n:apply(max,map(length,_varli)),
+  if _n>2 then return(false),
   fli:flatten([f]),
-  if n<2 then block(  /* 2d-plot */
+  if _n<2 then block(  /* 2d-plot */
     fli:map(lambda([u,w],
-    if _COMA_go(u) then u else explicit(u,part(w,1),x1,x2)
-    ),fli,varli))
+    if _COMA_go(u) then u else explicit(u,part(w,1),_x1,_x2)
+    ),fli,_varli))
   else block(  /* 3d-plot */
     fli:map(lambda([u,w],
-    if _COMA_go(u) then u else explicit(u,part(w,1),x1,x2,part(w,2),y1,y2)
-    ),fli,varli)),
+    if _COMA_go(u) then u else explicit(u,part(w,1),_x1,_x2,part(w,2),_y1,_y2)
+    ),fli,_varli)),
   hli:_COMA_ppo(fli,defs,opts),
-  if is(n>1) then block(
+  if is(_n>1) then block(
      if wxx#false then apply(wxdraw3d,hli) else apply(draw3d,hli))
   else block(
     if wxx#false then apply(wxdraw2d,hli) else apply(draw2d,hli))
@@ -130,7 +210,7 @@ block(
 /* ----------------------------------------------------------------------- */
 step_response(f,[opts]) :=
 block(
-  [wxplot_size:assoc(dimensions,coma_defaults),
+  [wxplot_size:assoc(dimensions,coma_defaults),try_symbolic:false,
     hli,defs:[],fli,t,tanf,tend,wxx,ratprint:false,assume_pos:false],
   opts:flatten(opts),
   if not listp(f) then f:[f],
@@ -147,14 +227,14 @@ block(
   if wxx#false then apply(wxdraw2d,ev(hli)) else apply(draw2d,ev(hli))
 )$
 /* ----------------------------------------------------------------------- */
-/* step_response(f,opts) - plots the step response of f   (TESTVERSION 8.1.2019)                 */
+/* step_response(f,opts) - plots the step response of f (TEST 8.1.2019)    */
 /* ----------------------------------------------------------------------- */
 step_response(f,[opts]) :=
 block(
-  [wxplot_size:assoc(dimensions,coma_defaults),
+  [wxplot_size:assoc(dimensions,coma_defaults), try_symbolic:false,
     hli,defs:[],fli,t,tanf,tend,wxx,ratprint:false,assume_pos:false],
   opts:flatten(opts),
-  if not listp(f) then f:[f],
+  if not listp(f) or algorithmp(f) then f:[f],
   if option_exists('xrange,opts) then [tanf,tend]:get_option('xrange,opts)
   else block([tanf,tend]:[0,_COMA_npv(_COMA_srat(sublist(f,ntfp)),[2,5,10])],
        set_option('xrange=[tanf,tend],opts)),
@@ -172,7 +252,7 @@ block(
 /* ----------------------------------------------------------------------- */
 response(f,[opts]) :=
 block(
-  [wxplot_size:assoc(dimensions,coma_defaults),
+  [wxplot_size:assoc(dimensions,coma_defaults),try_symbolic:false,
     hli,defs:[],fli,t,tanf,tend,wxx,ratprint:false,assume_pos:false],
   opts:flatten(opts),
   f:flatten([f]),
@@ -229,7 +309,7 @@ block(
   tanf:float(log(tanf)/log(10)),
   tend:float(log(tend)/log(10)),
   fli1:map(lambda([u],if _COMA_go(u) then u else
-       float(if db then (20*log(absval(u))/log(10)) else (absval(u)))),fli),
+       float(if db then (20*log(magnitude(u))/log(10)) else (magnitude(u)))),fli),
   fli2:map(lambda([u], if _COMA_go(u) then u else ev(phase(u))),fli),
   fli1:map(lambda([u],if _COMA_go(u) then u else ev(u,omega=10**t)),fli1),
   fli2:map(lambda([u],if _COMA_go(u) then u else ev(u,omega=10**t)),fli2),
@@ -245,16 +325,23 @@ block(
 /* ----------------------------------------------------------------------- */
 magnitude_plot(f,[opts]) :=
 block(
-  [wxplot_size:assoc(dimensions,coma_defaults),hli,defs,t,tanf,tend,fli,wxx,ratprint:false,db:false],
+  [wxplot_size:assoc(dimensions,coma_defaults),hli,defs,t,tanf,tend,fli,wxx,
+    ratprint:false,db:false,hz:false],
     opts:flatten(opts),
   if option_exists('logy,opts) and assoc('logy,opts)='dB then /* dB-scale, 2017-05-07 */
   (
     set_option('logy=false,opts),
     db:true
   ),
+  if option_exists('logx,opts) and assoc('logx,opts)='Hz then /* x-axis in Hz */
+  (
+    set_option('logx=true,opts),
+    hz:true
+  ),
+  if hz then f:subst(s=s*2*float(%pi),f),
   fli:ratsimp(flatten([f])),
   fli:map(lambda([u],if _COMA_go(u) then u else
-         float(if db then (20*log(absval(u))/log(10)) else (absval(u)))),fli),
+         float(if db then (20*log(magnitude(u))/log(10)) else (magnitude(u)))),fli),
   fli:map(lambda([u],if _COMA_go(u) then u else explicit(u,omega,tanf,tend)),fli),
   defs:['logx=true,'logy=true,grid=false,'user_preamble="set grid xtics mxtics ytics mytics"],
   hli:_COMA_ppo(fli,defs,opts),
@@ -270,9 +357,15 @@ block(
 phase_plot(f,[opts]) :=
 block(
   [wxplot_size:assoc(dimensions,coma_defaults),
-    hli,defs,t,tanf,tend,fli,ratprint:false,ph,wxx,omega],
+    hli,defs,t,tanf,tend,fli,ratprint:false,ph,wxx,omega,hz:false],
+  if option_exists('logx,opts) and assoc('logx,opts)='Hz then /* x-axis in Hz */
+  (
+    set_option('logx=true,opts),
+    hz:true
+  ),
   opts:flatten(opts),
   defs:['logx=true,grid=false,'user_preamble="set grid xtics mxtics ytics mytics",'nticks=500],
+  if hz then f:subst(s=s*2*float(%pi),f),
   fli:map(ratsimp,flatten([f])),
   fli:map(lambda([u], if _COMA_go(u) then u else ev(phase(u),assume_pos=true)),fli),
   fli:map(lambda([u], if _COMA_go(u) then u else explicit(u,omega,tanf,tend)),fli),
@@ -289,20 +382,28 @@ block(
 /* ----------------------------------------------------------------------- */
 bode_plot(f,[opts]) :=
 block(
-  [wxplot_size:assoc(dimensions,coma_defaults)*[1,2],
+  [wxplot_size:assoc(dimensions,coma_defaults)*[1.2,2],
     fli,fli1,fli2,hli1,hli2,defs1,defs2,t,tanf,tend,ratprint:false,wxx,
-    xdim,ydim,dims,g0,db:false],
+    xdim,ydim,dims,g0,db:false,lmarg:6,bmarg:1.5,hz:false],
   opts:flatten(opts),
   if option_exists('logy,opts) and assoc('logy,opts)='dB then /* dB-scale, 2017-05-07 */
   (
     set_option('logy=false,opts),
     db:true
   ),
-  fli:ratsimp(flatten([f])),
+  if option_exists('logx,opts) and assoc('logx,opts)='Hz then /* x-axis in Hz */
+  (
+    set_option('logx=true,opts),
+    hz:true
+  ),
+  if option_exists('xlabel,opts) then bmarg:3,
+  if option_exists('ylabel,opts) then lmarg:10,
+  if hz then f:subst(s=s*2*float(%pi),f), /*if hz then f:sum_form(subst(s=s*2*float(%pi),f)), */
+  fli:xthru(flatten([f])),
   defs1:['logx=true,'logy=true,grid=false,'user_preamble=["set tmargin 0.5",
-        "set lmargin 6","set rmargin 3","set bmargin 1.5","set grid xtics mxtics ytics mytics"]],
+        sconcat("set lmargin ",lmarg),"set rmargin 3","set bmargin 1.5","set grid xtics mxtics ytics mytics"]],
   defs2:['logx=true, 'nticks=500,grid=false,'user_preamble=["set tmargin 0.5",
-        "set lmargin 6","set rmargin 3","set bmargin 1.5","set grid xtics mxtics ytics mytics"]],
+        sconcat("set lmargin ",lmarg),"set rmargin 3",sconcat("set bmargin ",bmarg),"set grid xtics mxtics ytics mytics"]],
   xdim:600, ydim:500, /* default values (for both diagrams together) */
   if listp(coma_defaults)=false then coma_defaults:['grid=true],
   if option_exists('dimensions,coma_defaults) then block(
@@ -311,10 +412,13 @@ block(
   if option_exists('dimensions,opts) then block(
      xdim:assoc('dimensions,opts)[1],
      ydim:assoc('dimensions,opts)[2]),
+  if option_exists('ylabel,opts) then
+     if not listp(get_option('ylabel,opts)) or length(get_option('ylabel,opts))#2
+     then (delete_option('ylabel,opts),disp(_COMA_msg[4])),
   dims:'dimensions=[xdim,ydim],
   /* Generating the function list */
   fli1:map(lambda([u],if _COMA_go(u) then u else
-         float(if db then (20*log(absval(u))/log(10)) else (absval(u)))),fli),
+         float(if db then (20*log(magnitude(u))/log(10)) else (magnitude(u)))),fli),
   fli1:map(lambda([u],if _COMA_go(u) then u else explicit(u,omega,tanf,tend)),fli1),
   hli1:_COMA_ppo(fli1,defs1,opts),
   delete_option('dimensions,hli1),
@@ -322,6 +426,10 @@ block(
   fli2:map(lambda([u], if _COMA_go(u) then u else explicit(u,omega,tanf,tend)),fli2),
   hli2:_COMA_ppo(fli2,defs2,opts),
   delete_option('dimensions,hli2),
+  /* Processing the labels (xlabel, ylabel) */
+  if option_exists('xlabel,hli1) then delete_option('xlabel,hli1),
+  if option_exists('ylabel,hli1) then set_option('ylabel=first(get_option('ylabel,hli1)),hli1),
+  if option_exists('ylabel,hli2) then set_option('ylabel=second(get_option('ylabel,hli2)),hli2),
   /* Processing the ranges (xrange, yrange) */
   if option_exists('xrange,opts) then [tanf,tend]:assoc('xrange,opts)
   else block(
@@ -340,16 +448,16 @@ block(
 )$
 
 /* ----------------------------------------------------------------------- */
-/* absval - absolute value of a frequency response (treats asymptotic)     */
+/* magnitude - absolute value of a frequency response (treats asymptotic)     */
 /* ----------------------------------------------------------------------- */
-absval(f,[opts]) :=
+magnitude(f,[opts]) :=
 block([fli,ratprint:false,assume_pos:true,dt],
   /* --- treatment of asymptotic, 24.7.2017 --- */
   [fli,dt]:_COMA_strip(f),
   fli:map(lambda([u],
         if not mapatom(u) and op(u)='asymptotic then block
         ([assume_pos:true,inflag:true,f1,zz,nn,zl,nl,hz,hn,n,l0,l1],
-          f1:product_form(first(args(u))),
+          f1:product_form(xthru(first(args(u)))),
           zz:num(f1),
           nn:denom(f1),
           zl:if not mapatom(zz) and op(zz)="*" then args(zz) else [zz],
@@ -372,6 +480,7 @@ block([fli,ratprint:false,assume_pos:true,dt],
   /* --- END treatment of asymptotic --- */
   fli:float(map(xabs,subst(s=%i*omega,fli))),
   if length(fli) = 1 then fli[1] else fli)$
+absval:magnitude;
 
 /* ----------------------------------------------------------------------- */
 /* phase(f) - phase of a frequency response (treats asymptotic)            */
@@ -380,8 +489,8 @@ phase(f):=block(
   [inflag:true,n,li,ass:false,res,ratprint:false,assume_pos:true,dt],
   [f,dt]:_COMA_strip(f),
   res:map(lambda([ff],
-    if not mapatom(ff) and op(ff)='asymptotic then (ass:true, ff:product_form(first(args(ff))))
-                                           else ff:product_form(ff),
+    if not mapatom(ff) and op(ff)='asymptotic then (ass:true, ff:product_form(xthru(first(args(ff)))))
+                                           else ff:product_form(xthru(ff)),
     if not mapatom(ff) and op(ff)="*" then li:args(ff) else li:[ff],
     n:0,
     while n<length(li) do /* Zerlegen von Potenzen */
@@ -406,7 +515,7 @@ phase(f):=block(
      ),li),
     /* --- END treatment of asymptotic --- */
     apply("+", li)*180/%pi),
-    f) + log(dt)/s*omega*180/%pi,
+    float(f)) + log(dt)/s*omega*180/%pi,
   if length(res) = 1 then res[1] else res)$
 
 /* ----------------------------------------------------------------------- */
@@ -577,7 +686,7 @@ block(
 /* ----------------------------------------------------------------------- */
 /* stable_area(f,p1,p2) - plots the stable area with respect to p1 and p2  */
 /* ----------------------------------------------------------------------- */
-stable_area_outlined(f,p1,p2,[opts]):=
+stable_area(f,p1,p2,[opts]):=
 block(
   [wxplot_size:assoc(dimensions,coma_defaults),
     x,x1,x2,y,y1,y2,defs,hli,fli,h,wxx,ratprint:false],
@@ -594,7 +703,8 @@ block(
   if wxx#false then apply(wxdraw2d,ev(hli)) else apply(draw2d,ev(hli))
 )$
 
-stable_area(f,p1,p2,[opts]):=   /* depiction as region 24.2.2019 */
+/* ============== Does not work with Maxima 5.50 (2026-10-15) ================
+stable_area(f,p1,p2,[opts]):=
 block(
   [wxplot_size:assoc(dimensions,coma_defaults),
     x,x1,x2,y,y1,y2,defs,hli,fli,h,wxx,ratprint:false],
@@ -612,7 +722,7 @@ block(
   if wxx#false then apply(wxdraw2d,ev(hli)) else apply(draw2d,ev(hli))
 )$
 
-unstable_area(f,p1,p2,[opts]):=   /* depiction as region 24.2.2019 */
+unstable_area(f,p1,p2,[opts]):=
 block(
   [wxplot_size:assoc(dimensions,coma_defaults),
     x,x1,x2,y,y1,y2,defs,hli,fli,h,wxx,ratprint:false],
@@ -629,6 +739,8 @@ block(
   [y1,y2]:get_option('yrange,hli),
   if wxx#false then apply(wxdraw2d,ev(hli)) else apply(draw2d,ev(hli))
 )$
+==============================================================   */
+
 
 /* ----------------------------------------------------------------------- */
 /* stablep(f) - checks whether the transfer function f(s) is stable        */
@@ -647,6 +759,7 @@ block([ratprint:false],
 /* ----------------------------------------------------------------------- */
 phase_crossover(f):=
 block([re,im,sol,res,ratprint:false,omega,dt],
+  map(lambda([u],if not ntfp(ev(u,numer)) then disp(_COMA_msg[1])),f),
   [f,dt]:_COMA_strip(f),
   res:map(lambda([ff,dd],
   if dd=1 then block(     /* without time delay */
@@ -655,10 +768,15 @@ block([re,im,sol,res,ratprint:false,omega,dt],
     sol:algsys([num(im)=0],[omega]),
     sol:sublist(flatten(sol),lambda([u],subst(u,denom(re))#0 and
          is(ev(re,u)<0) and is(rhs(u)>0))),
-    sort(sol,lambda([u,v],rhs(u)<rhs(v))))
-  else block([],    /*  with time delay */
-    ['omega=find_root(phase(ff*dd)+180,omega,0,1e10)])
+    /* map(rhs,sort(sol,lambda([u,v],rhs(u)<rhs(v)))), changed 2020-05-15 to hold only frequencies for
+                                        which phi=-180 degree */
+    sublist(map(rhs,sort(sol,lambda([u,v],rhs(u)<rhs(v)))),
+            lambda([vv],(ev(phase(ff),omega=vv)+180.0)**2<1e-10))
+ )
+ else block([],    /*  with time delay */
+    [find_root(phase(ff*dd)+180,omega,0,1e10)])
   ), f,dt),
+  res:map(lambda([u], if length(u)=0 then false elseif length(u)=1 then first(u) else u),res),
   if length(res)=1 then res[1] else res
 )$
 
@@ -670,15 +788,14 @@ block(
   [roots,sol,res,polyfactor:false,ratprint:false,zz,omega,dt],
   [f,dt]:_COMA_strip(f),
   res:map(lambda([ff,dd],
-    if ntfp(ff)
+    if ntfp(float(ff))
     then block
     (
-      ff:xthru(subst(s=%i*omega,ff)),
-      zz:num(xthru((cabs(num(ff))/cabs(denom(ff)))**2-1)),
+      zz:num(xthru((magnitude(ff)**2-1))),
       roots:if hipow(zz,omega)>0 then realroots(zz) else [],
-      sol:float(sublist(roots,lambda([u],is(part(u,2)>0)))),
-      if listp(sol) then sort(sol,lambda([u,v],rhs(u)<rhs(v)))
-    ) else []
+      sol:map(rhs,float(sublist(roots,lambda([u],is(part(u,2)>0))))),
+      if length(sol)<1 then false elseif length(sol)=1 then first(sol) else sort(sol)
+    ) else (disp(_COMA_msg[1]),[])
   ), f,dt),
   if length(res)=1 then res[1] else res
 )$
@@ -691,8 +808,13 @@ block(
   [res,h,ratprint:false],
   if not listp(f) then f:[f],
   res:map(lambda([ff],
-    h:gain_crossover(ff),
-    180+map(lambda([v],float(ev(phase(ff),v))),h)),f),
+    h:flatten([gain_crossover(ff)]),
+    if first(h)=false then false
+    else
+    (
+       h:180+map(lambda([v],float(ev(phase(ff),omega=v,numer))),h),
+       if length(h)=1 then first(h) else h
+    )),f),
   if length(res)=1 then res[1] else res
 )$
 
@@ -702,9 +824,12 @@ block(
  gain_margin(f):=
  block([res,h,ratprint:false,omega],
    if not listp(f) then f:[f],
-   res:map(lambda([ff],
-       h:float(phase_crossover(ff)),
-       (-1)/realpart(map(lambda([v],ev(ff,s=%i*omega,v,eval)),h))),f),
+   res:map
+       (lambda([ff],
+          h:flatten([float(phase_crossover(ff))]),
+          if first(h)#false then
+             h:map(lambda([v],1/ev(magnitude(ff),omega=v)),h),h),f),
+   res:map(lambda([v],if length(v)=1 then first(v) else v),res),
    if length(res)=1 then res[1] else res
 )$
 
@@ -761,7 +886,7 @@ block(
 /* ======================================================================= */
 
 /* ----------------------------------------------------------------------- */
-/* normalize(f,a) - applies the similarity theorm on a transfer functi     */
+/* normalize(f,a) - applies the similarity theorm on a transfer function   */
 /* ----------------------------------------------------------------------- */
 normalize(f,[ _a]):=
 block([alpha:1,k,cl,res,assume_pos:true],
@@ -781,61 +906,70 @@ block([alpha:1,k,cl,res,assume_pos:true],
 /* ----------------------------------------------------------------------- */
 
 tf(f,[p]):=
-block([k,T1,T2,D,omega_n,Td,Tn,Tv,Ti,kr,Ta,Tb,nz:1,nn:2,h,pz,pn,c,d,eps,a,b],
-  local(c,d),
-  if f='pt1 then
+block([k,T1,T2,D,omega_n,Td,Tn,Tv,Ti,kr,Ta,Tb,nz:1,nn:2,h,pz,pn,_c,_d,eps,_a,_b],
+  local(_c,_d),
+  if f='pt1 or f='PT1 then
      (if length(p)>0 then k:p[1],if length(p)>1 then T1:p[2],return(k/(1+s*T1))),
-  if f='pt2  and length(p)>0 and p[1]='prod then
+  if (f='pt2 or f='PT2) and length(p)>0 and p[1]='prod then
      (if length(p)>1 then k:p[2],if length(p)>2 then T1:p[3], if length(p)>3 then T2:p[4],
      return(k/((1+s*T1)*(1+s*T2)))),
-  if f='pt2 then
+  if f='pt2 or f='PT2 then
      (if length(p)>0 then k:p[1],if length(p)>1 then D:p[2],if length(p)>2 then omega_n:p[3],
      return(k/(1+2*D/omega_n*s+s**2/omega_n**2))),
-  if f='dt1 then
+  if f='dt1 or f='DT1 then
      (if length(p)>0 then Td:p[1],if length(p)>1 then T1:p[2],
      return(s*Td/(1+s*T1))),
-  if f='it1 then
+  if f='it1 or f='IT1 then
      (if length(p)>0 then Ti:p[1],if length(p)>1 then T1:p[2],
      return(1/(s*Ti*(1+s*T1)))),
-  if f='pdt1 then
+  if f='pdt1 or f='PDT1 then
      (if length(p)>0 then k:p[1],if length(p)>1 then T1:p[2],if length(p)>2 then T2:p[3],
      return(k*(1+s*T1)/(1+s*T2))),
-  if f='pd then
+  if f='pd or f='PD then
      (if length(p)>0 then k:p[1],if length(p)>1 then T1:p[2],
      return(k*(1+s*T1))),
   if f='allpass then
      (if length(p)>0 then k:p[1],if length(p)>1 then T1:p[2],
      return(k*(1-s*T1)/(1+s*T1))),
-  if f='pi then
+  if f='pi or f='PI then
      (if length(p)>0 then kr:p[1],if length(p)>1 then Tn:p[2],
      return(kr*(1+1/(s*Tn)))),
-  if f='pid  and length(p)>0 and p[1]='prod then
+  if (f='pid or f='PID) and length(p)>0 and p[1]='prod then
      (if length(p)>1 then Ta:p[2],if length(p)>2 then Tb:p[3], if length(p)>3 then Ti:p[4],
      return((1+s*Ta)*(1+s*Tb)/(s*Ti))),
-  if f='pid then
+  if f='pid or f='PID then
      (if length(p)>0 then kr:p[1],if length(p)>1 then Tn:p[2],if length(p)>2 then Tv:p[3],
      return(kr*(1+1/(s*Tn)+s*Tv))),
-  if f='pidt1  and length(p)>0 and p[1]='prod then
+  if (f='pidt1 or f='PIDT1) and length(p)>0 and p[1]='prod then
      (if length(p)>1 then Ta:p[2],if length(p)>2 then Tb:p[3], if length(p)>3 then Ti:p[4],
      if length(p)>4 then T1:p[5],return((1+s*Ta)*(1+s*Tb)/(s*Ti*(1+s*T1)))),
-  if f='pidt1 then
+  if f='pidt1 or f='PIDT1 then
      (if length(p)>0 then kr:p[1],if length(p)>1 then Tn:p[2],if length(p)>2 then Tv:p[3],
      if length(p)>3 then T1:p[4], return(kr*(1+1/(s*Tn)+s*Tv/(1+s*T1)))),
   if f='generic then
-     (if length(p)>0 then nz:p[1],if length(p)>1 then nn:p[2],if length(p)>2 then c:p[3],
-     if length(p)>3 then d:p[4],return(sum(c[i]*s**i,i,0,nz)/sum(d[i]*s**i,i,0,nn))),
+     (
+       _a:delete('normalized,sublist(p,symbolp)),
+       _b:sublist(p,numberp),
+       nn:if length(_b)>0 then last(_b) else 3,
+       nz:if length(_b)>1 then first(_b) else 0,
+       _d:if length(_a)>0 then last(_a) else d,
+       _c:if length(_a)>1 then first(_a) else c,
+       if member('normalized,p)
+          then return((sum(_c[i]*s**i,i,1,nz)+1)/(sum(_d[i]*s**i,i,1,nn-1)+1+s**nn))
+          else return(sum(_c[i]*s**i,i,0,nz)/sum(_d[i]*s**i,i,0,nn))
+     ),
   if f='random then
   (
-    nn:3,h:20,
-    if length(p)>1 and map(numberp,rest(p,length(p)-2))=[true,true]
-    then (h:last(p),nn:second(reverse(p)))
-    else if length(p)>0 and numberp(last(p)) then (nn:last(p)),
-    nz:random(nn),
+    _a:sublist(p,symbolp),
+    _b:sublist(p,numberp),
+    if length(_b)>2 then (h:last(_b), _b:rest(_b,-1)) else h:10,
+    nn:if length(_b)>0 then last(_b) else 3,
+    nz:if length(_b)>1 then first(_b) else random(nn),
     if member('normalized,p) then
     (
-      pz:1, pn:1+s**nn,
-      for i:1 thru nn-1 do pn: pn + (1+random(h)) * s**i,
-      for i:1 thru nz do pz: pz + (1+random(h)) * s**i
+       pz:1, pn:1+s**nn,
+       for i:1 thru nn-1 do pn: pn + (1+random(h)) * s**i,
+       for i:1 thru nz do pz: pz + (1+random(h)) * s**i
     )
     else
     (
@@ -858,12 +992,13 @@ block([k,T1,T2,D,omega_n,Td,Tn,Tv,Ti,kr,Ta,Tb,nz:1,nn:2,h,pz,pn,c,d,eps,a,b],
     return(float(h**nn/([1,s+h,1][1+mod(nn,2)]*
        product(expand((s**2-2*s*h*cos((2*k+nn-1)/(2*nn)*%pi)+h**2)),k,1,nn/2))))
   ),
-  if f='pseudobutt then
+  if f='weber then /* nach Vorschlag Weber (siehe Unbehauen I) */
   (
-    nn:if length(p)>0 then p[1] else 3, h:if length(p)>1 then p[2] else 1,
-    return(float(h**nn/([1,s+h,1][1+mod(nn,2)]*
-       product(expand((s+h*(sin(k*%pi/(nn+1))+%i*cos(k*%pi/(nn+1))))*
-       (s+h*(sin(k*%pi/(nn+1))-%i*cos(k*%pi/(nn+1))))),k,1,nn/2))))
+    nn:if length(p)>0 then p[1] else 3,
+    h:if length(p)>1 then p[2] else 1,
+    eps:if length(p)>2 then p[3] else 1,
+    return(float(5**(nn-2)*(1+eps**2)*h**nn
+      /((s+5*h)**(nn-2)*(s**2+2*h*s+h**2*(1+eps**2)))))
   ),
 if f='ptn then /* similar to butterworth, poles confined to a given angle */
   (
@@ -883,13 +1018,13 @@ if f='chebychev or f='tschebytscheff then
     return(subst(s=s/h,
       if evenp(nn)
       then 1/float(product(
-        ( b:1/(cosh(eps)**2-cos((2*k-1)*%pi/(2*nn))**2),
-          a:2*b*sinh(eps)*cos((2*k-1)*%pi/(2*nn)),
-          1+a*s+b*s**2),k,1,nn/2))
+        ( _b:1/(cosh(eps)**2-cos((2*k-1)*%pi/(2*nn))**2),
+          _a:2*_b*sinh(eps)*cos((2*k-1)*%pi/(2*nn)),
+          1+_a*s+_b*s**2),k,1,nn/2))
       else 1/float((1+s/sinh(eps)) * product(
-        ( b:1/(cosh(eps)**2-cos((k-1)*%pi/nn)**2),
-          a:2*b*sinh(eps)*cos((k-1)*%pi/nn),
-          1+a*s+b*s**2),k,2,(nn+1)/2))))
+        ( _b:1/(cosh(eps)**2-cos((k-1)*%pi/nn)**2),
+          _a:2*_b*sinh(eps)*cos((k-1)*%pi/nn),
+          1+_a*s+_b*s**2),k,2,(nn+1)/2))))
   ),
 if f='bessel then
   (
@@ -902,13 +1037,98 @@ if f='ise then
     nn:if length(p)>0 then p[1] else 3,
     h:if length(p)>1 then p[2] else 1,
     return(normalize(1/sum(binomial(nn-floor((k+1)/2),floor(k/2))*s^(nn-k),k,0,nn),h))
-  )
+  ),
+if f='itse then
+  (
+    nn:if length(p)>0 then p[1] else 3,
+    if nn<2 or nn>10 then (disp(_COMA_msg[5]),return()),
+    h:if length(p)>1 then p[2] else 1,
+    return(normalize(1/(([
+      [1,1.18921,1],
+      [1,2.0057,1.25151,1],
+      [1,2.20894,3.01094,1.27823,1],
+      [1,3.0077,3.48449,4.0154,1.29155,1],
+      [1,3.21541,6.02319,4.78492,5.01916,1.29886,1],
+      [1,4.00908,6.71374,10.04525,6.09531,6.02235,1.30314,1],
+      [1,4.39181,10.21804,12.85178,15.40317,8.7608,7.13101,1.6223,1],
+      [1,5.01009,10.94193,20.09039,17.63692,21.10434,8.72518,8.02742,1.3074,1],
+      [1,5.22053,15.05115,22.48148,35.17739,25.0802,28.13976,10.04753,9.02939,1.30995,1]
+      ])[nn-1].makelist(s**k,k,0,nn)),h))
+  ),
+if f='istse then
+  (
+    nn:if length(p)>0 then p[1] else 3,
+    if nn<2 or nn>10 then (disp(_COMA_msg[5]),return()),
+    h:if length(p)>1 then p[2] else 1,
+    return(normalize(1/(([
+      [1,1.33462,1],
+      [1,2.04148,1.47233,1],
+      [1,2.37236,3.07243,1.53928,1],
+      [1,3.0524,3.89687,4.09411,1.57564,1],
+      [1,3.38526,6.14485,5.48901,5.10979,1.59694,1],
+      [1,4.05794,7.31233,10.26468,7.11266,6.12162,1.61008,1],
+      [1,4.21856,10.03662,11.51829,15.07264,7.40961,7.02507,1.30576,1],
+      [1,5.06143,11.72526,20.51204,20.01735,21.55565,10.39626,8.13826,1.62405,1],
+      [1,5.39564,15.29347,24.61497,35.95839,28.83371,28.71774,12.04403,9.14434,1.6278,1]
+      ])[nn-1].makelist(s**k,k,0,nn)),h))
+  ),
+if f='iae then
+  (
+    nn:if length(p)>0 then p[1] else 3,
+    if nn<2 or nn>10 then (disp(_COMA_msg[5]),return()),
+    h:if length(p)>1 then p[2] else 1,
+    return(normalize(1/(([
+      [1,1.32478,1],
+      [1,2.08991,1.47934,1],
+      [1,2.45276,3.17884,1.57032,1],
+      [1,3.14565,4.14023,4.25895,1.63652,1],
+      [1,3.54868,6.44735,5.97564,5.33379,1.69077,1],
+      [1,4.19458,7.95191,10.89569,7.9133,6.40461,1.73717,1],
+      [1,4.62661,10.79652,14.38111,16.47016,9.91666,7.46989,1.77669,1],
+      [1,5.23543,12.50572,21.96156,21.80993,23.0576,11.30313,8.48527,1.75673,1],
+      [1,5.62788,16.18518,26.98587,38.81498,32.1079,30.76512,13.33936,9.531,1.78085,1]
+      ])[nn-1].makelist(s**k,k,0,nn)),h))
+  ),
+if f='itae then
+  (
+    nn:if length(p)>0 then p[1] else 3,
+    if nn<2 or nn>10 then (disp(_COMA_msg[5]),return()),
+    h:if length(p)>1 then p[2] else 1,
+    return(normalize(1/(([
+      [1,1.50487,1],
+      [1,2.17148,1.78277,1],
+      [1,2.64731,3.34576,1.95202,1],
+      [1,3.25688,4.67335,4.49778,2.06704,1],
+      [1,3.73982,6.79269,6.93445,5.62928,2.15231,1],
+      [1,4.32354,8.6823,11.58297,9.3563,6.74683,2.22011,1],
+      [1,4.81476,11.34017,16.11522,17.59425,11.8887,7.85249,2.275,1],
+      [1,5.39068,13.88616,23.52016,26.66736,25.00325,14.93509,9.01597,2.42647,1],
+      [1,5.87564,16.98159,30.6232,41.86957,39.36159,33.35065,17.47453,10.10041,2.44723,1]
+      ])[nn-1].makelist(s**k,k,0,nn)),h))
+   ),
+if f='istae then
+  (
+    nn:if length(p)>0 then p[1] else 3,
+    if nn<2 or nn>10 then (disp(_COMA_msg[5]),return()),
+    h:if length(p)>1 then p[2] else 1,
+    return(normalize(1/(([
+      [1,1.62792,1],
+      [1,2.26958,2.01906,1],
+      [1,2.80713,3.56731,2.2746,1],
+      [1,3.38688,5.14253,4.83459,2.45161,1],
+      [1,3.90984,7.22641,7.82097,6.06563,2.58223,1],
+      [1,4.46878,9.35867,12.48331,10.73007,7.26485,2.68259,1],
+      [1,4.98881,11.98061,17.75993,19.10411,13.80298,8.43958,2.76331,1],
+      [1,5.53501,14.66158,25.06101,29.34943,27.01122,16.96027,9.58555,2.8213,1],
+      [1,6.01174,17.63732,32.32775,44.2414,42.10789,35.17985,18.62403,10.45411,2.55579,1]
+    ])[nn-1].makelist(s**k,k,0,nn)),h))
+   )
 )$
 
 /* ----------------------------------------------------------------------- */
-/* tranftype(f) - returns the type of the transfer function f as a string  */
+/* tftype(f) - returns the type of the transfer function                   */
 /* ----------------------------------------------------------------------- */
-tranftype(f) :=
+tftype(f) :=
 block([res],
   res:map(lambda([ff],
   block(
@@ -919,29 +1139,28 @@ block([res],
     n1:length(nn),
     while is(zz[z0]=0) do z0:z0+1,
     while is(nn[n0]=0) do n0:n0+1,
-    if is([z1,n1]=[1,1]) then return("P"),
-    if is([z1,n0]=[1,1]) then return(concat("PT",n1-1)),
-    if is([z1,n1]=[1,2]) then return(concat("I")),
-    if is([z1,n0]=[1,n1]) then return(concat("I",n1-1)),
-    if is([z1,n0]=[1,2]) then return(concat("IT",n1-n0)),
-    if is([z1]=[1]) then return(concat("I",n0-1,"T",n1-n0)),
-    if is([z0,z1,n1]=[2,2,1]) then return("D"),
-    if is([z0,n1]=[z1,1]) then return(concat("D",z0-1)),
-    if is([z0,z1,n0]=[2,2,1]) then return(concat("DT",n1-1)),
-    if is([z1,n1]=[2,1]) then return("PD"),
-    if is([z0,n1]=[1,1]) then return(concat("PD",z1-1)),
-    if is([z0,z1,n0]=[1,2,1]) then return(concat("PDT",n1-1)),
-    if is([n1]=[1]) then return(concat("D",n0-1,"T",n1-n0)),
-    if is([z1,n0,n1]=[2,2,2]) then return("PI"),
-    if is([z1,n0,n1]=[3,2,2]) then return("PID"),
-    if is([z1,n0]=[3,2]) then return(concat("PIDT",n1-n0)),
-    if is([z0,z1,n1]=[1,2,1]) then return("PD"),
-    if is([z0,n0]=[1,1]) then return(concat("PD",z1-z0,"T",n1-n0)),
-    return("any"))
+    if is([z1,n1]=[1,1]) then return('P),
+    if is([z1,n0]=[1,1]) then return(parse_string(concat("PT",n1-1))),
+    if is([z1,n1]=[1,2]) then return('I),
+    if is([z1,n0]=[1,n1]) then return(parse_string(concat("I",n1-1))),
+    if is([z1,n0]=[1,2]) then return(parse_string(concat("IT",n1-n0))),
+    if is([z1]=[1]) then return(parse_string(concat("I",n0-1,"Tt",n1-n0))),
+    if is([z0,z1,n1]=[2,2,1]) then return('D),
+    if is([z0,n1]=[z1,1]) then return(parse_string(concat("D",z0-1))),
+    if is([z0,z1,n0]=[2,2,1]) then return(parse_string(concat("DT",n1-1))),
+    if is([z1,n1]=[2,1]) then return('PD),
+    if is([z0,n1]=[1,1]) then return(parse_string(concat("PD",z1-1))),
+    if is([z0,z1,n0]=[1,2,1]) then return(parse_string(concat("PDT",n1-1))),
+    if is([n1]=[1]) then return(parse_string(concat("D",n0-1,"D",n1-n0))),
+    if is([z1,n0,n1]=[2,2,2]) then return('PI),
+    if is([z1,n0,n1]=[3,2,2]) then return('PID),
+    if is([z1,n0]=[3,2]) then return(parse_string(concat("PIDT",n1-n0))),
+    if is([z0,z1,n1]=[1,2,1]) then return("pd"),
+    if is([z0,n0]=[1,1]) then return(parse_string(concat("PD",z1-z0,"T",n1-n0))),
+    return('any))
   ), first(_COMA_strip(f))),
   if length(res)=1 then res[1] else res
 )$
-tftype(f):=tranftype(f)$
 
 /* ----------------------------------------------------------------------- */
 /* rantranf(n) - Random transfer function of order n                       */
@@ -985,7 +1204,8 @@ gentranf(c,nz,d,nn) := sum(c[i]*s**i,i,0,nz)/sum(d[i]*s**i,i,0,nn)$
 impedance_chain(z1,z2,[zi]) :=
 block(
   [_z1:[],_num:1,_sol,_vars,_n,_k,_ue,_i,ratprint:false,_eqs,
-             _z:flatten(append([z1,z2],zi))],
+             _z:flatten(append([z1,z2],zi)),full:false],
+  if last(_z)='full then (full:true, _z:rest(_z,-1)),
 /* Repetition of the chain at odd number of parameters */
   if oddp(length(_z)) then block(
      _num:last(_z),
@@ -999,9 +1219,28 @@ block(
   _vars:makelist(_i[_k],_k,1,_n),
   _sol:linsolve(_eqs,_vars), /* linsolve works better than solve (why?) */
 /* Calculation of the transfer function as the ratio Ua/Ue */
-  ratsimp(subst(_sol,_z[2*_n]*_i[_n]/ _ue))
+  if full then makelist(ratsimp(subst(_sol,_z[2*k]*_i[k]/ _ue)),k,_n)
+          else ratsimp(subst(_sol,_z[2*_n]*_i[_n]/ _ue))
 )$
 
+/* ----------------------------------------------------------------------- */
+/* transconductance(z1,z2,...) - transconductance of an impedance chain    */
+/* ----------------------------------------------------------------------- */
+transconductance(z1,[zi]) :=
+block(
+  [_z1:[],_num:1,_sol,_vars,_n,_k,_ue,_i,ratprint:false,_eqs,
+      _z:flatten(append([z1],zi))],
+   if evenp(length(_z)) then _z:rest(_z,-1),
+   _n:(length(_z)+1)/2,
+/* Building and solving the mesh-equations */
+  _eqs:makelist(_z[2*(_k-1)]*_i[_k-1]=(if _k<_n then _z[2*_k] else 0)
+       *_i[_k]+_z[2*_k-1]*sum(_i[_j],_j,_k,_n),_k,2,_n),
+  _eqs:cons(_ue=_z[1]*sum(_i[_j],_j,1,_n) + if length(_z)=1 then 0 else _z[2]*_i[1],_eqs),
+  _vars:makelist(_i[_k],_k,1,_n),
+  _sol:linsolve(_eqs,_vars),
+/* Calculation of the transconductance as the ratio ia/Ue */
+  ratsimp(subst(_sol,_i[_n]/ _ue))
+)$
 /* ----------------------------------------------------------------------- */
 /* nilt(f,s,t) - inverse Laplace transform of f with numerically           */
 /*               calculated poles                                          */
@@ -1013,7 +1252,7 @@ block([polyfactor:true,ratprint:false,ft,res,dt,fl,lvar,tvar,dummy],
   res:map(lambda([ff],
     [fl,dt]: if op(ff)="+" then _COMA_strip(args(ff)) else _COMA_strip(ff),
     ft:map(lambda([v],(if unit_step_included then unit_step(t) else 1)*
-        if try_symbolic_ilt
+        if try_symbolic
            then block([r:ilt(v,lvar,tvar)],
                 if member("ilt",map(string,operators(r))) /* cannot be transformed analytically */
                    then ev(expand(ilt(float(num(v)/allroots(float(denom(v)))),lvar,tvar)),numer)
@@ -1025,14 +1264,14 @@ block([polyfactor:true,ratprint:false,ft,res,dt,fl,lvar,tvar,dummy],
    apply("+",ft)),f),
     if length(res)=1 then res[1] else res
 )$
-nilt(f,[st]):=  /* New version - 18.2019 */
+nilt(f,[st]):=  /* New version - 2019 */
 block([polyfactor:true,ratprint:false,ft,res,dt,fl,lvar,tvar,dummy],
   if length(st)=2 then [lvar,tvar]:st else [lvar,tvar]:['s,'t],
   if not listp(f) then f:[f],
   res:map(lambda([ff],
     [fl,dt]: _COMA_sdt(ff),
     ft:map(lambda([v],(if unit_step_included then unit_step(t) else 1)*
-        if try_symbolic_ilt
+        if try_symbolic
            then block([r:ilt(v,lvar,tvar)],
                 if member("ilt",map(string,operators(r))) /* cannot be transformed analytically */
                    then ev(expand(ilt(float(num(v)/allroots(float(denom(v)))),lvar,tvar)),numer)
@@ -1044,7 +1283,7 @@ block([polyfactor:true,ratprint:false,ft,res,dt,fl,lvar,tvar,dummy],
    apply("+",ft)),f),
     if length(res)=1 then res[1] else res
 )$
-try_symbolic_ilt:true$
+try_symbolic:true$
 unit_step_included:true$
 
 /* ----------------------------------------------------------------------- */
@@ -1085,19 +1324,20 @@ else block([ratprint:false,numer:false,keepfloat:false,h],
 )$
 
 /* ----------------------------------------------------------------------- */
-/* ntfp(f) - checks whether f has only numeric coefficients             */
+/* ntfp(f) - checks whether f has only numeric coefficients                */
 /* ----------------------------------------------------------------------- */
 ntfp(f) :=
-block([ratprint:false,f1,zz,nn,res],
+block([ratprint:false,f1,dt,zz,nn,res],
   if not listp(f) then f:[f],
   res:map(lambda([ff],
-     f1:xthru(ff),
-     zz:coefficient_list(num(f1),s),
-     nn:coefficient_list(denom(f1),s),
+     [f1,dt]:_COMA_strip(ff), f1:xthru(f1),
+     zz:coefficient_list(num(f1[1]),s),
+     nn:coefficient_list(denom(f1[1]),s),
      if is(setify(map(numberp,zz))={true}) and
-       is(setify(map(numberp,nn))={true})
+       is(setify(map(numberp,nn))={true}) and
+       numberp(log(dt[1])/s)
        then true else false
-  ), float(f)),
+  ), f),
   if length(res)=1 then res[1] else res
 )$
 
@@ -1157,8 +1397,10 @@ block([res,dt],
   res:map(lambda([ff],
   if ntfp(ff) and not mapatom(ff)
     then block([inflag:true,polyfactor:true,ratprint:false,fff,zz,nn,zli,nli,zdiv,ndiv],
-    fff:xthru(float(ff)),
-    fff:chop(allroots(num(fff))/allroots(denom(fff))),
+    /* fff:sum_form(float(ff)), Versuch 30.9.2020 */
+    /* fff:xthru(float(ff)), Versuch 30.9.2020 */
+    /* fff:chop(allroots(num(fff)))/chop(allroots(denom(fff))), */
+    fff:(allroots(num(ff)))/(allroots(denom(ff))),
     zz:num(fff),
     nn:denom(fff),
     if not emptyp(n) and n[1]=1 then return(fullmap(lambda([u],if numberp(u)
@@ -1186,6 +1428,43 @@ block([polyfactor:true,ratprint:false],
       first(listofvars(G))))
 )$
 
+/* ----------------------------------------------------------------------- */
+/* tf_morph - Morphing one transfer function to another one                */
+/* ----------------------------------------------------------------------- */
+/* Parameter:                                                              */
+/* f1, f2 ...  transfer functions                                          */
+/* n (optional) ... number of transitions                                  */
+/* nx (optional) ... number of extrapolations on each side                 */
+/* ----------------------------------------------------------------------- */
+tf_morph(f1,f2,[opts]):= /* 2020-12-26 */
+block([nz,nn,zli1,zli2,nli1,nli2,resli,n:10,nx:0,zli,nli],
+  if length(opts)>0 then n:opts[1],
+  if length(opts)>1 then nx:opts[2],
+  local(makelist),
+  makel(x1,x2):=
+  block([d:(x2-x1)/(n),res],
+    if x1=x2
+       then makelist(x1,k,1,n+1+2*nx)
+       else append(makelist(x1-k*d,k,nx,1,-1),makelist(x1+k*d,k,0,n),makelist(x2+k*d,k,1,nx))
+  ),
+  zli1:coefficient_list(num(f1),s),
+  zli2:coefficient_list(num(f2),s),
+  nli1:coefficient_list(denom(f1),s),
+  nli2:coefficient_list(denom(f2),s),
+  nz:lmax(map(length,[zli1,zli2])),
+  nn:lmax(map(length,[nli1,nli2])),
+  while length(zli1)<nz do zli1:endcons(0,zli1),
+  while length(zli2)<nz do zli2:endcons(0,zli2),
+  while length(nli1)<nn do nli1:endcons(0,nli1),
+  while length(nli2)<nn do nli2:endcons(0,nli2),
+  zli:args(transpose(apply(matrix,map(lambda([u,v],makel(u,v)),zli1,zli2)))),
+  zli:map(lambda([u],u.makelist(s**n,n,0,nz-1)),zli),
+  nli:args(transpose(apply(matrix,map(lambda([u,v],makel(u,v)),nli1,nli2)))),
+  nli:map(lambda([u],u.makelist(s**n,n,0,nn-1)),nli),
+  float(zli/nli)
+)$
+
+
 /* ======================================================================= */
 /* Optimization, Controller Design                                         */
 /* ======================================================================= */
@@ -1194,7 +1473,7 @@ block([polyfactor:true,ratprint:false],
 /* ise(f) - integral of squared error                                      */
 /* ----------------------------------------------------------------------- */
 ise(f):=
-block(
+if try_symbolic then block(
   [n,sol,res,ratprint:false,dn,varlist,dt],
   [f,dt]:_COMA_strip(f),
   if setify(dt)#{1} then disp(_COMA_msg[3]),
@@ -1209,11 +1488,114 @@ block(
       bb:sum('b[i]*s**i,i,0,n-1),
       eq:coefficient_list(expand(c*subst(s=-s,c)-aa*subst(s=-s,d)-bb*d),s),
       varlist:flatten([makelist('a[i],i,0,n-1),makelist('b[i],i,0,n-1)])),
-    sol:solve(eq,varlist),
+    sol:algsys(eq,varlist),
     at('a[n-1]/dn,first(sol)))
   ), ratsimp(f)),
-  if length(res)=1 then res[1] else res
-)$
+  if length(res)=1 then res[1] else res)
+else block([res,unit_step_included:false,ratprint:false,factor_max_degree_print_warning:false],
+  if not listp(f) then f:[f],
+  res:map(lambda([ff],first(quad_qagi((nilt(ff)**2),t,0,inf))),f),
+  if length(res)=1 then res[1] else res)$
+
+/* ----------------------------------------------------------------------- */
+/* itse(f) - integral of time weighted squared error                       */
+/* ----------------------------------------------------------------------- */
+itse(f):=
+if try_symbolic then block( /* nach DA Erich Schubert */
+  [n,sol,res,ratprint:false,dn,varlist,dt,_sig],
+  [f,dt]:_COMA_strip(f),
+  if setify(dt)#{1} then disp(_COMA_msg[3]),
+  res:map(lambda([ff],
+  block(
+    block(                  /* Trick: solve darf gleichnamige Symbole in f */
+      [a,b,aa,bb,c,d,i],    /* nicht evaluieren! (macht es aber sonst :-)  */
+      [c,d]:expand(subst(s=s+_sig,[num(ff),denom(ff)])),
+      n:hipow(d,s),
+      dn:coeff(expand(d),s,n),
+      aa:sum('a[i]*s**i,i,0,n-1),
+      bb:sum('b[i]*s**i,i,0,n-1),
+      eq:coefficient_list(expand(c*subst(s=-s,c)-aa*subst(s=-s,d)-bb*d),s),
+      varlist:flatten([makelist('a[i],i,0,n-1),makelist('b[i],i,0,n-1)])),
+    sol:algsys(eq,varlist),
+    limit(diff(at('a[n-1]/dn,first(sol)),_sig),_sig,0)/(-2))
+  ), ratsimp(f)),
+  if length(res)=1 then res[1] else res)
+else block([res,unit_step_included:false,ratprint:false,factor_max_degree_print_warning:false],
+  if not listp(f) then f:[f],
+  res:map(lambda([ff],first(quad_qagi(t*(nilt(ff)**2),t,0,inf))),f),
+  if length(res)=1 then res[1] else res)$
+
+/* ----------------------------------------------------------------------- */
+/* istse(f) - integral of squared time weighted squared error              */
+/* ----------------------------------------------------------------------- */
+istse(F):=block([ratprint:false],
+  ise(ratsimp(diff(F,s))))$
+
+/* ----------------------------------------------------------------------- */
+/* iese(f) - integral of exponentially time weighted squared error         */
+/* ----------------------------------------------------------------------- */
+iese(F,_alpha):=block([ratprint:false],
+  ise(ratsimp(ev(F,s=s-_alpha))))$
+
+/* ----------------------------------------------------------------------- */
+/* iae(f) - integral of absolute error                                     */
+/* ----------------------------------------------------------------------- */
+iae(f):=block(
+    [res,unit_step_included:false,ratprint:false,
+        factor_max_degree_print_warning:false],
+    if not listp(f) then f:[f],
+    res:map(lambda([ff],
+      if ntfp(ff) then
+         first(quad_qagi(abs(nilt(ff)),t,0,inf))
+      else
+         (disp(_COMA_msg[1]),false)
+    ),f),
+    if length(res) = 1 then res[1] else res)$
+
+/* ----------------------------------------------------------------------- */
+/* itae(f) -  integral of time weighted absolute error                     */
+/* ----------------------------------------------------------------------- */
+itae(f):=block(
+     [res,unit_step_included:false,ratprint:false,
+          factor_max_degree_print_warning:false],
+     if not listp(f) then f:[f],
+     res:map(lambda([ff],
+       if ntfp(ff) then
+          first(quad_qagi(t*abs(nilt(ff)),t,0,inf))
+       else
+          (disp(_COMA_msg[1]),false)
+     ),f),
+     if length(res) = 1 then res[1] else res)$
+
+/* ----------------------------------------------------------------------- */
+/* istae(f) -  integral of squared time weighted absolute error            */
+/* ----------------------------------------------------------------------- */
+istae(f):=block(
+      [res,unit_step_included:false,ratprint:false,
+          factor_max_degree_print_warning:false],
+      if not listp(f) then f:[f],
+      res:map(lambda([ff],
+        if ntfp(ff) then
+           first(quad_qagi(t^2*abs(nilt(ff)),t,0,inf))
+        else
+           (disp(_COMA_msg[1]),false)
+      ),f),
+      if length(res) = 1 then res[1] else res)$
+
+/* ----------------------------------------------------------------------- */
+/* ieae(f) - integral of exponentially time weighted absolute error        */
+/* ----------------------------------------------------------------------- */
+ieae(f,_alpha):=block(
+     [res,unit_step_included:false,ratprint:false,
+         factor_max_degree_print_warning:false],
+     if not listp(f) then f:[f],
+     res:map(lambda([ff],
+       if ntfp(ff) then
+     first(quad_qagi(exp(_alpha*t)*abs(nilt(ff)),t,0,inf))
+       else
+          (disp(_COMA_msg[1]),false)
+     ),f),
+     if length(res) = 1 then res[1] else res)$
 
 /* ----------------------------------------------------------------------- */
 /* gain_optimum(fs,fr) - controller design according to the gain optimum   */
@@ -1263,15 +1645,16 @@ stepf(f,[tt]):= /*11.1.2019 */
 /* ----------------------------------------------------------------------- */
 /* algorithmp(f) - checks whether f is a digital algorithm                 */
 /* ----------------------------------------------------------------------- */
-algorithmp(f):=if  listp(f) and not mapatom(f[1]) and
-  op(f[1])="=" and lhs(f[1])='(x[k])
+algorithmp(_f):=if  listp(_f) and not mapatom(_f[1]) and
+  op(_f[1])="=" and lhs(_f[1])='(x[k])
   then true else false$
 
 /* ----------------------------------------------------------------------- */
 /* eulerb(f) - Euler algorithm (with backward difference equations)        */
 /* ----------------------------------------------------------------------- */
 eulerb(F,[xx]):=
-block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
+block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,k,n,u,x],
+  local(x,u),
   _T: if length(xx)>0 then first(xx) else T,
   _Fz:ratsimp(ev(F,s=(1/ _zz-1)/ _T*_zz)),
   zz:coefficient_list(num(_Fz),_zz),
@@ -1279,17 +1662,18 @@ block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
   h:max(1,float(lmax(numbers(zz)))),
   zz:float(expand(zz/h)),
   nn:float(expand(nn/h)),
-  zz1:apply("+",makelist(u[k-n],n,0,length(zz)-1)*zz),
-  nn1:apply("+",makelist(x[k-n],n,0,length(nn)-1)*nn),
-  h:coefficient_list(zz1-nn1,x[k]),
-  [x[k]=-h[1]/h[2],_T]
+  zz1:apply("+",makelist(u['k-n],n,0,length(zz)-1)*zz),
+  nn1:apply("+",makelist(x['k-n],n,0,length(nn)-1)*nn),
+  h:coefficient_list(zz1-nn1,x['k]),
+  [x['k]=-h[1]/h[2],_T]
 )$
 
 /* ----------------------------------------------------------------------- */
 /* eulerf(f) - Euler algorithm (with forward difference equations)         */
 /* ----------------------------------------------------------------------- */
 eulerf(F,[xx]):=
-block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
+block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,n],
+  local(x,u),
   _T: if length(xx)>0 then first(xx) else T,
   _Fz:ratsimp(ev(F,s=(1/ _zz-1)/ _T)),
   zz:coefficient_list(num(_Fz),_zz),
@@ -1297,17 +1681,18 @@ block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
   h:max(1,float(lmax(numbers(zz)))),
   zz:float(expand(zz/h)),
   nn:float(expand(nn/h)),
-  zz1:apply("+",makelist(u[k-n],n,0,length(zz)-1)*zz),
-  nn1:apply("+",makelist(x[k-n],n,0,length(nn)-1)*nn),
-  h:coefficient_list(zz1-nn1,x[k]),
-  [x[k]=-h[1]/h[2],_T]
+  zz1:apply("+",makelist(u['k-n],n,0,length(zz)-1)*zz),
+  nn1:apply("+",makelist(x['k-n],n,0,length(nn)-1)*nn),
+  h:coefficient_list(zz1-nn1,x['k]),
+  [x['k]=-h[1]/h[2],_T]
 )$
 
 /* ----------------------------------------------------------------------- */
 /* tustin(f) - Tustin algorithm                                            */
 /* ----------------------------------------------------------------------- */
 tustin(F,[xx]):=
-block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
+block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,k,n,x,u],
+  local(x,u),
   _T: if length(xx)>0 then first(xx) else T,
   _Fz:ratsimp(ev(F,s=2*(1/ _zz-1)/ _T/(1/ _zz+1))),
   zz:coefficient_list(num(_Fz),_zz),
@@ -1315,10 +1700,10 @@ block([ratprint:false,_Fz,_T,_zz,zz,nn,zz1,nn1,h,x,u,k,n],
   h:max(1,float(lmax(numbers(zz)))),
   zz:float(expand(zz/h)),
   nn:float(expand(nn/h)),
-  zz1:apply("+",makelist(u[k-n],n,0,length(zz)-1)*zz),
-  nn1:apply("+",makelist(x[k-n],n,0,length(nn)-1)*nn),
-  h:coefficient_list(zz1-nn1,x[k]),
-  [x[k]=-h[1]/h[2],_T]
+  zz1:apply("+",makelist(u['k-n],n,0,length(zz)-1)*zz),
+  nn1:apply("+",makelist(x['k-n],n,0,length(nn)-1)*nn),
+  h:coefficient_list(zz1-nn1,x['k]),
+  [x['k]=-h[1]/h[2],_T]
 )$
 
 /* ----------------------------------------------------------------------- */
@@ -1439,14 +1824,43 @@ block([h1,h2:[],h],
 )$
 
 /* ----------------------------------------------------------------------- */
-/* regan - regression analysis                  (Wilhelm Haager 8.11.2014) */
+/* regan - regression analysis                   (Wilhelm Haager 9.6.2020) */
 /* ----------------------------------------------------------------------- */
-/* f ... list of functions                                                 */
-/* p ... list of points                                                    */
+/* Linear:                                                                 */
+/*    p ... list of points                                                 */
+/*    f ... list of functions                                              */
+/* Nonlinear:                                                              */
+/*    p ... list of points                                                 */
+/*    f ... model function                                                 */
+/*    x ... independent variable                                           */
+/*    var=val, ... optional initial guesses for variables                  */
+/*    'verbose=true/false ... output of all parameters                     */
 /* ----------------------------------------------------------------------- */
-regan(p,f):=
+/* Old: */
+regan(p,f):=float(block([scalarmatrixp:false,v:first(listofvars(f))],
   lambda([x],f.(transpose(x).x)^^(-1).transpose(x).matrix(map(second,p)))
-  (apply(matrix,map(lambda([u],ev(f,'x=u)),map(first,p))))$
+  (apply(matrix,map(lambda([u],ev(f,ev(v) = u)),map(first,p))))))[1,1]$
+/* New: */
+regan([pars]):=
+if length(pars)=2 then
+float(block([p:pars[1],f:pars[2],scalarmatrixp:false,v:first(listofvars(pars[2]))],
+    lambda([x],f.(transpose(x).x)^^(-1).transpose(x).matrix(map(second,p)))
+    (apply(matrix,map(lambda([u],ev(f,ev(v) = u)),map(first,p))))))[1,1]
+else
+block([vli,fli,gli,tli,xli,hli,pli:first(pars),f:second(pars),var:third(pars),vrb:false,h,resli],
+  pars:rest(pars,3),
+  vrb:assoc('verbose,pars,false),
+  [tli,xli]:[map(first,pli),map(second,pli)],
+  vli:delete(var,listofvars(f)),
+  hli:map(lambda([u],u=assoc(u,pars,1)),vli),
+  vli:map(lhs,hli),
+  gli:map(rhs,hli),
+  fli:map(lambda([u,v],v-ev(f,ev(var)=u)),tli,xli),
+  h:first(minpack_lsquares(fli,vli,gli,jacobian=false)),
+  resli:map("=",vli,h),
+  if vrb then cons('result=ev(f,resli),resli)
+  else ev(f,resli)
+)$
 
 /* ----------------------------------------------------------------------- */
 /* add_noise(f,sd) - add a noise with standard deviation sd to f           */
@@ -1493,6 +1907,36 @@ block([sd,res,resu,zli,nli],
 )$
 
 /* ======================================================================= */
+/* Identification                                                          */
+/* ======================================================================= */
+
+/* ----------------------------------------------------------------------- */
+/* identify(type,pli) - identification with points of the stp response     */
+/* ----------------------------------------------------------------------- */
+identify(f,pli,[opts]):=
+block([k,T1,D,omega_n,Tt,fli,vli,optli,ft,xli,tli,oopts:[],h],
+  [tli,xli]:[map(first,pli),map(second,pli)],
+  assume(D>1,omega_n>0),
+  if f='pt1 then (
+     f:k/(1+s*T1),
+     h:pli,while h[1][2]<0.63*second(last(h)) do pop(h), /* Schaetzwerte der Variablen */
+     oopts:['k=last(xli),'T1=h[1][1]]),
+  if f='pt2 then (
+     f:k/(1+2*D/omega_n*s+s**2/omega_n**2),
+     h:pli,while h[1][2]<h[2][2] and length(h)>2 do pop(h), /* Schaetzwerte der Variablen */
+     oopts:['k=last(xli),'omega_n=float(%pi/h[1][1]),'D=if lmax(xli)=last(xli) then 2 else 0.5]),
+  if f='pt3 then f:f:k/(1+2*D/omega_n*s+s**2/omega_n**2)/(1+s*T1),
+  if not member(Tt,listofvars(f)) and member(Tt,map(first,opts)) then f:f*exp(-s*Tt),
+  vli:listofvars(f),vli:delete(s,vli),
+  optli:map("=",vli,map(lambda([u],assoc(u,opts,assoc(u,oopts,1))),vli)),
+  ft:nilt(f/s),
+  forget(D>1,omega_n>0),
+  res:apply(regan,append([pli],[ft],[t],['verbose=true],optli)),
+  delete_option('result,res),
+  endcons('F=ev(f,res),res)
+)$
+
+/* ======================================================================= */
 /* Various Useful Functions                                                */
 /* ======================================================================= */
 
@@ -1522,7 +1966,7 @@ block([var,varlist:listofvars(p)],
 /* option_exists(o,l) - tests, whether the option o exists in list l       */
 /* list_option_exists(o,l) - tests, whether o exists and is a list         */
 /* delete_option(o,l) - returns a list with option o deleted from l        */
-/* set_option(o=v,l) - sets an option o with the value v                   */
+/* set_option(o=v,l) - sets an option o with the value v in list l         */
 /* ----------------------------------------------------------------------- */
 get_option(o,l,[d]) := assoc(o,sublist(l,lambda([v],
        not atom(v) and op(v)="=")),if d=[] then false else first(d))$
@@ -1534,8 +1978,12 @@ list_option_exists(o,l) :=
    if option_exists(o,l) then if listp(assoc(o,l)) then true$
 set_option(o,l) ::= buildq([o,l],l:endcons(o,delete_option(first(o),l)))$
 
-chop(f):=
+/* ----------------------------------------------------------------------- */
+/* chop - replace all numbers smaller epsilon (default 1e-10) by 0         */
+/* ----------------------------------------------------------------------- */
+chop(f,[opt]):=                 /* optionales epsilon, 30.9.2020 */
 block([epsilon:1.0e-10],
+  if length(opt)>0 then epsilon:first(opt),
   local(test),
   test(u):=if numberp(u) and cabs(u)<epsilon then 0 else u,
   if mapatom(f) then test(f) else fullmap(test,f)
@@ -1650,16 +2098,14 @@ fullermap(f,x):=if mapatom(x) then f(x) else fullmap(f,x);
 /* ----------------------------------------------------------------------- */
 /* periodic(f,x1,x2) - makes the function f periodic       (W.Haager 2019) */
 /* ----------------------------------------------------------------------- */
-periodic(f,[x]):=
+periodic('f,[x]):=
 block([par,x1,x2,ratprint:false],
   if length(x)>=2 then (x1:x[1],x2:x[2])
      else if length(x)=1 then (x1:0,x2:x[1])
      else (x1:0,x2:1),
   par:first(listofvars(f)),
-  subst(par=par-(x2-x1)*(floor((par-x1)/(x2-x1))),f)
+  ev(subst(par=par-(x2-x1)*(floor((par-x1)/(x2-x1))),f))
 )$
-
-
 
 /* ======================================================================= */
 /* Auxiliary Functions (only for internal use)                             */
@@ -1673,9 +2119,9 @@ block(
   [frequencies,omin,omax,g,dt],
   [f,dt]:_COMA_strip(f),
   f:map(lambda([u],if not mapatom(u) and op(u)='asymptotic then first(args(u)) else u),f),
-  g:gain_crossover(f),
+  g:delete(false,flatten([gain_crossover(xthru(f))])),
   frequencies:flatten([_COMA_cf(sublist(f,lambda([u],not _COMA_go(u)))),
-                  if length(g)>0 then map(last,flatten([g])) else []]),
+                  if length(g)>0 then flatten([g]) else []]),
   if length(frequencies)=0 then frequencies:[1],
   omin:apply(min,frequencies)/3,   /* ADAPT RANGE HERE */
   omax:apply(max,frequencies)*3,   /* ADAPT RANGE HERE */
@@ -1782,11 +2228,12 @@ if (not atom(f) and member(op(f),['explicit,'points,'implicit,'parametric,
 /*       f = 0 ... only global options are processed                       */
 /*       f = 1 ... options are processed, but no functions                 */
 /* defs ... default options for a routine                                  */
-/* opts ... explicitly given options for a routine                         */
+/* opts ... explicitely given options for a routine                        */
 /* ----------------------------------------------------------------------- */
 _COMA_ppo(f,defs,opts):=
 block(
   [x,hli,fli,ar,preamble:[],list_options, list_exceptions:['dimensions,
+     'xlabel,'ylabel,
      'xrange,'yrange,'trange,'user_preamble,'ip_grid,'ip_grid_in,'allocation]],
   if listp(coma_defaults)=false then coma_defaults:['grid=true],
   hli:append(coma_defaults,defs,opts),
@@ -1818,7 +2265,7 @@ block(
   if f=0 then return(hli),
   if f=1 then return(append(hli,list_options)),
   list_options:map(lambda([v],map(lambda([u],lhs(v)=u),rhs(v))),list_options),
-  append(hli,apply(_COMA_mx,append(list_options,[f])))
+    append(hli,apply(_COMA_mx,append(list_options,[f])))
 )$
 
 /* ======================================================================= */

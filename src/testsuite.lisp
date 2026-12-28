@@ -320,6 +320,7 @@
       ;; Tested with acl 10.1
       #+allegro
       ((mlist simp) 1 6 8 10 12 14))
+    "rtest_coma"
     ((mlist simp) "rtest_raddenest" ((mlist simp) 123))
     ;; This test must be last (for now).  It breaks raddenest, at
     ;; least.  See bug #4170.
