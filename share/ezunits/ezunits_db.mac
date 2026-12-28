@@ -93,8 +93,8 @@ declare_unit_conversion
     mmol = mol/1000,
     mole = mol,
     kmol = 1000*mol,
-    Gmol = 1000000*mol,
-    Mmol = 1000000000*mol,
+    Gmol = 1000000000*mol,
+    Mmol = 1000000*mol,
 
     fHz = Hz/10^15,
     pHz = Hz/10^12,

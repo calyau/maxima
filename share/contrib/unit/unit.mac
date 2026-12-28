@@ -110,7 +110,7 @@ globalbaseunitlisting : [%length,%mass,%time,%current,%temperature,
 
 /*Mass*/
 %masslisting : [[[kg,kilogram,kilograms],1,0],[[g,gram,grams],1/1000,m],
-[[gr,grain,grains],6.479891*10^-5,e],[[slug,slugs],1.459390,e]];
+[[gr,grain,grains],6.479891*10^-5,e],[[slug,slugs],14.59390,e]];
 
 /*Time*/
 %timelisting : [[[s,second,seconds],1,m],[[%min,minute,minutes],60,e]];

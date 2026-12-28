@@ -1216,3 +1216,11 @@ true;
 /* now try this:
  * plot2d (foo, [x, 5, 55]);
  */
+
+/* mega- and giga-, mole included */
+
+1 ` Mmol `` mol;
+1000000 ` mol;
+
+1 ` Gmol `` mol;
+1000000000 ` mol;

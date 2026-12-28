@@ -24,7 +24,7 @@ centimeter: centimeters: cm: .01*meter $
 centimeterofmercury: centimetersofmercury: .01316*atmosphere $
 chain: chains: 20.12*meter $
 circularmil: circularmils: 5.067e-10*meter**2 $
-cord: cords: 7.249*meter**3 $
+cord: cords: 3.625*meter**3 $
 coulomb: coulombs $
 cup: cups: 2.355e-4*meter**3 $
 cycle: cycles: 6.2831853*radian $
@@ -57,7 +57,7 @@ ell: ells: 1.143*meter $
 empica: emspica: .004233*meter $
 erg: ergs: 1.e-7*joule $
 farads: farad $
-faraday: faradays: 9.649*coulomb $
+faraday: faradays: 9.649e4*coulomb $
 fathom: fathoms: 1.828804*meter $
 feet: foot: ft: .3048*meter $
 feetofwater: footofwater: .0295*atmosphere $
@@ -109,7 +109,7 @@ milligram: milligrams: .001*gram $
 millihenry: millihenries: .001*henry $
 milliliter: milliliters: ml: .001*liter $
 millimeter: millimeters: .001*meter $
-millisecond: milliseconds: ms: 1.e-6*second $
+millisecond: milliseconds: ms: 1.e-3*second $
 mil: mils: 2.54e-5*meter $
 minute: minutes: min: 60.*second $
 minersinch: minersinches: 1.5*foot**3/minute $
@@ -138,7 +138,7 @@ slug: slugs: 14.59*kilogram $
 seconds: sec: second $
 sphere: spheres: 12.57*steradian $
 stoke: stokes: 1.0e-4*meter**2/second $
-statcoulomb: coulomb/2.998e10 $
+statcoulomb: coulomb/2.998e9 $
 steradians: steradian $
 tablespoon: tablespoons: .5*fluidounce $
 teaspoon: tablespoon/3. $
