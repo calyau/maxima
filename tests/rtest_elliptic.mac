@@ -3788,9 +3788,6 @@ block([w : carlson_rj(bfloat(1/8 - 1/8*%i), bfloat(1/16 + 1/128*%i), bfloat(1), 
                   4.3339*2^-109)]);
 [true, true];
 
-(fpprec:oldfpprec, kill(oldfpprec, closeto_relerr), done);
-done;
-
 /* elliptic_pi with an imaginary phi past the pole of the integrand
  * called BF-RJ with complex bigfloats of zero imaginary part, which
  * its real-argument branch sorted with <, a Lisp error.  phi is on a
@@ -3802,7 +3799,7 @@ done;
 block([w : rectform(elliptic_pi(bfloat(-63/50), -bfloat(427/500)*%i,
                                 bfloat(2/5)))],
   [bfloatp(imagpart(w)),
-   is(abs(imagpart(w) + 1.2274172877945866b0) < 1b-12)]);
+   closeto(imagpart(w) + 1.2274172877945866b0, 5.0545b-15)]);
 [true, true];
 
 /* BIGFLOAT::SQR and BIGFLOAT::CUBE, used by the elliptic code,
@@ -3829,8 +3826,10 @@ block([f1 : rectform(elliptic_f(2.0*%i, -0.7)),
        f2 : rectform(elliptic_f(-2.0*%i, -0.7)),
        p1 : rectform(elliptic_pi(-1.26, 0.854*%i, 0.4)),
        p2 : rectform(elliptic_pi(-1.26, -0.854*%i, 0.4))],
-  [is(cabs(f1 + f2) < 1e-15),
-   is(cabs(f1 - (1.0379729396046013 + 1.485653983369019*%i)) < 1e-14),
-   is(cabs(p1 + p2) < 1e-15)]);
+  [closeto_relerr(f1, -f2, 1e-100),
+   closeto_relerr(f1, (1.0379729396046013 + 1.485653983369019*%i), 2.7396e-16),
+   closeto_relerr(p1, -p2, 1e-100)]);
 [true, true, true];
 
+(fpprec:oldfpprec, kill(oldfpprec, closeto_relerr), done);
+done;
