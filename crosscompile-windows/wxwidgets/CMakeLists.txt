@@ -10,8 +10,8 @@
 # If no further patches are needed, you should get a
 # updated setup-file automatically.
 
-set(WXWIDGETSVERSION "3.3.4")
-set(WXWIDGETS_MD5 "2594b43a82431cd2e9efcd17e10ee2af")
+set(WXWIDGETSVERSION "3.4.0")
+set(WXWIDGETS_MD5 "998019459c385c25be13dc9e7d26c0ea")
 set(WXWIDGETS_URL "https://github.com/wxWidgets/wxWidgets/releases/download/v${WXWIDGETSVERSION}/wxWidgets-${WXWIDGETSVERSION}.tar.bz2")
 
 # WxWidgets Webview/Edge needs this package
