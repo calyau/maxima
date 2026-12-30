@@ -224,8 +224,8 @@ add_subdirectory("tcltk/")
 
 if(WITH_WXMAXIMA)
     # the MSWEBVIEW version is needed for the subdirectory mswebview and wxwidgets - set it here.
-    set(MSWEBVIEWVERSION "1.0.4314.35")
-    set(MSWEBVIEW_MD5 "88658ecbd022c71906430fb269eacd52")
+    set(MSWEBVIEWVERSION "1.0.4370.26")
+    set(MSWEBVIEW_MD5 "19697e74abf3accb42a5adf136127f5c")
     add_subdirectory("mswebview/")
     add_subdirectory("wxwidgets/")
     add_subdirectory("wxmaxima/")

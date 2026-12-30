@@ -10,12 +10,9 @@
 # If no further patches are needed, you should get a
 # updated setup-file automatically.
 
-set(WXMAXIMAVERSION "26.10.0")
-
-set(WXMAXIMA_MD5 "3667882b76d019468bf03b67d9bd5b75")
-
+set(WXMAXIMAVERSION "26.12.0")
+set(WXMAXIMA_MD5 "16fbe6f3f8a36d4a81497c310d0c3e9d")
 set(WXMAXIMA_URL "https://github.com/wxMaxima-developers/wxmaxima/archive/refs/tags/Version-${WXMAXIMAVERSION}.tar.gz")
-
 set(WXMAXIMA_GIT "https://github.com/wxmaxima-developers/wxmaxima.git")
 
 if(USE_WXMAXIMA_GIT)
