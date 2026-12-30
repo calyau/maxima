@@ -11,8 +11,8 @@
 # updated setup-file automatically.
 
 if(BUILD_64BIT)
-    set(SBCLVERSION "2.6.11")
-    set(SBCL_MD5 "058251761997215b9f0dec2af42a9485")
+    set(SBCLVERSION "2.7.0")
+    set(SBCL_MD5 "ba91e94c117dacbd6f1fc6e48d147be1")
     set(SBCL_INSTALLERNAME "sbcl-${SBCLVERSION}-x86-64-windows-binary.msi")
 else()
     set(SBCLVERSION "2.3.2")
