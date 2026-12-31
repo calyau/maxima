@@ -383,11 +383,11 @@
     (funcall (find-symbol "FLOAT-UNDERFLOW-MODE" "SYS") nil))
   )
 
-;; Unset the maximum exponent for CMUCL.  By default, cmucl
+;; Make the maximum exponent larger for CMUCL.  Without this, cmucl
 ;; will generate a continuable error when raising an integer to a
-;; power greater than this parameter.
+;; power greater than this.
 #+cmu
-(setf ext::*intexp-maximum-exponent* nil)
+(setf ext::*intexp-maximum-exponent* 100000)
 ;;------------------------------------------------------------------------
 ;; From algsys.lisp
 (defmvar $%rnum_list (list '(mlist))
